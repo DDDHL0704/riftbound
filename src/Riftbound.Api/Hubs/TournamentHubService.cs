@@ -106,15 +106,13 @@ public sealed class TournamentHubService(
             ? new[] { TournamentStatus.Registration, TournamentStatus.Running, TournamentStatus.Finished }
             : Enum.TryParse<TournamentStatus>(status, true, out var parsed) && Enum.IsDefined(parsed)
                 ? [parsed] : throw new TournamentException(TournamentError.InvalidInput, "比赛状态无效。");
-        var lists = await Task.WhenAll(statuses.Select(value => store.ListAsync(value, cancellationToken).AsTask()))
-            .ConfigureAwait(false);
-        var ordered = lists.SelectMany(items => items).OrderByDescending(item => item.CreatedAt).ThenBy(item => item.Id).ToList();
-        var start = cursor is { } id ? ordered.FindIndex(item => item.Id == id) + 1 : 0;
-        if (cursor is not null && start == 0)
-            throw new TournamentException(TournamentError.InvalidInput, "比赛列表游标无效。");
         const int pageSize = 20;
-        var page = ordered.Skip(start).Take(pageSize).Select(Summary).ToArray();
-        return new(page, ordered.Count > start + page.Length ? page[^1].Id : null);
+        var start = cursor.HasValue ? 1 : 0;
+        var rows = await store.ListSummariesAsync(statuses, cursor, start + pageSize + 1, cancellationToken);
+        if (cursor.HasValue && rows.FirstOrDefault()?.Id != cursor)
+            throw new TournamentException(TournamentError.InvalidInput, "比赛列表游标无效。");
+        var page = rows.Skip(start).Take(pageSize).ToArray();
+        return new(page, rows.Count > start + page.Length ? page[^1].Id : null);
     }
 
     public async ValueTask<TournamentDetailDto> GetAsync(Guid id, string handle, CancellationToken cancellationToken,
@@ -367,12 +365,10 @@ public sealed class TournamentHubService(
             }
         }
 
-        if (verdict is not null) await PublishVerdictAsync(verdict);
-        if (changed is not null)
-        {
-            await PublishUpdatedAsync(changed);
-            if (opened is not null) await PublishReadyAsync(changed, pairing.Id, opened);
-        }
+        // The result is committed. A slow seat must not delay the detail page's refresh.
+        await Task.WhenAll(verdict is null ? Task.CompletedTask : PublishVerdictAsync(verdict),
+            changed is null ? Task.CompletedTask : PublishUpdatedAsync(changed));
+        if (opened is not null && changed is not null) await PublishReadyAsync(changed, pairing.Id, opened);
     }
 
     private (string Loser, TournamentResultReason Reason, bool Both)? DeadlineDecision(TournamentRoom room, TournamentRoomProgress progress)
@@ -552,11 +548,7 @@ public sealed class TournamentHubService(
             PublishSafelyAsync(() => clients.Clients.Group(SocialLobby.AccountGroup(second.Handle)).TournamentMatchReady(secondEvent)));
     }
 
-    internal static TournamentSummaryDto Summary(TournamentState state) =>
-        new(state.Id, state.Settings.Title, state.Organizer, state.Settings.Format.ToString(),
-            state.Settings.GameFormat.ToString(), state.Status.ToString(), state.Settings.Capacity,
-            state.Entries.Count(entry => entry.WithdrawnAt is null), state.CurrentRound,
-            state.TotalRounds, state.CreatedAt, state.FinishedAt, state.Version, state.Settings.AllowSpectators ?? true);
+    internal static TournamentSummaryDto Summary(TournamentState state) => state.Summary();
 }
 
 internal sealed class TournamentDeadlineService(TournamentHubService tournaments, TimeProvider clock,

@@ -1,3 +1,4 @@
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -90,6 +91,26 @@ public sealed class VenSpellNameDeclarationTests
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand); await Name(game, "风箱炎息");
         Assert.Null(game.State.CardObjects["UNIT"].DeclaredSpellName);
         Assert.False(CardPermissionKeywordRules.IsSpellPlayProhibited(game.State, "P2", Spell())); await game.Replay();
+    }
+
+    [Fact]
+    public async Task TheCatsChoicesAreTheDistinctFullNamesOfAllOfficialSpells()
+    {
+        var game = new Driver(Position());
+        await game.Act("P1", new PlayCardCommand("UNIT", "VEN·132", []));
+        await game.Top();
+        await game.ColdCheckpoint();
+        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        var catalog = await OfficialCardCatalog.LoadDefaultAsync();
+        var names = catalog.Cards.Concat(VendettaCardSources.GetOfficialCards())
+            .Where(c => c.CardCategoryNameList.Any(category => category.Contains("法术", StringComparison.Ordinal)))
+            .Select(OfficialCardSourceIdentityGroups.DisplayName).Distinct().Order(StringComparer.Ordinal);
+        Assert.Equal(names, request.Options.Select(o => o.Id));
+        var spell = Assert.Single(request.Options, o => o.Id == "风箱炎息");
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [spell.Id]));
+        await ReadyAndMove(game);
+        Assert.True(CardPermissionKeywordRules.IsSpellPlayProhibited(game.State, "P2", Spell()));
+        await game.ColdCheckpoint();
     }
 
     private static async Task ReadyAndMove(Driver game)

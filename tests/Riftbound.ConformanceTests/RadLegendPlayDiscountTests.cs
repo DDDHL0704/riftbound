@@ -183,10 +183,11 @@ public sealed class RadLegendPlayDiscountTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task CounteringTheSpellDoesNotRefundTheLegendOrUnitCosts()
+    [Theory]
+    [MemberData(nameof(Printings))]
+    public async Task CounteringTheSpellDoesNotRefundTheLegendOrUnitCosts(string no, long _)
     {
-        var initial = HandDiscardObserverTests.Put(Position(), "COUNTER", "OGN·064/298", "P2", "HAND");
+        var initial = HandDiscardObserverTests.Put(Position(no), "COUNTER", "OGN·064/298", "P2", "HAND");
         var game = new Driver(initial); await game.Act("P1", Play(Payment(initial)));
         await game.Act("P1", new PassPriorityCommand());
         await game.Act("P2", new PlayCardCommand("COUNTER", "OGN·064/298", [Assert.Single(game.State.StackItems).StackItemId]));

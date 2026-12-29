@@ -105,17 +105,20 @@ public sealed class ContinuousMightTests
     }
 
     [Theory]
-    [InlineData(10, true)]
-    [InlineData(11, false)]
-    public async Task MasterYiMakesFutureForgeTokensEnterReadyAtEleven(int xp, bool exhausted)
+    [InlineData("UNL-191/219", 10, true)]
+    [InlineData("UNL-191/219", 11, false)]
+    [InlineData("UNL-231/219", 11, false)]
+    [InlineData("UNL-231*/219", 11, false)]
+    public async Task MasterYiMakesFutureForgeTokensEnterReadyAtEleven(string legend, int xp, bool exhausted)
     {
-        var initial = OfficialHoldSequenceTests.AddLegend(Position("OGN·219/298", xp), "UNL-191/219");
+        var initial = OfficialHoldSequenceTests.AddLegend(Position("OGN·219/298", xp), legend);
         var game = new Driver(Put(initial, "FORGE", "OGN·212/298", "P1", "HAND"));
         await game.Act("P1", new PlayCardCommand("FORGE", "OGN·212/298", [], Destination: "BASE"));
         await game.Top();
         var token = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo is not null);
         Assert.Contains(token.ObjectId, game.State.PlayerZones["P1"].Base);
         Assert.Equal(exhausted, token.IsExhausted);
+        Assert.Equal(2, Might(game.State, token.ObjectId));
         await game.Replay();
     }
 
@@ -209,12 +212,14 @@ public sealed class ContinuousMightTests
     }
 
     [Theory]
-    [InlineData(false, 10)]
-    [InlineData(true, 11)]
-    public async Task ClothArmorCountsOnceAndStacksWithTheMechanicalLegend(bool legend, int expected)
+    [InlineData(null, 10)]
+    [InlineData("SFD·181/221", 11)]
+    [InlineData("SFD·240/221", 11)]
+    [InlineData("OGS·019/024", 12)]
+    public async Task ClothArmorStacksWithTheDefendingUnitsLegend(string? legend, int expected)
     {
         var initial = Put(VenUnitEntryBasicTests.Position("OGN·219/298"), "MECH", "OGN·088/298", "P1", "BATTLEFIELD", "BF");
-        if (legend) initial = OfficialHoldSequenceTests.AddLegend(initial, "SFD·181/221");
+        if (legend is not null) initial = OfficialHoldSequenceTests.AddLegend(initial, legend);
         var game = new Driver(Put(initial, "ARMOR", "SFD·064/221", "P1", "HAND") with {
             TurnPlayerId = "P2", ActivePlayerId = "P2" });
         await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF"));

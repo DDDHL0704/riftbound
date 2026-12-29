@@ -1134,7 +1134,11 @@ internal static partial class ActionPromptBuilder
         if (cache is not null && cache.TryGetValue(key, out var cached))
             return cached;
 
-        var canPay = EvaluatePromptPlayCosts(state, playerId, behavior, sourceObjectId);
+        var canPay = state.PendingEffectPlay is not null && behavior.PlaysSourceToBaseAsUnit
+            && AmbushInteractionSpecRules.HasAmbush(behavior.CardNo)
+            ? CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior).Any(destination =>
+                EvaluatePromptPlayCosts(state, playerId, CoreRuleEngine.AmbushTimingBehavior(state, playerId, behavior, destination), sourceObjectId))
+            : EvaluatePromptPlayCosts(state, playerId, behavior, sourceObjectId);
         cache?.Add(key, canPay);
         return canPay;
     }

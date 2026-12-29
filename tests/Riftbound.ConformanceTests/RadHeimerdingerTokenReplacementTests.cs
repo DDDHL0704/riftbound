@@ -104,7 +104,8 @@ public sealed class RadHeimerdingerTokenReplacementTests
         while (g.State.SpellDuelState.IsActive) await g.Act(g.State.FocusPlayerId!, new PassFocusCommand());
         await g.Act("P1", new PlayCardCommand("CREATE", "UNL-069/219", [])); await g.Top();
         Assert.Contains("接着决定是否替换", g.State.PendingCardChoice!.Reason);
-        foreach (var answer in answers) await Choose(g, answer == 'H' ? ["HOST"] : []);
+        foreach (var answer in answers)
+            await Choose(g, answer == 'H' ? [g.State.PendingCardChoice!.LegalObjectIds.First()] : []);
         Assert.Null(g.State.PendingCardChoice);
         Assert.Equal(tokens, Tokens(g.State).Length);
         Assert.Equal(robots, Tokens(g.State).Count(t => t.TokenFactoryCardNo == "SFD·T01"));

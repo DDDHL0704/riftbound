@@ -79,7 +79,7 @@ public sealed partial class GameHubJoinTests
                 ["P1-ATTACKER"] = new("P1-ATTACKER", cardNo: "UNIT-001", ownerId: "P1", controllerId: "P1"),
                 ["P2-DEFENDER"] = new("P2-DEFENDER", cardNo: "UNIT-002", ownerId: "P2", controllerId: "P2"),
                 ["P2-HIDDEN"] = new("P2-HIDDEN", isFaceDown: true, cardNo: "SECRET-UNIT", ownerId: "P2", controllerId: "P2"),
-                ["P1-RUNE"] = new("P1-RUNE", cardNo: "RUNE-001", ownerId: "P1", controllerId: "P1")
+                ["P1-RUNE"] = new("P1-RUNE", cardNo: "RUNE-001", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.RuneCard])
             },
             objectLocations: new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
             {
@@ -150,7 +150,7 @@ public sealed partial class GameHubJoinTests
             timingState: TimingStates.NeutralOpen,
             cardObjects: new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
-                ["P1-RUNE"] = new("P1-RUNE", cardNo: "RUNE-001", ownerId: "P1", controllerId: "P1")
+                ["P1-RUNE"] = new("P1-RUNE", cardNo: "RUNE-001", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.RuneCard])
             },
             objectLocations: new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
             {
@@ -262,7 +262,7 @@ public sealed partial class GameHubJoinTests
             timingState: TimingStates.NeutralOpen,
             cardObjects: new Dictionary<string, CardObjectState>(StringComparer.Ordinal)
             {
-                ["P1-RUNE"] = new("P1-RUNE", cardNo: "RUNE-001", ownerId: "P1", controllerId: "P1"),
+                ["P1-RUNE"] = new("P1-RUNE", cardNo: "RUNE-001", ownerId: "P1", controllerId: "P1", tags: [CardObjectTags.RuneCard]),
                 ["P2-HIDDEN"] = new("P2-HIDDEN", isFaceDown: true, cardNo: "SECRET-UNIT", ownerId: "P2", controllerId: "P2")
             },
             objectLocations: new Dictionary<string, ObjectLocationState>(StringComparer.Ordinal)
@@ -18158,6 +18158,8 @@ public sealed partial class GameHubJoinTests
         public List<WsServerMessage> Errors { get; } = [];
 
         public List<WsServerMessage> MatchmakingMessages { get; } = [];
+        public Action<TournamentUpdatedDto>? OnTournamentUpdated { get; set; }
+        public Task TournamentUpdated(TournamentUpdatedDto message) { OnTournamentUpdated?.Invoke(message); return Task.CompletedTask; }
         public List<KickedDto> KickedMessages { get; } = [];
         public List<SpectatorCountDto> SpectatorCounts { get; } = [];
         public List<SpectatorEndedDto> SpectatorEnds { get; } = [];

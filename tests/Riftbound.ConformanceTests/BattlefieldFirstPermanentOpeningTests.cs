@@ -65,7 +65,7 @@ public sealed class BattlefieldFirstPermanentOpeningTests
             Assert.Equal(deck.Skip(1).Append(top), game.State.PlayerZones["P1"].MainDeck);
             Assert.Empty(game.State.StackItems);
         }
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 
     private static async Task<(PlayCardCommand Command, PlayCostQuoteDto Quote)> QuotedUnit(BattlefieldOpening game, string destination)

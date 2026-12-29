@@ -25,7 +25,7 @@ public sealed class VenBattlefieldCostOpeningTests
         await game.PassResponses();
         await game.Act("P1", new EndTurnCommand());
         await Cast(game, "P2", spell, [unit], expectedPower: 0);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public sealed class VenBattlefieldCostOpeningTests
         await game.MoveToUncontrolledBattlefield(poros[0], game.Battlefield("P1", fieldCard));
         await game.PassResponses();
         await Cast(game, "P1", spell, [poros[0]], expectedPower: 0);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 
     [Theory]
@@ -74,7 +74,7 @@ public sealed class VenBattlefieldCostOpeningTests
             await game.Act(focused, new PassFocusCommand());
         await game.PassResponses();
         Assert.Equal("P1", game.State.BattlefieldStates[field].ControllerId);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 
     private static async Task DrawUntil(BattlefieldOpening game, Func<bool> handReady)

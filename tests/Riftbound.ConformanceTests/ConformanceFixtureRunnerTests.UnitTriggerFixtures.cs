@@ -1888,6 +1888,7 @@ public sealed partial class ConformanceFixtureRunnerTests
             cardObjects["P2-BATTLEFIELD-QIYANA-RUNE-001"] = new(
                 "P2-BATTLEFIELD-QIYANA-RUNE-001",
                 cardNo: "P2-RUNE-QIYANA-001",
+                tags: [CardObjectTags.RuneCard],
                 ownerId: "P2",
                 controllerId: "P2");
         }
