@@ -28,7 +28,7 @@ public sealed class BattlefieldEquipmentOpeningTests
 
         await game.Round();
         Assert.Equal(1, (await game.Quote("P1", new PlayCardCommand(swords[2], LongSword, []))).Cost!.Mana);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public sealed class BattlefieldEquipmentOpeningTests
         await game.PassResponses();
         Assert.Equal(conqueror, game.State.CardObjects[sword].AttachedToObjectId);
         Assert.Equal(field, game.State.ObjectLocations[sword].BattlefieldObjectId);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
 
         bool ForgeIsOffered() => game.PromptFor("P1").Candidates!.Any(candidate =>
             candidate.Action == CommandTypes.LegendAct && candidate.Enabled

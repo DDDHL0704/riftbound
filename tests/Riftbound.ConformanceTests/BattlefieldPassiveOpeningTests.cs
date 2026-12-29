@@ -38,10 +38,12 @@ public sealed class BattlefieldPassiveOpeningTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task HeroAndBulwarkMightApplyOnlyWhileAtTheirRespectiveBattlefields()
+    [Theory]
+    [InlineData("RAD·164/167")]
+    [InlineData("RAD·184/167")]
+    public async Task HeroAndBulwarkMightApplyOnlyWhileAtTheirRespectiveBattlefields(string hallCard)
     {
-        const string hallCard = "RAD·164/167", templeCard = "VEN·159", vex = "UNL-055/219";
+        const string templeCard = "VEN·159", vex = "UNL-055/219";
         var game = await BattlefieldOpening.Start("hall-temple-opening", hallCard, templeCard,
             p1Roles: ("UNL-232/219", vex));
         var hall = game.Battlefield("P1", hallCard);
@@ -80,6 +82,6 @@ public sealed class BattlefieldPassiveOpeningTests
             e => e.TargetObjectId == hero && e.SourceObjectId == temple).PowerDelta);
         Assert.DoesNotContain(game.State.ContinuousEffects,
             e => e.TargetObjectId == hero && e.SourceObjectId == hall);
-        await game.Replay();
+        await game.ReplayWithColdRestarts();
     }
 }
