@@ -20,12 +20,12 @@ public sealed class SeriesWalk(int seed)
     private readonly Dictionary<string, string[]> sideboards = [];
     private readonly Dictionary<string, string[]> previousPrivate = [];
     private Run run = null!;
-    private int game, step, checks, swaps, fields;
+    private int game, step, checks, swaps, fields, picks, mulligans;
     private readonly List<string> orders = [];
     private readonly List<string> stopRecords = [];
     private string last = "";
     private MatchState State => run.State;
-    public string Summary() => JsonSerializer.Serialize(new { format, game, step, last, checks, swaps, fields,
+    public string Summary() => JsonSerializer.Serialize(new { format, game, step, last, checks, swaps, fields, picks, mulligans,
         records = records.Order(), stops, stopRecords, orders, commands });
 
     public async Task Play()
@@ -46,6 +46,7 @@ public sealed class SeriesWalk(int seed)
                 var raw = JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.DraftPick, pickNumber = round,
                     copyId = card.CopyId, promptId = prompt.PromptId, snapshotTick = prompt.SnapshotTick });
                 await run.Act(player, new DraftPickCommand(round, card.CopyId), raw);
+                picks++;
             }
             await Check();
         }
@@ -126,14 +127,15 @@ public sealed class SeriesWalk(int seed)
         var championName = catalog.Cards.Single(c => c.CardNo == champion).CardName;
         var legal = catalog.Cards.Where(c => ChinaStandardBanList.IsAllowed(c, OfficialDeckFormat.ChinaStandard20260724)
             && c.CardColorList.All(t => RuneTrait.IsNeutral(t) || source.CardColorList.Contains(t))).ToArray();
-        var names = legal.Where(c => c.CardCategoryName is "单位" or "英雄单位" or "装备" or "法术"
+        var shuffled = legal.Where(c => c.CardCategoryName is "单位" or "英雄单位" or "装备" or "法术"
                 && c.CardName != championName && c.CardGroupLimit != 1 && !c.CardEffect.Contains("{{唯我}}"))
-            .DistinctBy(c => c.CardName).OrderBy(_ => random.Next())
-            .OrderByDescending(c => c.CardCategoryName == "单位" && c.Energy <= 3 && c.ReturnEnergy == 0)
-            .Take(17).Select(c => c.CardNo).ToArray();
+            .DistinctBy(c => c.CardName).OrderBy(_ => random.Next()).ToArray();
+        var cheap = shuffled.Where(c => c.CardCategoryName == "单位" && c.Energy <= 3 && (c.ReturnEnergy ?? 0) == 0);
+        var names = cheap.Take(7).Concat(shuffled).Select(c => c.CardNo).Distinct().Take(17).ToArray();
         var runes = legal.First(c => SealedDeckRules.IsBasicRune(c) && c.CardColorList.Contains("red"));
         var fields = legal.Where(c => c.CardCategoryName == "战场").DistinctBy(c => c.CardName)
-            .OrderBy(_ => random.Next()).Take(3).Select(c => c.CardNo).ToArray();
+            .OrderBy(_ => random.Next()).OrderByDescending(c => annie && c.CardNo == "RAD·162/167")
+            .Take(3).Select(c => c.CardNo).ToArray();
         var deck = new OfficialDecklist(legend, champion, [champion, .. names.Take(13).SelectMany(no => Enumerable.Repeat(no, 3))],
             Enumerable.Repeat(runes.CardNo, 12).ToArray(), fields);
         return (deck, names[13..]);
@@ -224,10 +226,16 @@ public sealed class SeriesWalk(int seed)
         var first = State.SeriesState!.Games[^1].FirstPlayerId!;
         Assert.Equal(goFirst, chooser == first);
         Assert.Empty(State.MulliganCompletedPlayerIds);
+        Assert.Empty(State.CardPlays.Finalized);
+        Assert.Empty(State.CardPlays.Resolved);
+        Assert.False(State.RuleTextModeUses is { Uses.Count: > 0 });
+        Assert.DoesNotContain(State.UntilEndOfTurnEffects, marker => marker.StartsWith("NEXT_UNIT_PLAY_GRANT:", StringComparison.Ordinal));
         foreach (var player in new[] { first, Players.Single(p => p != first) })
         {
             var hand = State.PlayerZones[player].Hand;
-            await Act(player, new MulliganCommand(hand.OrderBy(_ => random.Next()).Take(random.Next(3)).ToArray()));
+            var replaced = hand.OrderBy(_ => random.Next()).Take(random.Next(3)).ToArray();
+            await Act(player, new MulliganCommand(replaced));
+            mulligans += replaced.Length;
         }
         Assert.Equal(Players, State.MulliganCompletedPlayerIds);
     }
@@ -274,6 +282,7 @@ public sealed class SeriesWalk(int seed)
                 return;
             }
             var prompt = Players.Select(run.Live.PromptFor).First(p => p.Actionable);
+            last = $"{game}/{step} {prompt.PlayerId} {string.Join(",", prompt.EnabledActions())}";
             var command = await Next(prompt);
             step++;
             await Act(prompt.PlayerId, command, step % 6 == 0);
