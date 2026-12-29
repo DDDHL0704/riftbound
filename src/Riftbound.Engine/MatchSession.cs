@@ -5549,19 +5549,6 @@ internal static partial class ActionPromptBuilder
 
         var (manaCost, sacrifice) = price;
         var minimumManaCost = manaCost.Total;
-        var powerReduction = CoreRuleEngine.AvailableOptionalPlayPowerReduction(state, playerId, behavior);
-        if (manaCost.TargetedManaReduction > 0)
-        {
-            // 和可付性检查一样先补足法力缺口，余下的目标减免才可抵符能。
-            var beforeTarget = minimumManaCost + manaCost.TargetedManaReduction;
-            var available = PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, sourceObjectId, requiredMana: beforeTarget);
-            var reserved = Math.Clamp(beforeTarget - available, 0, manaCost.TargetedManaReduction);
-            var targeted = CoreRuleEngine.AvailableTargetedSpellReduction(state, playerId, behavior);
-            var printed = PrintedPowerCostRules.ForPlay(behavior).Amount;
-            var applied = Math.Min(targeted - reserved, Math.Max(0, printed - powerReduction));
-            powerReduction += applied;
-            minimumManaCost = beforeTarget - Math.Min(manaCost.TargetedManaReduction, targeted - applied);
-        }
         var luxSpellOnlyGeneratedMana = PromptLuxSpellOnlyGeneratedMana(
             state,
             playerId,
@@ -5571,7 +5558,7 @@ internal static partial class ActionPromptBuilder
 
         CoreRuleEngine.TrySelectPlayPowerCost(state, playerId, behavior, null, runePool, CoreRuleEngine.SourceReplayPowerCost(state, playerId), new Dictionary<string, int>(),
             out var printedGenericCost, out var printedTypedCost,
-            optionalPlayReduction: powerReduction);
+            optionalPlayReduction: CoreRuleEngine.AvailableOptionalPlayPowerReduction(state, playerId, behavior));
         if (sacrifice is not null)
         {
             printedGenericCost = sacrifice.GenericPower;

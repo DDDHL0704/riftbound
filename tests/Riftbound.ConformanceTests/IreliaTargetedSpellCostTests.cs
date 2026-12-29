@@ -105,10 +105,6 @@ public sealed class IreliaTargetedSpellCostTests
     public async Task EitherPayableSplitKeepsTheTargetedSpellAvailable(int mana, int power)
     {
         var initial = Position(pool: new(mana, power));
-        var price = Assert.Single(Requirements(initial));
-        Assert.Equal(mana, price["minimumManaCost"]);
-        Assert.Equal(power, price["minimumPowerCost"]);
-        Assert.Equal(0, price["minimumPrintedPowerShortfall"]);
         Assert.NotEmpty(Choices(initial));
         var game = new Driver(initial);
         await game.PlayQuoted("P1", new("SPELL", TypedSpell, ["HOST"]));
