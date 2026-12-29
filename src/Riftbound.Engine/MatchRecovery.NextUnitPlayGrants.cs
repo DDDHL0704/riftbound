@@ -30,6 +30,7 @@ public static partial class MatchRecoveryValidator
         foreach (var entry in current)
         {
             var ev = entry.Event;
+            if (ev.Kind == "TURN_END_CLEANUP_STARTED") expected.Clear();
             if (ev.Kind == "NEXT_UNIT_PLAY_GRANT_CREATED")
             {
                 if (!TryReadObjectString(ev.Payload, "effectId", out var marker) || marker is null
