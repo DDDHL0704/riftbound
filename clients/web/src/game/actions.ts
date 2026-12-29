@@ -136,16 +136,12 @@ const runeOf = (id: string) => id.split(":").pop() ?? id;
 export const recyclesByLoss = ({ recycles, ready }: Pick<ObjectAction, "recycles" | "ready">) =>
   recycles.map((c) => c.id).sort((a, b) => Number(ready.includes(runeOf(a))) - Number(ready.includes(runeOf(b))));
 
-/** The one skill the server turns down with a rune tapped for it, though it has it recycled all the same (猩红玫瑰, for a target's 法盾). */
-const NO_TAPS = "CRIMSON_ROSE_EXPERIENCE3_EXHAUST_READY_UNIT";
-
 /**
  * A rune can be exhausted for mana and still be recycled for power. When a payment recycles a rune that is still
  * ready, the same command exhausts it first (taps are sent before recycles), so its mana is not lost with the rune;
  * the play's other taps shrink by the mana this adds. One command, no separate TAP_RUNE round trip.
  */
 export function tapBeforeRecycle(action: ObjectAction, sel: Selection): Selection {
-  if (action.requirement?.abilityId === NO_TAPS) return sel;
   const recycled = new Set([...(sel.legend ?? []), ...sel.optionalCosts].filter(isRecycle).map(runeOf));
   const taps = sel.optionalCosts.filter(isTap);
   const own = [...recycled].filter((id) => action.ready.includes(id) && !taps.some((t) => runeOf(t) === id));
