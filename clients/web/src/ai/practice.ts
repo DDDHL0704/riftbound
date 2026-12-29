@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { client, GameClient, readableError } from "../net/client";
 import type { PreconstructedDeck, Prompt } from "../game/types";
 import { anyOf, computerDeck } from "./computerDeck";
-import { asking, assembliesUndone, decide, paid, type Level } from "./policy";
+import { asking, decide, paid, takenBack, type Level } from "./policy";
 import { sideboardSplit, takesSideboard } from "../game/opening";
 import { movePracticeSetup, NEW_ROOM, practiceSetup, savePracticeSetup, type PracticeSetup } from "../game/practiceRooms";
 import { loadPreconstructed } from "../game/preconstructed";
@@ -55,8 +55,11 @@ class PracticeBot {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private busy = false;
   private tried = new Map<string, Set<string>>();
-  /** Assemblies the server took back: it is not to try those again (see `assembliesUndone`). */
+  /** Assemblies and plays the server took back: it is not to try those again (see `takenBack`). */
   private undone = new Set<string>();
+  /** The card it played last, and the last batch of events looked through for one taken back. */
+  private played?: Record<string, unknown>;
+  private seen = 0;
   /** The prompt a dropped connection left behind. The seat, once back, brings its own, often with the same number. */
   private stale: Prompt | null = null;
   /** A prompt whose every option was refused; the opponent waits for the next prompt. */
@@ -169,7 +172,10 @@ class PracticeBot {
       const current = () => this.client.state.prompt === prompt && prompt !== this.stale;
       const ask = asking((play, taps) => this.client.quotePlayWithTaps(play, taps), current);
       let unanswered = false;
-      for (const id of assembliesUndone(this.client.state.eventBatches.flatMap((b) => b.events), handle)) this.undone.add(id);
+      for (const { seq, events } of this.client.state.eventBatches.filter((b) => b.seq > this.seen)) {
+        this.seen = seq;
+        for (const id of takenBack(events, handle, this.played)) this.undone.add(id);
+      }
       for (const option of decide(prompt, snapshot, handle, this.meta.level, this.undone)) {
         const same = option.play?.same ?? option.key;
         if (tried.has(option.key) || tried.has(same)) continue;
@@ -183,6 +189,7 @@ class PracticeBot {
         }
         await new Promise((r) => setTimeout(r, option.pause));
         if (!current()) return;
+        if (cmd.cmdType === "PLAY_CARD") this.played = cmd;
         const receipt = await this.client.submit(cmd, promptId);
         // Cut off before the answer, nothing was refused: the option is still open when the prompt comes again.
         if (receipt?.accepted || prompt === this.stale) return;

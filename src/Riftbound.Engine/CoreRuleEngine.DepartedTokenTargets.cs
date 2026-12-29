@@ -12,28 +12,34 @@ public sealed partial class CoreRuleEngine
     // departed target from an invented reference. Resolution still masks it.
     private static ResolutionResult RecordDepartedTokenTargets(MatchState before, ResolutionResult result)
     {
+        var next = RecordDepartedTokenTargets(before, result.State);
+        return ReferenceEquals(next, result.State) ? result : result with {
+            State = next, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) };
+    }
+
+    private static MatchState RecordDepartedTokenTargets(MatchState before, MatchState after)
+    {
         var changed = false;
         StackItemState Record(StackItemState item)
         {
             var targets = TargetBindings(item).Distinct().ToArray();
             var departed = (item.DepartedTokenTargets ?? []).Where(t => targets.Contains(t.Target)).ToList();
             foreach (var target in targets)
-                if (!result.State.CardObjects.ContainsKey(target.ObjectId)
+                if (!after.CardObjects.ContainsKey(target.ObjectId)
                     && before.CardObjects.TryGetValue(target.ObjectId, out var token)
                     && TokenObjectRules.IsToken(token) && token.TokenFactoryCardNo is { } factory
                     && token.ObjectGeneration == target.Generation
                     && !departed.Any(t => t.Target == target))
-                    departed.Add(new(target, factory, result.State.Tick));
+                    // A payment can remove the target several answers before the command finishes.
+                    departed.Add(new(target, factory, after.DepartedTokensThisTurn?.GetValueOrDefault(target.ObjectId)?.DepartedTick ?? after.Tick));
             if (departed.SequenceEqual(item.DepartedTokenTargets ?? [])) return item;
             changed = true;
             return item with { DepartedTokenTargets = departed.Count == 0 ? null : departed.ToArray() };
         }
-        var stack = result.State.StackItems.Select(Record).ToArray();
+        var stack = after.StackItems.Select(Record).ToArray();
         // 停下来等着打出一张牌的法术不在结算链上，它先前那次执行放逐的指示物也要记。
-        var play = result.State.PendingEffectPlay is { } pending ? pending with { Parent = Record(pending.Parent) } : null;
-        if (!changed) return result;
-        var next = result.State with { StackItems = stack, PendingEffectPlay = play };
-        return result with { State = next, Snapshots = ResolutionResult.BuildSnapshots(next), Prompts = BuildCorePrompts(next) };
+        var play = after.PendingEffectPlay is { } pending ? pending with { Parent = Record(pending.Parent) } : null;
+        return changed ? after with { StackItems = stack, PendingEffectPlay = play } : after;
     }
 
     private static IEnumerable<ObjectBinding> TargetBindings(StackItemState item)
