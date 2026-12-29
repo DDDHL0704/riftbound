@@ -2108,7 +2108,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.DestructionReplacement.cs",
           "contains": [
             "if (unit.UntilEndOfTurnEffects.Contains(RecallToBaseExhaustedIfDestroyedThisTurnEffectId))",
-            "current.UntilEndOfTurnEffects.Where(e => e != RecallToBaseExhaustedIfDestroyedThisTurnEffectId)"
+            "TemporaryReplacementApplications.SpendOne(current, RecallToBaseExhaustedIfDestroyedThisTurnEffectId)"
           ]
         }
       ],
@@ -2143,7 +2143,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.DestructionReplacement.cs",
           "contains": [
             "if (unit.UntilEndOfTurnEffects.Contains(RecallToBaseExhaustedIfDestroyedThisTurnEffectId))",
-            "current.UntilEndOfTurnEffects.Where(e => e != RecallToBaseExhaustedIfDestroyedThisTurnEffectId)"
+            "TemporaryReplacementApplications.SpendOne(current, RecallToBaseExhaustedIfDestroyedThisTurnEffectId)"
           ]
         }
       ],
