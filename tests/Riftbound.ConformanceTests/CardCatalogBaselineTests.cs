@@ -664,8 +664,8 @@ public sealed class CardCatalogBaselineTests
 
         // VEN128/078 and the VEN124 required cost add classified destruction text; counts do not certify execution.
         AssertFamily(report, BehaviorTemplateIds.Draw, 143, 143, 0, 0, 123, 123, 0);
-        // Current Zhonya damage-removal wording adds one text-family member, not damage execution.
-        AssertFamily(report, BehaviorTemplateIds.Damage, 156, 156, 0, 0, 137, 137, 0);
+        // 国服勘误给高原血统、来路不明的武器和腕豪三版补了移除伤害的文字，伤害类因此增加 5 个印次、3 组。
+        AssertFamily(report, BehaviorTemplateIds.Damage, 161, 161, 0, 0, 140, 140, 0);
         AssertFamily(report, BehaviorTemplateIds.Destroy, 131, 131, 0, 0, 122, 122, 0);
         AssertFamily(report, BehaviorTemplateIds.Stun, 35, 35, 0, 0, 31, 31, 0);
         Assert.All(report.Families, family =>

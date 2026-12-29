@@ -25,6 +25,7 @@ KINDS = {"keyword": "关键词", "activated": "激活技能", "trigger": "触发
          "static": "静态效果", "rule": "规则修改", "effect": "结算效果"}
 STATUSES = {"route": "已找到实现路径", "missing": "缺失", "review": "待确认", "verified": "已人工核对"}
 TOKEN = re.compile(r"\{\{([^{}]+)\}\}")
+PRINTED_DAMAGE = re.compile(r"造成\s*([0-9]+)\s*点伤害")
 KEYWORDS = {"强攻", "坚守", "壁垒", "后排", "游走", "法盾", "伏击", "迅捷", "反应",
             "待命", "急速", "瞬息", "预知", "狩猎", "武装", "部署", "回响", "强大", "流转", "百炼", "缴械", "灵便", "装配", "强化"}
 # Ordering only, never rules authority: these appear in Riot's published LA
@@ -492,7 +493,7 @@ def activation_matches(ability: dict, clause: dict) -> bool:
     if len(parts) != 2:
         return False
     _, effect = parts
-    numeric_damage = re.search(r"造成([0-9]+)点伤害", effect)
+    numeric_damage = PRINTED_DAMAGE.search(effect)
     if numeric_damage and ability.get("damageAmount") and ability["damageAmount"] != int(numeric_damage[1]):
         return False
     numeric_might = re.search(r"\{\{S\}\}([+-][0-9]+)", effect)
@@ -654,7 +655,7 @@ def behavior_operations(card: dict, clause: dict, sources: Sources) -> dict | No
         for op, pattern, fields in OPERATIONS:
             if re.search(pattern, bare):
                 candidates = [f for f in fields if meaningful(behavior.get(f)) and not (f == "counteredStackItemDestination" and behavior[f] != "EXILE")]
-                number = re.search(r"造成([0-9]+)点伤害", bare) if op == "damage" else re.search(r"\{\{S\}\}([+-][0-9]+)", bare) if op == "might" else None
+                number = PRINTED_DAMAGE.search(bare) if op == "damage" else re.search(r"\{\{S\}\}([+-][0-9]+)", bare) if op == "might" else None
                 if number:
                     candidates = [f for f in candidates if not isinstance(behavior[f], int) or isinstance(behavior[f], bool) or behavior[f] == int(number[1])]
                 if op == "draw" and (printed := re.search(r"抽(?:取)?([一二两三四五六七八九十0-9]+)张(?:牌|卡牌)", bare)):
