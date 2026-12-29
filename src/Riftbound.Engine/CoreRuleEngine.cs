@@ -1884,14 +1884,13 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return selected;
     }
 
-    private static IReadOnlyDictionary<string, int> BuildCombatDamagePool(MatchState state, BattleState battle)
+    internal static IReadOnlyDictionary<string, int> BuildCombatDamagePool(MatchState state, BattleState battle)
         => ActionPromptBuilder.OncePerPrompt(state, battle, CombatDamagePool);
 
     private static IReadOnlyDictionary<string, int> CombatDamagePool(MatchState state, BattleState battle)
     {
-        return battle.AttackerObjectIds
-            .Concat(battle.DefenderObjectIds)
-            .Distinct(StringComparer.Ordinal)
+        // 正文、建议分法和校验共用同一份伤害池，按原提示的物件编号顺序输出。
+        return ResolutionResult.BattleParticipantObjectIds(battle)
             .ToDictionary(
                 objectId => objectId,
                 objectId => Math.Max(0, ResolveAssignmentBattleCombatPower(state, battle, objectId)),

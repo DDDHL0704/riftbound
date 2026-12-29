@@ -335,16 +335,7 @@ public sealed partial record ResolutionResult
     }
 
     internal static IReadOnlyDictionary<string, int> BattleDamagePoolFor(MatchState state, BattleState battle)
-        => ActionPromptBuilder.OncePerPrompt(state, battle, BattleDamagePool);
-
-    private static IReadOnlyDictionary<string, int> BattleDamagePool(MatchState state, BattleState battle)
-    {
-        return BattleParticipantObjectIds(battle)
-            .ToDictionary(
-                objectId => objectId,
-                objectId => BattleDamageContribution(state, battle, objectId),
-                StringComparer.Ordinal);
-    }
+        => CoreRuleEngine.BuildCombatDamagePool(state, battle);
 
     internal static IReadOnlyDictionary<string, IReadOnlyList<string>> BattleDamageLegalTargetsFor(
         MatchState state, BattleState battle)

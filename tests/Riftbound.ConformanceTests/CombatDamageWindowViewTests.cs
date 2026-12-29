@@ -33,6 +33,7 @@ public sealed class CombatDamageWindowViewTests
         while (ResolutionResult.HasOpenBattleDamageAssignmentWindow(game.State))
         {
             var assigning = ResolutionResult.BattleDamageAssigningPlayerId(game.State)!;
+            await game.ColdCheckpoint();
             var view = CompareEveryView(game.State, assigning);
             totals[assigning] = view.GetProperty("totalAssignableDamage").GetInt32();
             if (assigning == "P1" && defenders.Contains(BackRow))
@@ -54,9 +55,17 @@ public sealed class CombatDamageWindowViewTests
     {
         var alone = JsonSerializer.Deserialize<MatchState>(JsonSerializer.Serialize(state, Web), Web)!;
         var battle = alone.BattleState;
+        using (new ActionPromptBuilder.PromptBuildCacheScope(state))
+        {
+            var window = state.BattleState;
+            Assert.Same(ResolutionResult.BattleDamagePoolFor(state, window),
+                CoreRuleEngine.BuildCombatDamagePool(state, window));
+        }
         var expected = new Dictionary<string, object?>
         {
-            ["damagePool"] = ResolutionResult.BattleDamagePoolFor(alone, battle),
+            ["damagePool"] = ResolutionResult.BattleParticipantObjectIds(battle).ToDictionary(id => id,
+                id => Math.Max(0, CoreRuleEngine.ResolveAssignmentBattleCombatPower(alone, battle, id, out _, out _)),
+                StringComparer.Ordinal),
             ["lethalDamageThreshold"] = ResolutionResult.BattleLethalDamageThresholdFor(alone, battle),
             ["allLegalTargets"] = ResolutionResult.BattleDamageLegalTargetsFor(alone, battle),
             ["suggestedDamageByTarget"] = CoreRuleEngine.SuggestCombatDamageByTarget(alone, battle,
