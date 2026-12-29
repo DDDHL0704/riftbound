@@ -1773,6 +1773,25 @@ public sealed partial class GameHub(
         return await session.ReadEventHistoryAsync(room.PlayerId, afterStep, limit, Context.ConnectionAborted);
     }
 
+    public async Task<RewindTargetListDto> RequestRewindTargets(string roomId)
+    {
+        roomId = NormalizeRoomId(roomId);
+        if (!IsCurrentConnectionAuthenticated(out var playerId))
+            return new(null, 0, [], new(ErrorCodes.AuthenticationRequired, "请先连接并完成身份认证。"));
+        if (IsSpectating)
+            return new(null, 0, [], new(ErrorCodes.SpectatorReadOnly, "请先退出观战。"));
+
+        // Only the connection receiving this seat's snapshots may request its private descriptions.
+        if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
+            || joined is not RoomMembership room || room.RoomId != roomId
+            || PlayerIdentityService.NormalizeHandle(room.PlayerId) != playerId
+            || await sessions.FindAsync(roomId, Context.ConnectionAborted) is not { } session
+            || playerConnections?.IsConnectionInRoom(Context.ConnectionId, roomId) == false)
+            return new(null, 0, [], new(ErrorCodes.PlayerNotInRoom, "请先入座再读取回退列表。"));
+
+        return session.ReadRewindTargets(room.PlayerId);
+    }
+
     public async Task<PromptDiagnosticsDto?> RequestPromptDiagnostics(string roomId)
     {
         roomId = NormalizeRoomId(roomId);
@@ -2145,7 +2164,7 @@ public sealed partial class GameHub(
                 roomId, normalizedPlayerId, pick.PickNumber);
         // The original command receipt remains valid. Broadcasting its old views could
         // move a client back to an earlier game or undo a later readiness update.
-        var suppressDuplicateViews = result.IsDuplicate && (result.SuppressDuplicateReplay
+        var suppressDuplicateViews = result.IsDuplicate && command is not ReadyCommand && (result.SuppressDuplicateReplay
             || command is DraftPickCommand
             || rankedClock is not null && session.Mode == MatchModes.Ranked
             || session.Mode == MatchModes.Tournament
@@ -2194,7 +2213,8 @@ public sealed partial class GameHub(
         // Serialize with group entry and the next command only until SignalR owns the writes.
         using (await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId))
         {
-            if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (RewindCommand or UnreadyCommand)))
+            // A repeated READY keeps its original receipt counts, but neither seat should receive those old views.
+            if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (ReadyCommand or RewindCommand or UnreadyCommand)))
                 sends.Start(() => PublishResolutionAsync(Clients, result, clockView, session, result.OnlyFor, logger));
             if (rankedResult is not null) sends.Start(() => PublishRankedResultAsync(Clients, logger, rankedResult));
         }

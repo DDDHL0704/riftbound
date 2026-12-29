@@ -11,7 +11,7 @@ public sealed partial class MatchSession
     private sealed record RewindPoint(RewindTargetDto Target, MatchState Before,
         bool Selectable, string? ActorDescription);
     private sealed record RewindFrame(MatchState State, long TickOffset, RewindRequestDto? Request,
-        ImmutableSortedDictionary<long, RewindPoint> Points)
+        ImmutableSortedDictionary<long, RewindPoint> Points, int TargetCount = 0, long? LastTargetStep = null)
     {
         public static RewindFrame Start(MatchState state)
             => new(state, 0, null, ImmutableSortedDictionary<long, RewindPoint>.Empty);
@@ -133,9 +133,15 @@ public sealed partial class MatchSession
             var isControl = IsRewindCommandType(commandType);
             var tickOffset = next.TickOffset + (isControl ? state.Tick + 1 - result.State.Tick : 0);
             var points = next.Points;
+            var targetCount = next.TargetCount;
+            var lastTargetStep = next.LastTargetStep;
             var gameNumber = CurrentGameNumber(result.State);
             if (gameNumber != CurrentGameNumber(state))
+            {
                 points = points.Clear();
+                targetCount = 0;
+                lastTargetStep = null;
+            }
             else if (result.Events.Count != 0 && (CanRewind(state) || CanRewind(result.State)))
             {
                 var step = startedSequence + 1;
@@ -151,8 +157,14 @@ public sealed partial class MatchSession
                         ? RewindTargetKinds.UndoRewind
                         : RewindTargetKinds.Action
                 };
-                points = points.Add(step, new RewindPoint(target, state,
-                    !isControl || commandType == CommandTypes.AcceptRewind, actorDescription));
+                // Only selectable steps change the list. Track its bounds without scanning the history for each seat.
+                var selectable = !isControl || commandType == CommandTypes.AcceptRewind;
+                points = points.Add(step, new RewindPoint(target, state, selectable, actorDescription));
+                if (selectable)
+                {
+                    targetCount++;
+                    lastTargetStep = step;
+                }
             }
             reuseOrdinaryPromptCache = !isControl
                 && gameNumber == CurrentGameNumber(state)
@@ -161,7 +173,8 @@ public sealed partial class MatchSession
                 && result.State.ActivePlayerId is { Length: > 0 } activePlayer
                 && IsOrdinaryMainOpenPromptState(result.State, activePlayer);
             // Any other action withdraws a rewind that is being asked for. One that nobody may notice does not.
-            next = new RewindFrame(result.State, tickOffset, result.OnlyFor is null ? nextRequest : next.Request, points);
+            next = new RewindFrame(result.State, tickOffset, result.OnlyFor is null ? nextRequest : next.Request,
+                points, targetCount, lastTargetStep);
         }
 
         var completedAt = JournalTime.GetTimestamp();
@@ -238,19 +251,35 @@ public sealed partial class MatchSession
         };
     }
 
+    public RewindTargetListDto ReadRewindTargets(string playerId)
+    {
+        playerId = NormalizePlayerId(playerId);
+        // A committed frame is immutable, so its tick and seat-specific list describe the same step.
+        var frame = Volatile.Read(ref rewindFrame);
+        var current = frame?.State ?? Volatile.Read(ref state);
+        if (Volatile.Read(ref removed) || !current.Seats.ContainsKey(playerId))
+            return new(null, 0, [], new(ErrorCodes.PlayerNotInRoom, "请先入座再读取回退列表。"));
+        return new(CurrentGameNumber(current), frame?.Tick ?? current.Tick,
+            frame is not null && CanRewind(current) ? ProjectRewindTargets(frame, playerId).ToArray() : []);
+    }
+
+    private static IEnumerable<RewindTargetDto> ProjectRewindTargets(RewindFrame frame, string viewerPlayerId) =>
+        frame.Points.Values.Where(point => point.Selectable).Select(point =>
+            point.Target.PlayerId == viewerPlayerId && point.ActorDescription is { } description
+                ? point.Target with { Description = description } : point.Target);
+
     private static SnapshotDto ProjectRewindSnapshot(SnapshotDto snapshot, string viewerPlayerId,
         RewindFrame? frame, bool includeTargets)
     {
         if (frame is null) return snapshot;
+        var visible = includeTargets && CanRewind(frame.State);
         return snapshot with
         {
             Tick = frame.Tick,
             RewindRequest = frame.Request,
-            RewindTargets = includeTargets && CanRewind(frame.State)
-                ? frame.Points.Values.Where(point => point.Selectable).Select(point =>
-                    point.Target.PlayerId == viewerPlayerId && point.ActorDescription is { } description
-                        ? point.Target with { Description = description } : point.Target)
-                : null
+            RewindTargets = visible ? ProjectRewindTargets(frame, viewerPlayerId) : null,
+            RewindTargetCount = includeTargets ? (visible ? frame.TargetCount : 0) : null,
+            LastRewindTargetStep = visible ? frame.LastTargetStep : null
         };
     }
 

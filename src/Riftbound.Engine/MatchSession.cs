@@ -2421,6 +2421,7 @@ public sealed partial record ResolutionResult(
 
     private static Dictionary<string, object?> BuildCardObjectSnapshotView(
         MatchState state,
+        BattleState battle,
         string objectId,
         string viewerPlayerId)
     {
@@ -2462,7 +2463,7 @@ public sealed partial record ResolutionResult(
             ["ownerId"] = cardObject.OwnerId,
             ["controllerId"] = cardObject.ControllerId
         };
-        if (SnapshotCombatDamage(state, cardObject) is int damage) view["combatDamage"] = damage;
+        if (SnapshotCombatDamage(state, battle, cardObject) is int damage) view["combatDamage"] = damage;
         if (cardObject.GrantedTags is { Count: > 0 } grantedTags) view["grantedTags"] = grantedTags.ToArray();
         if (FieldObjectTypeRules.HasUnitType(cardObject)) view["boonCount"] = BoonRules.Count(cardObject);
         if (cardObject.IsEmpowered) {
@@ -5964,7 +5965,10 @@ internal static partial class ActionPromptBuilder
                 .Where(choice => fields.Any(field => choice.Id == "BATTLEFIELD:" + field.Id)).ToArray();
         }
         if (state.PendingEffectPlay is not null && (behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment))
-            return CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior).Select(id => new ActionPromptChoiceDto(id, id == "BASE" ? "基地" : state.PendingEffectPlay.RevealedHand is not null ? "效果指定战场" : BattlefieldLocationLabel(state, id["BATTLEFIELD:".Length..]))).ToArray();
+            return CoreRuleEngine.EffectPlayDestinations(state, playerId, behavior)
+                .Where(id => sourceObjectId is null || !behavior.PlaysSourceToBaseAsUnit || !AmbushInteractionSpecRules.HasAmbush(behavior.CardNo)
+                    || EvaluatePromptPlayCosts(state, playerId, CoreRuleEngine.AmbushTimingBehavior(state, playerId, behavior, id), sourceObjectId))
+                .Select(id => new ActionPromptChoiceDto(id, id == "BASE" ? "基地" : state.PendingEffectPlay.RevealedHand is not null ? "效果指定战场" : BattlefieldLocationLabel(state, id["BATTLEFIELD:".Length..]))).ToArray();
 
         if (!behavior.PlaysSourceToBaseAsUnit && !CoreRuleEngine.IsDeployedEquipment(behavior))
         {
@@ -6917,7 +6921,7 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, "READY", typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed ? cached.Result with { IsDuplicate = true } : cached.Result;
+                return cached.Result with { IsDuplicate = true };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, "READY"))

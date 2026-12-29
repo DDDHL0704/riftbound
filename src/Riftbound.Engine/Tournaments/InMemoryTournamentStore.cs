@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
@@ -38,6 +39,18 @@ public sealed class InMemoryTournamentStore : ITournamentStore
             cancellationToken.ThrowIfCancellationRequested();
             return ValueTask.FromResult<IReadOnlyList<TournamentState>>(tournaments.Values
                 .Where(state => state.Status == status).OrderByDescending(state => state.CreatedAt).ThenBy(state => state.Id).ToArray());
+        }
+    }
+
+    public ValueTask<IReadOnlyList<TournamentSummaryDto>> ListSummariesAsync(TournamentStatus[] statuses,
+        Guid? cursor, int limit, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult<IReadOnlyList<TournamentSummaryDto>>(tournaments.Values
+                .Where(state => statuses.Contains(state.Status)).OrderByDescending(state => state.CreatedAt).ThenBy(state => state.Id)
+                .SkipWhile(state => cursor is not null && state.Id != cursor).Take(limit).Select(state => state.Summary()).ToArray());
         }
     }
 

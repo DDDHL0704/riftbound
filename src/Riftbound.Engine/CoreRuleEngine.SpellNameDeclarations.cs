@@ -11,7 +11,7 @@ public sealed partial class CoreRuleEngine
     private static readonly Lazy<IReadOnlyDictionary<string, string>> OfficialSpellNames = new(() =>
         OfficialCardCatalog.LoadDefaultAsync().GetAwaiter().GetResult().Cards.Concat(VendettaCardSources.GetOfficialCards())
             .Where(c => c.CardCategoryNameList.Any(n => n.Contains("法术", StringComparison.Ordinal)))
-            .DistinctBy(c => c.CardNo).ToDictionary(c => c.CardNo, c => c.CardName, StringComparer.Ordinal));
+            .DistinctBy(c => c.CardNo).ToDictionary(c => c.CardNo, OfficialCardSourceIdentityGroups.DisplayName, StringComparer.Ordinal));
 
     internal static bool IsDeclaredSpellNameProhibited(MatchState state, string player, CardBehaviorDefinition spell)
         => OfficialSpellNames.Value.TryGetValue(spell.CardNo, out var name) && state.CardObjects.Values.Any(source =>
