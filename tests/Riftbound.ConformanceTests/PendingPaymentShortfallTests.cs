@@ -126,12 +126,47 @@ public sealed class PendingPaymentShortfallTests
         await game.Act("P1", new PlayCardCommand("MECH", Mech, [], Destination: "BASE"));
         await game.Top();
         Assert.Equal("TRIGGER_TARGET_COST", game.State.PendingPayment!.PaymentWindow);
-        if (!forUnits) { await Reject(game.State, "P1", Shortfall(game.State, 0, 1, false)); return; }
-        await game.Act("P1", Shortfall(game.State, 0, 0, true, (0, 1)));
-        Assert.Equal(0, game.State.RunePools["P1"].TotalStoredPower);
+        await game.Act("P1", Pay(game.State, "PAY"));
         await game.Top();
-        await game.Act("P1", new PlayCardCommand("RESTORER", Restorer, [], Destination: "BASE"));
+        Assert.Equal(1, game.State.RunePools["P1"].TotalStoredPower);
+        var play = new PlayCardCommand("RESTORER", Restorer, [], Destination: "BASE");
+        if (!forUnits)
+        {
+            await Reject(game.State, "P1", play);
+            await game.ColdCheckpoint();
+            return;
+        }
+        await game.Act("P1", play);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalStoredPower);
         Assert.Contains("RESTORER", game.State.PlayerZones["P1"].Base);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task DrakeDiscountReducesTheAlternativeManaOnlyWhenArcanaIsPlayed()
+    {
+        const string drake = "OGN·031/298";
+        var state = Put(Put(Create(), "ARCANA", Arcana, "P1", "GRAVEYARD"), "MECH", Mech, "P1", "HAND");
+        var game = new Driver(Pool(Put(state, "DRAKE", drake, "P1", "HAND"), new(13, 3)));
+        await game.Act("P1", new PlayCardCommand("DRAKE", drake, []));
+        await game.Top();
+        Assert.Null(game.State.PendingPayment);
+        await game.Act("P1", new PlayCardCommand("MECH", Mech, []));
+        await game.Act("P1", Pay(game.State, "PAY"));
+        await game.Top();
+        await game.ColdCheckpoint();
+
+        var play = new PlayCardCommand("ARCANA", Arcana, ["MECH"]);
+        var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, play));
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(0, quote.Cost!.Mana);
+        Assert.Equal(2, quote.Cost.PowerByTrait[RuneTrait.Red]);
+        Assert.Equal(2, game.State.RunePools["P1"].TotalPower);
+        await game.Act("P1", play);
+        Assert.Equal(0, Assert.Single(game.State.StackItems).PlayCost!.PaidMana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.Top();
+        Assert.Contains("ARCANA", game.State.PlayerZones["P1"].Banished);
         await game.Replay();
     }
 
@@ -146,11 +181,11 @@ public sealed class PendingPaymentShortfallTests
         await game.Act("P1", new PlayCardCommand("MECH", Mech, [], Destination: "BASE"));
         await game.Top();
         Assert.Equal("TRIGGER_TARGET_COST", game.State.PendingPayment!.PaymentWindow);
-        await game.Act("P1", Shortfall(game.State, 0, 1, true, (1, 1)));
+        await game.Act("P1", Pay(game.State, "PAY"));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("ARCANA", Arcana, ["ALLY"], OptionalCosts: ["RECYCLE_RUNE:B-RED"]));
         Assert.Contains("B-RED", game.State.PlayerZones["P1"].RuneDeck);
         Assert.Equal((0, 0), (game.State.RunePools["P1"].TotalStoredMana, game.State.RunePools["P1"].TotalStoredPower));
-        await game.Top();
-        await game.Act("P1", new PlayCardCommand("ARCANA", Arcana, ["ALLY"]));
         await game.Top();
         Assert.False(game.State.CardObjects["ALLY"].IsExhausted);
         await game.Replay();

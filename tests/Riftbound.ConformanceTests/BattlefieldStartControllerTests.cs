@@ -85,33 +85,15 @@ public sealed class BattlefieldStartControllerTests
     }
 
     [Fact]
-    public async Task DifferentControllersOrderOnlyTheirOwnCapturedFieldTriggers()
+    public async Task OneFieldTriggerPerControllerNeedsNoOrderChoice()
     {
         var state = Position("P1", "P1", "P2");
         state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
             ["OTHER"] = state.CardObjects["OTHER"] with { CardNo = "UNL-212/219", ControllerId = "P1" } } };
         var opened = await FrostHoldTests.Start(state);
-        Assert.Equal(2, opened.State.TriggerQueue.Count);
-        Assert.Equal("P2", opened.State.TriggerQueue.Single(t => t.SourceObjectId == "F").ControllerId);
-        Assert.Equal("P1", opened.State.TriggerQueue.Single(t => t.SourceObjectId == "OTHER").ControllerId);
-        var orders = 0;
-        while (opened.State.TriggerQueue.Count > 0)
-        {
-            Assert.True(orders++ < 2);
-            var actor = opened.Prompts.Single(p => p.Value.Actionable
-                && p.Value.Actions.Contains(CommandTypes.OrderTriggers)).Key;
-            var own = opened.State.TriggerQueue.Where(t => t.ControllerId == actor).Select(t => t.TriggerId).ToArray();
-            Assert.Single(own);
-            // The existing command carries the whole queue; another controller's group is fixed.
-            var illegal = new OrderTriggersCommand(OrderedTriggerIds: opened.State.TriggerQueue
-                .OrderBy(t => t.ControllerId == "P1" ? 0 : 1).Select(t => t.TriggerId).ToArray());
-            var rejected = await new CoreRuleEngine().ResolveAsync(opened.State, new("cross-controller-order", actor, illegal.CmdType), illegal, default);
-            Assert.False(rejected.Accepted);
-            Assert.Equal(MatchStateHasher.Hash(opened.State), MatchStateHasher.Hash(rejected.State));
-            var complete = opened.State.TriggerQueue.OrderBy(t => t.ControllerId == "P2" ? 0 : 1)
-                .Select(t => t.TriggerId).ToArray();
-            opened = await Act(opened.State, actor, new OrderTriggersCommand(OrderedTriggerIds: complete));
-        }
+        Assert.Empty(opened.State.TriggerQueue);
+        Assert.Equal(new[] { "P1", "P2" }, opened.State.StackItems.Select(item => item.ControllerId));
+        Assert.Equal(new[] { "OTHER", "F" }, opened.State.StackItems.Select(item => item.SourceObjectId));
         Assert.Equal(2, opened.State.StackItems.Count);
         Assert.All(opened.State.StackItems, item => Assert.Equal(item.ControllerId, CapturedActor(item.BattlefieldStart!)));
         OfficialInsightAndSpellLockTests.Restore(opened.State);
