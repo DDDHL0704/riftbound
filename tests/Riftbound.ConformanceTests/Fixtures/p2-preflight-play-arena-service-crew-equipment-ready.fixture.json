@@ -142,7 +142,7 @@
         "cmdType": "ORDER_TRIGGERS",
         "orderedTriggerIds": [
           "unit-event-1-0-ac5b6e3bb1c169a8f162cb4752ea88d11bc849de1f7b4652a811b17cb84db7dd",
-          "permanent-play-order-STACK-1-P1-EQUIPMENT-LONG-SWORD"
+          "permanent-play-order-STACK-1-10c1869dd4fd3aca67c7fd584e41401344ed0dcdcf9c5683d73dc681d5e71615-PLAY"
         ]
       }
     },

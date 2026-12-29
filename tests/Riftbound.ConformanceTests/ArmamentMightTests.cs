@@ -6,19 +6,19 @@ using static Riftbound.ConformanceTests.OfficialGraveyardRecastTests;
 namespace Riftbound.ConformanceTests;
 public sealed class ArmamentMightTests
 {
-    internal static MatchState Position(string gear="SFD·022/221",string unit="OGN·001/298",int power=4,bool attached=false)
+    internal static MatchState Position(string gear="SFD·022/221",string unit="OGN·001/298",int power=4,bool attached=false,string host="HOST")
     {
-        var s=OfficialHoldSequenceTests.AddUnit(OfficialHoldSequenceTests.State("OGN·278/298"),"HOST",unit,"F","P1");
+        var s=OfficialHoldSequenceTests.AddUnit(OfficialHoldSequenceTests.State("OGN·278/298"),host,unit,"F","P1");
         s=s with {Phase=MatchPhases.Main,TurnStartStep=null,TimingState=TimingStates.NeutralOpen,
             CardObjects=new Dictionary<string,CardObjectState>(s.CardObjects) {
-                ["HOST"]=s.CardObjects["HOST"] with {Power=power},
-                ["GEAR"]=new("GEAR",cardNo:gear,ownerId:"P1",controllerId:"P1",tags:[CardObjectTags.EquipmentCard,CardEquipmentKeywordNames.Weapon],attachedToObjectId:attached?"HOST":null)},
+                [host]=s.CardObjects[host] with {Power=power},
+                ["GEAR"]=new("GEAR",cardNo:gear,ownerId:"P1",controllerId:"P1",tags:[CardObjectTags.EquipmentCard,CardEquipmentKeywordNames.Weapon],attachedToObjectId:attached?host:null)},
             RunePools=new Dictionary<string,RunePool>(s.RunePools) {["P1"]=new(20,20)}};
         if (attached && gear == "SFD·059/221") s = s with { CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects) {
-            ["GEAR"] = s.CardObjects["GEAR"] with { AttachmentRevision = 1, AttachedRuleText = new(new("HOST", 0), unit, 1, s.Tick, 0) } } };
+            ["GEAR"] = s.CardObjects["GEAR"] with { AttachmentRevision = 1, AttachedRuleText = new(new(host, 0), unit, 1, s.Tick, 0) } } };
         // Declared openings with an already attached weapon must include its
         // current lower-box keyword layer before recovery is validated.
-        return CoreRuleEngine.RecomputeRuleDerivedKeywords(At(At(s,"HOST","P1","BASE"),"GEAR","P1","BASE"));
+        return CoreRuleEngine.RecomputeRuleDerivedKeywords(At(At(s,host,"P1","BASE"),"GEAR","P1","BASE"));
     }
     internal static int Might(MatchState s)=>CurrentPowerTargetTests.Snapshot(s).GetProperty("players").GetProperty("P1").GetProperty("objects").GetProperty("HOST").GetProperty("effectivePower").GetInt32();
     [Fact]

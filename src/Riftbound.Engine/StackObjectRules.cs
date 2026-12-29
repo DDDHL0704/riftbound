@@ -12,16 +12,26 @@ internal static class StackObjectRules
     internal static bool MatchesActivationId(string id, long tick, string source, string kind)
         => id == ActivationId(tick, source, kind) || id == $"STACK-{tick}-{source}-{kind}";
 
+    // 打出技能沿用打出记录的编号，来源回手后该编号仍然公开。
+    internal static string PermanentPlayId(long tick, string source) => ActivationId(tick, source, "PLAY");
+
+    internal static bool MatchesPlayId(string id, long throughTick, string source, bool permanent)
+        => ActivationTick(id) is { } tick && tick > 0 && tick <= throughTick
+            && (id == $"STACK-{tick}-{source}" || permanent && id == PermanentPlayId(tick, source));
+
     // 触发编号还会出现在排序提示、链项和后续日志中，生成时就隔离实例编号。
     internal static string TriggerId(string kind, long tick, object occurrence)
         => $"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}";
 
     internal static long? ActivationTick(StackItemState item)
+        => ActivationTick(item.StackItemId);
+
+    private static long? ActivationTick(string id)
     {
         const string prefix = "STACK-";
-        if (!item.StackItemId.StartsWith(prefix, StringComparison.Ordinal)) return null;
-        var split = item.StackItemId.IndexOf('-', prefix.Length);
-        return split > prefix.Length && long.TryParse(item.StackItemId.AsSpan(prefix.Length, split - prefix.Length), out var tick)
+        if (!id.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        var split = id.IndexOf('-', prefix.Length);
+        return split > prefix.Length && long.TryParse(id.AsSpan(prefix.Length, split - prefix.Length), out var tick)
             ? tick : null;
     }
 

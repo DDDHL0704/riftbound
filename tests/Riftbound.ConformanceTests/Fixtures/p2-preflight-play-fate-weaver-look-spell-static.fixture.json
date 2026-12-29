@@ -89,7 +89,7 @@
     { "playerId": "P1", "clientIntentId": "intent-p2-preflight-fate-weaver-p1-pass", "cmd": { "cmdType": "PASS_PRIORITY" } },
     { "playerId": "P2", "clientIntentId": "intent-p2-preflight-fate-weaver-p2-pass", "cmd": { "cmdType": "PASS_PRIORITY" } },
     { "playerId": "P1", "clientIntentId": "intent-p2-preflight-fate-weaver-explicit-decline", "cmd": {
-      "cmdType": "CHOOSE_CARDS", "choiceId": "DECK-STACK-1-P1-UNIT-FATE-WEAVER-0", "choiceWindow": "DECK_EFFECT", "chosenObjectIds": [] } }
+      "cmdType": "CHOOSE_CARDS", "choiceId": "DECK-STACK-1-95c93f61b2b65fb5fed18ac79384e4075b99150e1dd2934213283351ee2bb31d-PLAY-0", "choiceWindow": "DECK_EFFECT", "chosenObjectIds": [] } }
   ],
   "expected": {
     "finalTick": 4,

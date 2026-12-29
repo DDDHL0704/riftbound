@@ -210,7 +210,7 @@ public sealed partial class CoreRuleEngine
         var card = cards[id];
         var behavior = DiscardReplacementPlays.Value[card.CardNo!];
         var destination = battlefield is null ? MoveUnitBaseZone : "BATTLEFIELD:" + battlefield;
-        var item = new StackItemState($"STACK-{playTick}-{id}", player, id, behavior.EffectKind,
+        var item = new StackItemState(StackObjectRules.PermanentPlayId(playTick, id), player, id, behavior.EffectKind,
             behavior.CardNo, [], behavior.DamageAmount, 1, [], destination: destination,
             timingContext: StackTimingContextForNewStackItem(state)) { PlayedFromHand = true };
         var played = new GameEvent("CARD_PLAYED", $"{player} 打出{behavior.DisplayName}（弃置替代）",

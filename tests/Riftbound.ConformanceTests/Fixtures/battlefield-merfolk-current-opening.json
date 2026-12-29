@@ -584,7 +584,7 @@
       "clientIntentId": "battlefield-damage-39",
       "commandType": "CHOOSE_CARDS",
       "rawCommand": {
-        "choiceId": "PERMANENT-TARGET:STACK-38-paired-339c-b-MAIN-UNL-003-219-31",
+        "choiceId": "PERMANENT-TARGET:STACK-38-6a280585e3483fade9c81958ab5ecd3e63e2682e9ef6e1e57e1631a8a25a1d18-PLAY",
         "choiceWindow": "TRIGGER_CONFIRMATION",
         "chosenObjectIds": [
           "paired-339c-a-MAIN-UNL-003-219-29"

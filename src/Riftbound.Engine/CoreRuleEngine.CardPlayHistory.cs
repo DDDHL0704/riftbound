@@ -291,18 +291,15 @@ public sealed partial class CoreRuleEngine
                 || !PrintedPlayTypes.Value.TryGetValue(e.CardNo, out var types) || types == 0 || e.Types != types
                 || !state.CardObjects.TryGetValue(e.Source.ObjectId, out var card)
                 || card.TokenFactoryCardNo is not null || card.ObjectGeneration < e.Source.Generation
-                || string.IsNullOrWhiteSpace(e.PlayId)
-                || !(e.PlayId.StartsWith("STACK-", StringComparison.Ordinal) || e.PlayId.StartsWith("LIMITED-", StringComparison.Ordinal))
-                || !e.PlayId.EndsWith("-" + e.Source.ObjectId, StringComparison.Ordinal)) return false;
+                || string.IsNullOrWhiteSpace(e.PlayId)) return false;
             if (e.PlayId.StartsWith("STACK-", StringComparison.Ordinal))
             {
-                if (e.PlayId.Length <= e.Source.ObjectId.Length + 7
-                    || !long.TryParse(e.PlayId[6..^(e.Source.ObjectId.Length + 1)], out var tick)
-                    || tick <= 0 || tick > e.Tick || e.PlayId != $"STACK-{tick}-{e.Source.ObjectId}") return false;
+                if (!StackObjectRules.MatchesPlayId(e.PlayId, e.Tick, e.Source.ObjectId, (types & 3) != 0)) return false;
             }
             else
             {
-                if (e.PlayId.Length <= e.Source.ObjectId.Length + 9) return false;
+                if (!e.PlayId.StartsWith("LIMITED-", StringComparison.Ordinal)
+                    || e.PlayId.Length <= e.Source.ObjectId.Length + 9) return false;
                 var parts = e.PlayId[8..^(e.Source.ObjectId.Length + 1)].Split('-');
                 if (parts.Length != 2 || !long.TryParse(parts[0], out var tick) || tick != e.Tick
                     || !int.TryParse(parts[1], out var index) || index < 0

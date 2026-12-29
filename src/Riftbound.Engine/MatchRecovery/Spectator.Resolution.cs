@@ -565,6 +565,10 @@ public static partial class MatchRecoveryValidator
                     $"spectator replay frame timing battlefield resolution count {spectatorBattlefieldResolutions.Count} does not match authoritative state battlefield resolution count {authoritativeBattlefieldResolutionCount}");
             }
 
+            var visibleResolutions = authoritativeState.BattlefieldResolutions.Select(r =>
+                ResolutionResult.VisibleBattlefieldResolution(authoritativeState, r, ProjectionViewers.Spectator)).ToArray();
+            var authoritativeBattlefieldResolutionsById =
+                BuildAuthoritativeBattlefieldResolutionsById(visibleResolutions);
             var seenSpectatorBattlefieldResolutionIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var resolutionPayload in spectatorBattlefieldResolutions)
             {
@@ -592,10 +596,9 @@ public static partial class MatchRecoveryValidator
                 ValidateBattlefieldResolutionObjectReferences(
                     resolutionPayload,
                     "spectator replay frame timing battlefield resolution item",
-                    spectatorKnownObjectIds.Concat(authoritativeState.BattlefieldResolutions
-                        .FirstOrDefault(r => r.ResolutionId == resolutionId)?.PublicObjectBindings?.Select(b => b.ObjectId) ?? [])
-                        .ToHashSet(StringComparer.Ordinal),
+                    spectatorKnownObjectIds,
                     "object registry",
+                    resolutionId is null ? null : authoritativeBattlefieldResolutionsById.GetValueOrDefault(resolutionId),
                     errors);
                 ValidateBattlefieldResolutionPlayerReferences(
                     resolutionPayload,
@@ -605,8 +608,6 @@ public static partial class MatchRecoveryValidator
                     errors);
             }
 
-            var authoritativeBattlefieldResolutionsById =
-                BuildAuthoritativeBattlefieldResolutionsById(authoritativeState.BattlefieldResolutions);
             ValidateSpectatorBattlefieldResolutionAuthoritativeKeySet(
                 spectatorBattlefieldResolutions,
                 authoritativeBattlefieldResolutionsById,
@@ -709,7 +710,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattlefieldResolutionSourceObjectIds = ExtractObjectStringValues(
                     spectatorBattlefieldResolutions,
                     "sourceObjectId");
-                var authoritativeBattlefieldResolutionSourceObjectIds = authoritativeState.BattlefieldResolutions
+                var authoritativeBattlefieldResolutionSourceObjectIds = visibleResolutions
                     .Select(resolution => resolution.SourceObjectId ?? string.Empty)
                     .ToArray();
                 if (!StringListsEqual(spectatorBattlefieldResolutionSourceObjectIds, authoritativeBattlefieldResolutionSourceObjectIds))
@@ -720,7 +721,7 @@ public static partial class MatchRecoveryValidator
                 var spectatorBattlefieldResolutionParticipantObjectIds = ExtractObjectStringListValues(
                     spectatorBattlefieldResolutions,
                     "participantObjectIds");
-                var authoritativeBattlefieldResolutionParticipantObjectIds = authoritativeState.BattlefieldResolutions
+                var authoritativeBattlefieldResolutionParticipantObjectIds = visibleResolutions
                     .Select(resolution => resolution.ParticipantObjectIds)
                     .ToArray();
                 if (!StringListCollectionsEqual(spectatorBattlefieldResolutionParticipantObjectIds, authoritativeBattlefieldResolutionParticipantObjectIds))
@@ -1500,7 +1501,7 @@ public static partial class MatchRecoveryValidator
             "participantObjectIds",
             payloadLabel,
             "participant object id",
-            errors);
+            errors, allowRepeatedHiddenTargets: true);
         ValidateBattlefieldResolutionCombatParticipantAvailability(
             ReadNormalizedPayloadString(resolutionPayload, "kind"),
             ReadNormalizedPayloadString(resolutionPayload, "sourceObjectId"),
@@ -1837,6 +1838,7 @@ public static partial class MatchRecoveryValidator
         string payloadLabel,
         IReadOnlySet<string>? knownObjectIds,
         string knownObjectLabel,
+        BattlefieldResolutionState? expected,
         List<string> errors)
     {
         ValidateTimingOptionalObjectReferenceWithExpectedDetails(
@@ -1846,6 +1848,14 @@ public static partial class MatchRecoveryValidator
             knownObjectIds,
             knownObjectLabel,
             errors);
+        if (knownObjectIds is not null && expected is not null)
+        {
+            var references = knownObjectIds.Concat(expected.PublicObjectBindings?.Select(b => b.ObjectId) ?? [])
+                .ToHashSet(StringComparer.Ordinal);
+            if (expected.SourceObjectId == "HIDDEN" || expected.ParticipantObjectIds.Contains("HIDDEN"))
+                references.Add("HIDDEN");
+            knownObjectIds = references;
+        }
         ValidateTimingOptionalObjectReferenceWithExpectedDetails(
             resolutionPayload,
             "sourceObjectId",

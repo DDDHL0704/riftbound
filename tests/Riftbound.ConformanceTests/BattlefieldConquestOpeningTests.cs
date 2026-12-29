@@ -305,7 +305,10 @@ public sealed class BattlefieldConquestOpeningTests
         await game.RestoreFromJournal();
 
         var mana = game.State.RunePools["P1"].Mana;
-        var selected = returnedIndex == 0 ? first : second;
+        var conquest = Assert.Single(game.State.BattlefieldResolutions, r => r.Kind == "CONQUERED" && r.BattlefieldObjectId == field);
+        var source = Assert.IsType<string>(conquest.SourceObjectId);
+        Assert.Contains(source, new[] { first, second });
+        var selected = returnedIndex == 0 ? source : source == first ? second : first;
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow,
             [returnedIndex < 0 ? "DECLINE" : $"RETURN_UNIT:{selected}"]));
         Assert.DoesNotContain(game.Events, e => e.Kind == "UNIT_TOKEN_CREATED");
@@ -317,6 +320,28 @@ public sealed class BattlefieldConquestOpeningTests
         else
         {
             Assert.Contains(selected, game.State.PlayerZones["P1"].Hand);
+            var events = GameEventObjectRefProjector.ProjectEvents(game.LatestEvents, game.State, "P2");
+            var paid = Assert.Single(events, e => e.Kind == "COST_PAID");
+            Assert.Contains("RETURN_UNIT:HIDDEN", JsonSerializer.Serialize(paid.Payload["paymentChoiceIds"]));
+            Assert.DoesNotContain(selected, JsonSerializer.Serialize(paid.Payload["legalPaymentChoiceIds"]));
+            var history = game.Events.ToArray();
+            var spectator = MatchReplayRedactor.BuildSpectatorFrame(game.State.RoomId, game.State.Tick, history.Length, history, game.State);
+            Assert.Contains(source, conquest.ParticipantObjectIds);
+            foreach (var view in new[] { game.SnapshotFor("P2"), spectator.SpectatorSnapshot })
+                AssertConquestView(view, conquest, selected);
+            var original = Assert.Single(history, e => e.Kind == "PAYMENT_WINDOW_OPENED"
+                && Equals(e.Payload.GetValueOrDefault("paymentId"), payment.PaymentId));
+            Assert.Contains("RETURN_UNIT:" + selected, JsonSerializer.Serialize(original.Payload["paymentChoices"]));
+            var stored = JsonbObjectOrder.Stored(history, JsonSerializerOptions.Web);
+            foreach (var replay in new[] { GameEventObjectRefProjector.ProjectEvents(stored, game.State, "P2"), spectator.Events })
+            {
+                var opened = Assert.Single(replay, e => e.Kind == "PAYMENT_WINDOW_OPENED"
+                    && e.Payload.GetValueOrDefault("paymentId")?.ToString() == payment.PaymentId);
+                var choices = JsonSerializer.Serialize(opened.Payload["paymentChoices"]);
+                Assert.Contains("RETURN_UNIT:HIDDEN", choices);
+                Assert.Contains("RETURN_UNIT:" + (selected == first ? second : first), choices);
+                Assert.DoesNotContain(selected, JsonSerializer.Serialize(opened));
+            }
             Assert.Equal(mana - 1, game.State.RunePools["P1"].Mana);
             await game.RestoreFromJournal();
             await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
@@ -328,6 +353,47 @@ public sealed class BattlefieldConquestOpeningTests
         }
         Assert.Equal(other, game.State.ObjectLocations[remoteUnit].BattlefieldObjectId);
         await game.Replay();
+    }
+
+    [Fact]
+    public async Task DefeatedDefenderDrawnBackByLastBreathIsPrivateInConquestHistory()
+    {
+        // With an empty deck the defender's death draw recycles and draws the defender itself.
+        var initial = RadUnitEffectTestFixture.Place(DeathAndDuelLifecycleTests.State(), "DRAW", "P2", "HAND");
+        var game = new VenBasicFlowSpellTests.Driver(initial);
+        await game.Act("P1", new MoveUnitCommand("A", "BASE", "BATTLEFIELD:BF", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        await game.Act("P1", new DeclareBattleCommand("BF", ["A"], ["D"], ["COMBAT_ASSIGNMENT"]));
+        for (var side = 0; side < 2 && game.State.Seats.Keys.Select(game.PromptFor).FirstOrDefault(
+            p => p.EnabledActions().Contains(CommandTypes.AssignCombatDamage)) is { } assignment; side++)
+            await game.Act(assignment.PlayerId, new AssignCombatDamageCommand(game.State.BattleState.BattleId!,
+                "BF", CombatTestDriver.Assignments(assignment)));
+
+        Assert.Contains("D", game.State.PlayerZones["P2"].Graveyard);
+        Assert.Equal("D", Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.Top();
+        Assert.Contains("D", game.State.PlayerZones["P2"].Hand);
+        Assert.Equal("BF", game.State.ObjectLocations["A"].BattlefieldObjectId);
+        var conquest = Assert.Single(game.State.BattlefieldResolutions, r => r.Kind == "CONQUERED");
+        Assert.Equal("A", conquest.SourceObjectId);
+        Assert.Contains("A", conquest.ParticipantObjectIds);
+        Assert.Contains("D", conquest.ParticipantObjectIds);
+        await game.ColdCheckpoint();
+        AssertConquestView(game.SnapshotFor("P1"), conquest, "D");
+        AssertConquestView(game.SnapshotFor("P2"), conquest, null);
+        var spectator = MatchReplayRedactor.BuildSpectatorFrame(game.State.RoomId, game.State.Tick, 0, [], game.State);
+        AssertConquestView(spectator.SpectatorSnapshot, conquest, "D");
+        await game.Replay();
+    }
+
+    private static void AssertConquestView(SnapshotDto view, BattlefieldResolutionState conquest, string? hidden)
+    {
+        var row = Assert.Single(JsonSerializer.SerializeToElement(view.Timing["battlefieldResolutions"]).EnumerateArray(),
+            r => r.GetProperty("resolutionId").GetString() == conquest.ResolutionId);
+        Assert.Equal(conquest.SourceObjectId == hidden ? "HIDDEN" : conquest.SourceObjectId, row.GetProperty("sourceObjectId").GetString());
+        Assert.Equal(conquest.ParticipantObjectIds.Select(id => id == hidden ? "HIDDEN" : id),
+            row.GetProperty("participantObjectIds").EnumerateArray().Select(id => id.GetString()!));
     }
 
     [Theory]

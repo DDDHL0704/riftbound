@@ -101,6 +101,10 @@ public static class GameEventObjectRefProjector
             // 自动上链事件只有编号列表，重连时原触发和链项可能都已结算。
             foreach (var item in events)
             {
+                // 符文事件的来源是符文。即使单独投影，也要按付款编号中的技能来源遮挡。
+                if (ReadText(item.Payload.GetValueOrDefault("paymentId")) is { } payment
+                    && payment.Split(':', 4) is [_, _, _, var payer])
+                    RecordAlias(payment, payer);
                 if (ReadText(item.Payload.GetValueOrDefault("sourceObjectId")) is not { } source) continue;
                 if (ReadText(item.Payload.GetValueOrDefault("triggerId")) is { } trigger)
                 {
@@ -365,7 +369,10 @@ public static class GameEventObjectRefProjector
                 return RedactHiddenObjectKeys(JsonObjectRecord(json), hide, out changed) ?? value;
         }
 
-        return RedactNestedHiddenPayloadValue(value, hide, out changed);
+        // A payment option can be a string or a nested choice record with its own id.
+        var paymentChoice = key is "optionalCosts" or "extraCosts" or "paymentResourceActions" or "luxSpellOnlyResourceActions"
+            or "paymentChoices" or "paymentChoiceIds" or "legalPaymentChoiceIds" or "paymentChoiceId" or "choiceIds" or "choiceId" or "id";
+        return RedactNestedHiddenPayloadValue(value, hide, paymentChoice, out changed);
     }
 
     private static IReadOnlyDictionary<string, T>? RedactHiddenObjectKeys<T>(
@@ -403,15 +410,21 @@ public static class GameEventObjectRefProjector
     private static object? RedactNestedHiddenPayloadValue(
         object? value,
         Func<string, bool> hide,
+        bool paymentChoice,
         out bool changed)
     {
         switch (value)
         {
             case string text:
+                if (paymentChoice && CoreRuleEngine.PaymentChoiceObjectId(text) is { } id && hide(id))
+                {
+                    changed = true;
+                    return text[..(text.IndexOf(':') + 1)] + "HIDDEN";
+                }
                 changed = text != "HIDDEN" && hide(text);
                 return changed ? "HIDDEN" : value;
             case JsonElement { ValueKind: JsonValueKind.String } json:
-                return RedactNestedHiddenPayloadValue(json.GetString(), hide, out changed);
+                return RedactNestedHiddenPayloadValue(json.GetString(), hide, paymentChoice, out changed);
             case null:
                 changed = false;
                 return value;
@@ -427,7 +440,7 @@ public static class GameEventObjectRefProjector
                 changed = false;
                 foreach (var item in jsonArray.EnumerateArray())
                 {
-                    var redactedItem = RedactNestedHiddenPayloadValue(item.Clone(), hide, out var itemChanged);
+                    var redactedItem = RedactNestedHiddenPayloadValue(item.Clone(), hide, paymentChoice, out var itemChanged);
                     items.Add(redactedItem);
                     changed |= itemChanged;
                 }
@@ -440,7 +453,7 @@ public static class GameEventObjectRefProjector
                 changed = false;
                 foreach (var item in enumerable)
                 {
-                    var redactedItem = RedactNestedHiddenPayloadValue(item, hide, out var itemChanged);
+                    var redactedItem = RedactNestedHiddenPayloadValue(item, hide, paymentChoice, out var itemChanged);
                     items.Add(redactedItem);
                     changed |= itemChanged;
                 }

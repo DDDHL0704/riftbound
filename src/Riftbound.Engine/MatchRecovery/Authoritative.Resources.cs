@@ -739,13 +739,15 @@ public static partial class MatchRecoveryValidator
                 effectKind,
                 triggeredEventKind,
                 errors);
+            var hasCapturedMight = HasValidatedPublicLastBreathMightEffect(authoritativeState, triggerId, effectKind);
             ValidateTriggerQueueUnsungHeroLastBreathPowerfulDrawContext(
                 $"authoritative state trigger queue item {triggerLabel}",
                 triggerId,
                 sourceVisibility: null,
                 effectKind,
                 triggeredEventKind,
-                errors);
+                errors,
+                hasCapturedMight);
             ValidateTriggerQueueScoutingWarhawkLastBreathCallRuneContext(
                 $"authoritative state trigger queue item {triggerLabel}",
                 triggerId,
@@ -827,7 +829,11 @@ public static partial class MatchRecoveryValidator
                 playerGraveyardObjectIdsByPlayer,
                 "authoritative state player zones",
                 errors,
-                (HasValidatedPublicLastBreathUnitCreationEffect(authoritativeState, triggerId, effectKind) || (HasValidatedPublicLastBreathRuneCallEffect(authoritativeState, triggerId, effectKind) || (HasValidatedPublicLastBreathDrawEffect(authoritativeState, triggerId, effectKind) || HasValidatedPublicLastBreathBattlefieldDamageEffect(authoritativeState, triggerId, effectKind)))));
+                hasCapturedMight
+                    || HasValidatedPublicLastBreathUnitCreationEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicLastBreathRuneCallEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicLastBreathDrawEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicLastBreathBattlefieldDamageEffect(authoritativeState, triggerId, effectKind));
         }
     }
 

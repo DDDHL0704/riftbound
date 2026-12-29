@@ -213,6 +213,11 @@ public static partial class MatchRecoveryValidator
         };
     }
 
+    private static bool HasValidatedPublicEntryEffect(MatchState? state, string? triggerId, string? effect)
+        => state is not null && state.TriggerQueue.Any(item => item.TriggerId == triggerId && item.EffectKind == effect
+            && (item.UnitEntryContext is { } entry && CoreRuleEngine.ValidUnitEntryTrigger(entry, item.EffectKind, item.ControllerId, item.SourceCardNo)
+                || item.PermanentPlayStackItemId is not null && PermanentPlayTriggerRecoveryRules.ValidQueued(state, item)));
+
     private static void ValidateTriggerQueueSourceRedactionConsistency(
         string payloadLabel,
         string? sourceObjectId,

@@ -127,6 +127,10 @@ public sealed class StandbyDefendObserverTests
             var opponentSnapshot = JsonSerializer.SerializeToElement(ResolutionResult.BuildSnapshots(driver.State)["P2"],
                 new JsonSerializerOptions(JsonSerializerDefaults.Web));
             Assert.False(opponentSnapshot.GetProperty("players").GetProperty("P1").GetProperty("objects").TryGetProperty(host, out _));
+            var projected = Assert.Single(opponentSnapshot.GetProperty("timing").GetProperty("battlefieldResolutions").EnumerateArray(),
+                row => row.GetProperty("resolutionId").GetString() == publicHistory.ResolutionId);
+            Assert.Equal(publicHistory.ParticipantObjectIds.Select(id => id == host && !tokenSource ? "HIDDEN" : id),
+                projected.GetProperty("participantObjectIds").EnumerateArray().Select(id => id.GetString()!));
             var forgedHistory = publicHistory with { PublicObjectBindings = publicHistory.PublicObjectBindings!.Select(b =>
                 b.ObjectId == host ? b with { Generation = generation + 2 } : b).ToArray() };
             var forged = driver.State with { BattlefieldResolutions = driver.State.BattlefieldResolutions.Select(r =>
@@ -139,7 +143,13 @@ public sealed class StandbyDefendObserverTests
                 Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => FullGameEndToEndTests.AssertNoHiddenZoneLeak(privacy with { State = forged }));
                 var unbound = driver.State with { BattlefieldResolutions = driver.State.BattlefieldResolutions.Select(r =>
                     r.ResolutionId == publicHistory.ResolutionId ? r with { PublicObjectBindings = null } : r).ToArray() };
-                Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => FullGameEndToEndTests.AssertNoHiddenZoneLeak(privacy with { State = unbound }));
+                var leakedViews = ResolutionResult.BuildSnapshots(driver.State);
+                var history = Assert.IsType<Dictionary<string, object?>[]>(leakedViews["P2"].Timing["battlefieldResolutions"]);
+                var leakedRow = Assert.Single(history, row => Equals(row["resolutionId"], publicHistory.ResolutionId));
+                leakedRow["sourceObjectId"] = publicHistory.SourceObjectId;
+                leakedRow["participantObjectIds"] = publicHistory.ParticipantObjectIds;
+                Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => FullGameEndToEndTests.AssertNoHiddenZoneLeak(privacy with { Snapshots = leakedViews }));
+                Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => FullGameEndToEndTests.AssertNoHiddenZoneLeak(privacy with { State = unbound, Snapshots = leakedViews }));
                 var opponent = privacy.Snapshots["P2"];
                 foreach (var leaked in new[] { host, driver.State.PlayerZones["P1"].MainDeck[0] })
                 {
