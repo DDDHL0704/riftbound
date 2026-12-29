@@ -89,7 +89,7 @@ internal static class TemporaryUnitEffectRules
             if (enemies.Any(id => state.CardObjects.TryGetValue(id, out var enemy) && FieldObjectTypeRules.IsVisibleUnit(enemy)
                 && EnemyTrait(enemy))) return true;
         }
-        return state.StackItems.Any(item => !StackObjectRules.IsAbility(item) && item.ControllerId != player
+        return state.StackItems.Any(item => StackObjectRules.IsSpell(item) && item.ControllerId != player
             && state.CardObjects.TryGetValue(item.SourceObjectId, out var spell) && spell.Tags.Contains("COLOR:" + trait)
             && (item.TargetObjectIds.Contains(target) && item.TargetGenerations?.GetValueOrDefault(target, -1) == unit.ObjectGeneration
                 || (item.ModeExecutions?.Select(m => m.Execution) ?? item.RepeatExecutions)?.Any(execution => execution.TargetObjectIds.Contains(target)

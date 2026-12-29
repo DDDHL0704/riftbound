@@ -2421,6 +2421,7 @@ public sealed partial record ResolutionResult(
 
     private static Dictionary<string, object?> BuildCardObjectSnapshotView(
         MatchState state,
+        BattleState battle,
         string objectId,
         string viewerPlayerId)
     {
@@ -2462,7 +2463,7 @@ public sealed partial record ResolutionResult(
             ["ownerId"] = cardObject.OwnerId,
             ["controllerId"] = cardObject.ControllerId
         };
-        if (SnapshotCombatDamage(state, cardObject) is int damage) view["combatDamage"] = damage;
+        if (SnapshotCombatDamage(state, battle, cardObject) is int damage) view["combatDamage"] = damage;
         if (cardObject.GrantedTags is { Count: > 0 } grantedTags) view["grantedTags"] = grantedTags.ToArray();
         if (FieldObjectTypeRules.HasUnitType(cardObject)) view["boonCount"] = BoonRules.Count(cardObject);
         if (cardObject.IsEmpowered) {
@@ -6920,7 +6921,7 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, "READY", typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed ? cached.Result with { IsDuplicate = true } : cached.Result;
+                return cached.Result with { IsDuplicate = true };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, "READY"))

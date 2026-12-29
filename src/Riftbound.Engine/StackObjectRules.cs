@@ -4,25 +4,51 @@ namespace Riftbound.Engine;
 // actions are not made counterable merely because they occupy the stack.
 internal static class StackObjectRules
 {
+    // 355.9.a.2：待打出的卡牌只是占位，即使已知牌面，也还不是可指定的法术或技能。
+    private static bool IsPendingInstruction(StackItemState item)
+        => item.ObservedDeckPlay is not null || item.ObservedPlayPermission is not null || item.DeckPlayPendingCard is not null;
+
+    // 377、383、393：按确认的技能上下文识别，不依赖来源当前的牌面或区域。
+    private static bool HasAbilityContext(StackItemState item)
+        => item.EndAbility is not null || item.BombRebuild is not null || item.DestroyDeckPlay is not null
+            || item.TurnUnitPlayBoon is not null || item.NextUnitPlayGrant is not null || item.TurnUnitPlayDraw is not null
+            || item.DeckPlayReflexive is not null || item.StandbyObserver is not null || item.LastBreathMight is not null
+            || item.LastBreathUnitCreation is not null || item.LastBreathRuneCall is not null || item.LastBreathDraw is not null
+            || item.LastBreathBattlefieldDamage is not null || item.DelayedEmpower is not null || item.DelayedControlLoss is not null
+            || item.EmpowerOtherObserver is not null || item.OutsideHandPlayObserver is not null || item.HighCostPlayObserver is not null
+            || item.DelayedDestruction is not null || item.DamageDestruction is not null || item.GraveyardPlay is not null
+            || item.MightySkill is not null || item.BattlefieldConquestMight is not null || item.BattlefieldConquestMill is not null
+            || item.BattlefieldConquest is not null || item.UnitConquestReturn is not null || item.BattlefieldConquestConsumeBoon is not null
+            || item.BattlefieldConquestDiscardDraw is not null || item.BattlefieldConquestReadyEquipment is not null || item.TargetedPowerAbility is not null
+            || item.SimpleActivation is not null || item.NativeUnitActivation is not null || item.SourceBoonMight is not null
+            || item.EmpowerActivation is not null || item.TemporaryActivation is not null || item.BorrowedExhaust is not null
+            || item.SelfMovement is not null || item.SelfMightActivation is not null || item.RecycleMightActivation is not null
+            || item.DamageDistribution is not null || item.AttachmentObserver is not null || item.Tempered is not null
+            || item.LegendAttachment is not null || item.LegendDuelMovement is not null || item.LegendFieldEffect is not null
+            || item.LegendUnitKeyword is not null || item.LegendUnitEffect is not null || item.LegendEquipmentReady is not null
+            || item.LegendDiscardDraw is not null || item.NamedUnitSwap is not null || item.AzirMovement is not null
+            || item.Equip is not null || item.CreatedTokenReady is not null || item.ReflexiveCopy is not null
+            || item.UnitEntryContext is not null || item.UnitPlayMight is not null || item.SourcePlayDraw is not null
+            || item.EmpowerInteraction is not null || item.ReadyObjectTrigger is not null || item.SourceReadied is not null
+            || item.UnitEvent is not null || item.SourceUnitTokens is not null || item.UnitBattleWinDraw is not null
+            || item.LegendBattleWinDraw is not null || item.KhazixBattleWin is not null || item.DravenBattleWinScore is not null
+            || item.DravenBattleDeathScore is not null || item.DrawHandThreshold is not null || item.SivirRuneRecycle is not null
+            || item.ConquestToken is not null || item.ConquestSource is not null || item.ConquestFlow is not null
+            || item.RecastContext is not null || item.SpellContext is not null || item.HeldContext is not null
+            || item.InsightContext is not null || item.DeathRevealContext is not null || item.HandDiscardObserver is not null
+            || item.DeathObserver is not null || item.MovementObserver is not null || item.FieldContext is not null
+            || item.LegendConquest is not null || item.ReflexiveDuel is not null || item.BattlefieldStart is not null
+            || item.EphemeralStart is not null || item.BeginningRecycle is not null || item.BeginningRune is not null
+            || item.BeginningDraw is not null || item.LocationDamage is not null || item.UnitConquest is not null;
+
     internal static bool IsAbility(StackItemState item)
-        => item.DrawHandThreshold is not null || item.UnitEvent is not null || item.TemporaryActivation is not null || item.BorrowedExhaust is not null || item.EmpowerInteraction is not null || item.DeckPlayReflexive is not null || item.DamageDestruction is not null || item.GraveyardPlay is not null
-            || item.EndAbility is not null || item.StandbyObserver is not null || item.EmpowerActivation is not null || item.SelfMightActivation is not null || item.RecycleMightActivation is not null || item.AzirMovement is not null || item.Equip is not null || item.Tempered is not null
-            || item.AttachmentObserver is not null || item.LegendAttachment is not null || item.LegendDuelMovement is not null || item.LegendFieldEffect is not null || item.LegendUnitKeyword is not null || item.LegendUnitEffect is not null || item.LegendEquipmentReady is not null || item.LegendDiscardDraw is not null || item.EmpowerOtherObserver is not null || item.OutsideHandPlayObserver is not null || item.HighCostPlayObserver is not null
-            || item.ReadyObjectTrigger is not null || item.SourceReadied is not null || item.UnitEntryContext is not null || item.ReflexiveCopy is not null || item.CreatedTokenReady is not null
-            || item.DeathRevealContext is not null || item.RecastContext is not null
-            || item.SpellContext is not null || item.FieldContext is not null || item.InsightContext is not null
-            || item.SivirRuneRecycle is not null || item.ConquestToken is not null || item.SourceBoonMight is not null || item.ConquestSource is not null || item.NamedUnitSwap is not null || item.SourceUnitTokens is not null || item.ConquestFlow is not null
-            || item.HandDiscardObserver is not null || item.MovementObserver is not null || item.DeathObserver is not null
-            || item.DamageDistribution is not null || item.LocationDamage is not null || item.ReflexiveDuel is not null
-            || item.UnitConquest is not null || item.LegendConquest is not null
-            || item.BeginningRecycle is not null || item.BeginningDraw is not null
-            || item.EphemeralStart is not null || item.BattlefieldStart is not null || item.HeldContext is not null
+        => !IsPendingInstruction(item) && (HasAbilityContext(item)
             || P4ActivatedAbilityCatalog.TryGetByEffectKind(item.EffectKind, out _)
             || item.SourceConfirmed && CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var permanent)
-                && (permanent.PlaysSourceToBaseAsUnit || permanent.PlaysSourceToBaseAsEquipment);
+                && (permanent.PlaysSourceToBaseAsUnit || permanent.PlaysSourceToBaseAsEquipment));
 
     internal static bool IsSpell(StackItemState item)
-        => !IsAbility(item) && !item.SourceConfirmed
+        => !item.SourceConfirmed && !IsPendingInstruction(item) && !IsAbility(item)
             && CardBehaviorRegistry.TryGetByEffectKind(item.EffectKind, out var behavior)
             && !behavior.PlaysSourceToBaseAsUnit && !behavior.PlaysSourceToBaseAsEquipment;
 

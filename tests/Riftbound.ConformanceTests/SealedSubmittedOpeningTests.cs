@@ -402,7 +402,7 @@ public sealed partial class SealedSubmittedOpeningTests
             {
                 tokens[player] = (await Live.ReconnectPlayerAsync(player, tokens[player], default)).ReconnectToken;
                 Assert.Equal(MatchStateHasher.HashValue(frame.PlayerViews[player].Snapshot),
-                    MatchStateHasher.HashValue(Live.SnapshotFor(player) with { RewindTargets = null }));
+                    MatchStateHasher.HashValue(Live.SnapshotFor(player) with { RewindTargets = null, RewindTargetCount = null, LastRewindTargetStep = null }));
                 if (reorderRecoveryObjects)
                 {
                     Assert.Equal(JsonSerializer.Serialize(original.PlayerViews[player].Snapshot, Json),
