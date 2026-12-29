@@ -1981,6 +1981,7 @@ public sealed partial class GameHub(
             return;
         }
 
+        if (result.IsDuplicate) return;
         await SendEvents(result);
 
         foreach (var (snapshotPlayerId, snapshot) in result.Snapshots)
@@ -2138,14 +2139,9 @@ public sealed partial class GameHub(
             matchParticipants.Dispose();
             var errorCode = result.ErrorCode ?? ErrorCodes.UnsupportedCommand;
             var errorMessage = result.ErrorMessage ?? "当前无法执行这项行动。";
-            await Clients.Caller.Error(new WsServerMessage(
-                MessageType.ERROR,
-                roomId,
-                normalizedPlayerId,
-                result.ServerTick,
-                new ErrorDto(
-                    errorCode,
-                    errorMessage)));
+            if (!result.IsDuplicate)
+                await Clients.Caller.Error(new WsServerMessage(MessageType.ERROR, roomId, normalizedPlayerId,
+                    result.ServerTick, new ErrorDto(errorCode, errorMessage)));
             return CommandReceipt(roomId, normalizedPlayerId, clientIntentId, command, rawCommand,
                 accepted: false, serverTick: result.ServerTick, state: "REJECTED", message: errorMessage,
                 errorCode: errorCode, followup: CommandReceiptFollowups.Create(
@@ -2170,19 +2166,11 @@ public sealed partial class GameHub(
         if (command is DraftPickCommand pick && !result.IsDuplicate && (pick.PickNumber == 1 || result.State.PlayerSealedPools is not null))
             logger?.LogInformation("Draft in room {RoomId} for {PlayerId} reached pick {PickNumber}",
                 roomId, normalizedPlayerId, pick.PickNumber);
-        // The original command receipt remains valid. Broadcasting its old views could
-        // move a client back to an earlier game or undo a later readiness update.
-        var suppressDuplicateViews = result.IsDuplicate && command is not ReadyCommand && (result.SuppressDuplicateReplay
-            || command is DraftPickCommand
-            || rankedClock is not null && session.Mode == MatchModes.Ranked
-            || session.Mode == MatchModes.Tournament
-            || result.State.SessionOptions?.ConstructedBestOf == 3
-            || command is SubmitDeckCommand && result.State.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed);
-        // Counts, kinds and indices must describe this caller's batch, including when
-        // their pass resolves an ability with a private explanation for the other seat.
-        var receiptBatch = suppressDuplicateViews ? null
-            : result.EventMessages.FirstOrDefault(message => message.PlayerId == normalizedPlayerId);
+        // A retry keeps the original caller-visible summary even when its views must not be sent again.
+        var receiptBatch = result.EventMessages.FirstOrDefault(message => message.PlayerId == normalizedPlayerId);
         var receiptEvents = receiptBatch?.Payload as IReadOnlyList<GameEvent> ?? Array.Empty<GameEvent>();
+        var restored = result.RestoredReceipt;
+        var kinds = restored?.EventKinds ?? receiptEvents.Select(e => e.Kind).ToArray();
         MatchResultRecord? rankedResult = null;
         // A restored duplicate can carry the room's current (even finished) state.
         // A pregame pick must never retry settlement of that later result.
@@ -2201,12 +2189,7 @@ public sealed partial class GameHub(
                 else if (alreadyFinished || MatchResultRecords.IsFinishedResultRetry(result))
                 {
                     // A rename can commit between loading the cold seats and reserving both accounts.
-                    if (await MatchResultRecords.RecordFinishedRetryAsync(matchResultStore, result, time, CancellationToken.None))
-                    {
-                        suppressDuplicateViews = true;
-                        receiptBatch = null;
-                        receiptEvents = [];
-                    }
+                    await MatchResultRecords.RecordFinishedRetryAsync(matchResultStore, result, time, CancellationToken.None);
                 }
                 else if (MatchResultRecords.IsRankedFinish(state, result.Events))
                     rankedResult = await MatchResultRecords.RecordRankedFinishAsync(matchResultStore, result, time);
@@ -2221,8 +2204,8 @@ public sealed partial class GameHub(
         // Serialize with group entry and the next command only until SignalR owns the writes.
         using (await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId))
         {
-            // A repeated READY keeps its original receipt counts, but neither seat should receive those old views.
-            if (!suppressDuplicateViews && (!result.IsDuplicate || command is not (ReadyCommand or RewindCommand or UnreadyCommand)))
+            // Readiness can change without advancing the tick, so even a same-tick view can be stale.
+            if (!result.IsDuplicate)
                 sends.Start(() => PublishResolutionAsync(Clients, result, clockView, session, result.OnlyFor, logger));
             if (rankedResult is not null) sends.Start(() => PublishRankedResultAsync(Clients, logger, rankedResult));
         }
@@ -2259,12 +2242,12 @@ public sealed partial class GameHub(
             followup: CommandReceiptFollowups.Create(
                 accepted: true,
                 serverTick: result.ServerTick,
-                eventCount: receiptEvents.Count,
-                snapshotCount: suppressDuplicateViews ? 0 : result.Snapshots.Count,
-                promptCount: suppressDuplicateViews ? 0 : result.Prompts.Count,
+                eventCount: kinds.Length,
+                snapshotCount: restored?.SnapshotCount ?? result.Snapshots.Count,
+                promptCount: restored?.PromptCount ?? result.Prompts.Count,
                 receiptState: "ACCEPTED",
-                eventKinds: receiptEvents.Select(gameEvent => gameEvent.Kind).ToArray(),
-                eventRefs: CommandReceiptFollowups.EventRefs(receiptEvents, result.ServerTick, receiptBatch?.EventPosition?.Step)));
+                eventKinds: kinds,
+                eventRefs: CommandReceiptFollowups.EventRefs(kinds, result.ServerTick, restored?.Step ?? receiptBatch?.EventPosition?.Step)));
     }
 
     private async Task SendEvents(ResolutionResult result)

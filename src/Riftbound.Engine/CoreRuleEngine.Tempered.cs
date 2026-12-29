@@ -224,7 +224,7 @@ public sealed partial class CoreRuleEngine
     private static PaymentCostRules.PaymentPlan TemperedPaymentPlan(MatchState state, StackItemState item,
         AssembleEquipmentProfile profile, string paymentId)
         => EquipmentPaymentPlan(TemperedAmounts(state, item, profile), profile, paymentId,
-            TemperedPaymentWindow, item.ControllerId, item.SourceObjectId, [], []);
+            TemperedPaymentWindow, item.ControllerId, item.SourceObjectId, [], [], ManaPaymentPurpose.Other);
 
     private static bool NeedsTemperedBaseCost(StackItemState item, AssembleEquipmentProfile profile)
         => profile.HasExhaustUnitAlternative && item.Tempered!.Costs?.ExhaustInstead is null;

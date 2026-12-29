@@ -117,7 +117,7 @@ public sealed partial class CoreRuleEngine
             && (state.CardObjects.TryGetValue(context.Unit.ObjectId, out var unit)
                 ? unit.ObjectGeneration >= context.Unit.Generation && unit.TokenFactoryCardNo == context.UnitTokenFactoryCardNo
                 : context.UnitTokenFactoryCardNo is { } factory
-                    && state.TokenHadType(context.Unit.ObjectId, context.Unit.Generation, factory));
+                    && state.HadType(context.Unit.ObjectId, context.Unit.Generation, factory, atTick: context.Grant.CreatedAtTick));
 
     private static string ControlLossTriggerId(DelayedControlLossContext context) => context.Grant.InstanceId + ":END";
 

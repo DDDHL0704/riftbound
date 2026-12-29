@@ -296,6 +296,22 @@ public sealed class VenBasicFlowSpellTests
 
         internal async Task<MatchState> ActAndReadBack(string player, GameCommand command)
         {
+            var result = await TryAct(player, command);
+            Assert.True(result.Accepted, result.ErrorMessage);
+            return result.State;
+        }
+
+        // Sibling intents must start with the same journal, including the question that opened a choice.
+        internal Driver Fork()
+        {
+            var copy = new Driver(initial) { State = State };
+            copy.entries.AddRange(entries);
+            if (entries.Count > 0) copy.session = MatchSession.Restore(Frame(), new CoreRuleEngine(), copy);
+            return copy;
+        }
+
+        internal async Task<ResolutionResult> TryAct(string player, GameCommand command)
+        {
             var raw = JsonSerializer.SerializeToNode(command, command.GetType(), json)!.AsObject();
             var prompt = session.PromptFor(player);
             if (prompt.EnabledActions().Contains(command.CmdType, StringComparer.Ordinal))
@@ -307,7 +323,8 @@ public sealed class VenBasicFlowSpellTests
             var id = "basic-flow-" + entries.Count;
             last = (player, id, command, wire);
             var result = await Submit(player, id, command, wire);
-            Assert.True(result.Accepted, result.ErrorMessage); State = result.State;
+            if (!result.Accepted) return result;
+            State = result.State;
             FullGameEndToEndTests.AssertNoHiddenZoneLeak(result);
             var frame = Frame(result);
             Assert.True(frame.ValidationErrors.Count == 0, string.Join(Environment.NewLine, frame.ValidationErrors));
@@ -318,7 +335,7 @@ public sealed class VenBasicFlowSpellTests
             Assert.Equal(count, entries.Count); Assert.Equal(hash, MatchStateHasher.Hash(duplicate.State));
             Assert.Equal(hash, MatchStateHasher.Hash(State));
             if (RecoverAfterEveryCommand) await Replay();
-            return duplicate.State;
+            return result with { State = duplicate.State };
         }
 
         // The server's own ruling is recorded, restored and replayed like any command.
@@ -360,7 +377,7 @@ public sealed class VenBasicFlowSpellTests
             Assert.Null(rejected.SpectatorReplayFrame);
         }
 
-        private MatchRecoveryFrame Frame(ResolutionResult? result = null)
+        internal MatchRecoveryFrame Frame(ResolutionResult? result = null)
         {
             var sequence = entries.Count == 0 ? 0 : entries[^1].CompletedEventSequence;
             // The command result already projects this state for both players.

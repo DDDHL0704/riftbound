@@ -102,9 +102,17 @@ public sealed class VenMovementUnitTests
     [InlineData(true)] [InlineData(false)]
     public async Task ShadowDiscipleBurnIsOptionalAndItsBuffExpires(bool burn)
     {
-        var game = new Driver(Position("VEN·095")); await Move(game);
+        var game = new Driver(Position("VEN·095"));
+        Assert.True(MatchSession.IsOrdinaryMainOpenPromptState(game.State, "P1"));
+        await Move(game);
         Assert.Equal("MOVEMENT_OPTIONAL_BURN", game.State.PendingRuleChoice!.Request.Kind);
+        await game.ColdCheckpoint();
+        Assert.False(MatchSession.IsOrdinaryMainOpenPromptState(game.State, "P1"));
+        Assert.Contains("PAY_COST", game.PromptFor("P1").EnabledActions());
         await Choose(game, burn ? "BURN" : "DECLINE");
+        Assert.Null(game.State.PendingRuleChoice);
+        foreach (var player in game.State.Seats.Keys)
+            Assert.DoesNotContain("PAY_COST", game.PromptFor(player).EnabledActions());
         Assert.Equal(2, game.State.CardObjects["UNIT"].Power);
         if (burn)
         {

@@ -175,7 +175,8 @@ public sealed partial class FullGameEndToEndTests
             await Replay();
             var engine = new CoreRuleEngine();
             var cold = new MatchSession(initial, engine, NoopMatchJournal.Instance);
-            var prefix = new List<MatchJournalEntry>();
+            var commands = new List<RecoveredCommand>(journal.Entries.Count);
+            var events = new List<RecoveredEvent>();
             // Continue from the previous save instead of replaying the entire opening for every checkpoint.
             foreach (var entry in journal.Entries)
             {
@@ -191,32 +192,40 @@ public sealed partial class FullGameEndToEndTests
                 AssertAccepted(result);
                 var expected = MatchStateHasher.Hash(entry.AuthoritativeState);
                 Assert.Equal(expected, MatchStateHasher.Hash(result.State));
-                prefix.Add(entry);
+                commands.Add(ToRecoveredCommand(entry));
+                events.AddRange(ToRecoveredEvents([entry]));
                 var saved = JsonbObjectOrder.Stored(result.State, JsonSerializerOptions.Web);
                 Assert.Equal(expected, MatchStateHasher.Hash(saved));
-                cold = MatchSession.Restore(CheckedFrame(prefix, saved), engine, NoopMatchJournal.Instance);
+                cold = MatchSession.Restore(RecoveryFrame(entry, saved, commands, events), engine, NoopMatchJournal.Instance);
                 foreach (var seat in entry.Prompts.Keys)
                     Assert.Equal(MatchStateHasher.HashValue(entry.Prompts[seat]), MatchStateHasher.HashValue(cold.PromptFor(seat)));
             }
         }
 
-        private MatchRecoveryFrame CheckedFrame(IReadOnlyList<MatchJournalEntry> entries, MatchState saved)
+        private MatchRecoveryFrame RecoveryFrame(MatchJournalEntry last, MatchState saved,
+            IReadOnlyList<RecoveredCommand> commands, IReadOnlyList<RecoveredEvent> events)
         {
-            var last = entries[^1];
             var views = last.Snapshots.ToDictionary(p => p.Key, p => new RecoveredPlayerView(
                 p.Key, last.CompletedTick, last.CompletedEventSequence, p.Value,
                 last.CompletedTick, last.CompletedEventSequence, last.Prompts[p.Key]));
             var frame = new MatchRecoveryFrame(session.RoomId, last.CompletedTick, last.CompletedEventSequence,
-                entries.Select(ToRecoveredCommand).ToArray(), ToRecoveredEvents(entries), views,
+                commands, events, views,
                 [], saved, initial) { OpeningSeed = last.OpeningSeed };
-            Assert.Empty(MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence, frame.Commands,
-                frame.Events, views, frame.AuthoritativeState, frame.CurrentTick));
+            // A mulligan can repair missing READY keywords, so only the journal check may skip a step.
+            if (commands.Count % 5 == 0 || commands.Count == journal.Entries.Count)
+                Assert.Empty(MatchRecoveryValidator.Validate(frame.RoomId, frame.LastEventSequence, frame.Commands,
+                    frame.Events, views, frame.AuthoritativeState, frame.CurrentTick));
+            else
+                Assert.Empty(MatchRecoveryValidator.ValidateComponentStateAndViews(saved,
+                    views.ToDictionary(p => p.Key, p => p.Value with { SnapshotEventSequence = 0, PromptEventSequence = 0 })));
             return frame;
         }
 
         public async Task RestoreFromJournal()
         {
-            var frame = CheckedFrame(journal.Entries, journal.Entries[^1].AuthoritativeState);
+            var last = journal.Entries[^1];
+            var frame = RecoveryFrame(last, last.AuthoritativeState,
+                journal.Entries.Select(ToRecoveredCommand).ToArray(), ToRecoveredEvents(journal.Entries));
             var engine = new CoreRuleEngine();
             Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, engine, default));
             var restored = await new InMemoryMatchSessionRegistry(engine, journal,

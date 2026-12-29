@@ -76,7 +76,7 @@ public sealed partial class ImposedPowerAllocationTests
         var pending = run.State.PendingRuleChoice!;
         var origin = MatchStateHasher.Hash(pending.Origin);
         var authoritative = ViewHash(run.State.RunePools);
-        var preview = MatchStateHasher.Hash(pending.Request.Preview!);
+        var preview = InstructionPowerAllocationTests.AllocationPreviewHash(run.State);
         Assert.Equal(new RunePool(0, 1, Colors(1, 1)), run.Pool());
         await run.Choice(Allocate);
         if (stage == "trait") await run.Choice(QuantityChoice(run, 0));
@@ -89,7 +89,7 @@ public sealed partial class ImposedPowerAllocationTests
         Assert.Single(run.Entries[^1].Events, ev => ev.Kind == "RULE_CHOICE_REQUESTED");
         Assert.Equal(origin, MatchStateHasher.Hash(run.State.PendingRuleChoice!.Origin));
         Assert.Equal(authoritative, ViewHash(run.State.RunePools));
-        Assert.Equal(preview, MatchStateHasher.Hash(run.State.PendingRuleChoice.Request.Preview!));
+        Assert.Equal(preview, InstructionPowerAllocationTests.AllocationPreviewHash(run.State));
         // CN430.2: cancel only the allocation. Its earlier rune acquisition
         // has already settled; the immutable origin still has the old rune.
         Assert.DoesNotContain("RED", run.State.PlayerZones["P1"].Base);
@@ -255,7 +255,7 @@ public sealed partial class ImposedPowerAllocationTests
     {
         if (enter) await run.Choice(Allocate);
         var pool = ViewHash(run.Pool()); var authority = ViewHash(run.State.RunePools);
-        var preview = MatchStateHasher.Hash(run.State.PendingRuleChoice!.Request.Preview!);
+        var preview = InstructionPowerAllocationTests.AllocationPreviewHash(run.State);
         var decisions = 0;
         while (run.State.PendingRuleChoice!.Request.Options.Any(option => option.Id.StartsWith("QUANTITY:", StringComparison.Ordinal)))
         {
@@ -279,7 +279,7 @@ public sealed partial class ImposedPowerAllocationTests
             var desired = bucket == "ANY" ? wildcard : typed.GetValueOrDefault(bucket[6..]);
             await run.Choice(QuantityChoice(run, desired));
             Assert.Equal(pool, ViewHash(run.Pool())); Assert.Equal(authority, ViewHash(run.State.RunePools));
-            Assert.Equal(preview, MatchStateHasher.Hash(run.State.PendingRuleChoice!.Request.Preview!));
+            Assert.Equal(preview, InstructionPowerAllocationTests.AllocationPreviewHash(run.State));
             Assert.DoesNotContain(run.Entries.SelectMany(entry => entry.Events), IsImposedCost);
         }
         Assert.Contains(run.State.PendingRuleChoice.Request.Options, option => option.Id == Confirm);

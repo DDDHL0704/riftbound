@@ -185,7 +185,7 @@ public sealed partial class SealedSubmittedOpeningTests
         Assert.Empty(result.Events);
         Assert.Equal(before, MatchStateHasher.Hash(result.State));
         var repeat = await run.Live.SubmitDeckAsync("alice", "forged-pool", forged, raw, default);
-        Assert.Same(result, repeat);
+        Assert.Equal(result with { IsDuplicate = true }, repeat);
         await run.Cold();
         var coldRepeat = await run.Live.SubmitDeckAsync("alice", "forged-pool", forged, raw, default);
         Assert.False(coldRepeat.Accepted);
@@ -386,6 +386,7 @@ public sealed partial class SealedSubmittedOpeningTests
         public async Task Cold(bool verifyReplay = true)
         {
             var original = Frame();
+            Assert.Equal(MatchStateHasher.Hash(State), MatchStateHasher.Hash(original.AuthoritativeState!));
             var frame = reorderRecoveryObjects ? ReorderRecoveryFrameObjects(original) : original;
             if (reorderRecoveryObjects)
             {
@@ -400,8 +401,10 @@ public sealed partial class SealedSubmittedOpeningTests
             foreach (var player in tokens.Keys.ToArray())
             {
                 tokens[player] = (await Live.ReconnectPlayerAsync(player, tokens[player], default)).ReconnectToken;
-                Assert.Equal(MatchStateHasher.HashValue(frame.PlayerViews[player].Snapshot),
-                    MatchStateHasher.HashValue(Live.SnapshotFor(player) with { RewindTargets = null, RewindTargetCount = null, LastRewindTargetStep = null }));
+                // Stack contains object values. Compare both on the wire so a saved JsonElement and a typed live item use the same field names.
+                var restored = Live.SnapshotFor(player) with { RewindTargetCount = null, LastRewindTargetStep = null };
+                Assert.Equal(MatchStateHasher.HashValue(JsonSerializer.SerializeToElement(frame.PlayerViews[player].Snapshot, Json)),
+                    MatchStateHasher.HashValue(JsonSerializer.SerializeToElement(restored, Json)));
                 if (reorderRecoveryObjects)
                 {
                     Assert.Equal(JsonSerializer.Serialize(original.PlayerViews[player].Snapshot, Json),

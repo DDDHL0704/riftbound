@@ -98,6 +98,13 @@ test("a step that the history brought before its own message came in is written 
   assert.deepEqual(client.state.log.map((e) => [e.game, e.step]), [[1, 4], [1, 5], [1, 6], [2, 5]]);
 });
 
+test("taking back a rewind says which turn it restored; going back before a play keeps the server's words", () => {
+  const client = seated();
+  const back = (at, targetStep, turnNumber) => ({ ...step(1, at), payload: [{ kind: "MATCH_REWOUND", description: `回到第 ${targetStep} 步之前`, payload: { targetStep, turnNumber } }] });
+  for (const m of [step(1, 1), step(1, 2), back(3, 2, 1), back(4, 3, 5)]) client.takeEvents(m);
+  assert.deepEqual(client.state.log.slice(2).map((e) => e.text), ["回到第 2 步之前", "已恢复到第 5 回合"]);
+});
+
 test("the next game of a series starts a record of its own, on its newest line", () => {
   const client = seated();
   for (const m of [step(1, 1), step(1, 2), step(2, 3)]) client.takeEvents(m);

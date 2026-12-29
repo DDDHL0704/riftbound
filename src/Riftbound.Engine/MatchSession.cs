@@ -1712,6 +1712,9 @@ public sealed partial record ResolutionResult(
     string? ErrorCode = null)
 {
     internal long? TimelineTick { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ReceiptSummary? RestoredReceipt { get; init; }
+    public sealed record ReceiptSummary(int SnapshotCount, int PromptCount, long? Step, string[] EventKinds);
     public long ServerTick => TimelineTick ?? State.Tick;
     public bool IsDuplicate { get; init; }
     public bool SuppressDuplicateReplay { get; init; }
@@ -1902,7 +1905,7 @@ public sealed partial record ResolutionResult(
         return string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
             && state.PendingBattleResult is null
             && !CoreRuleEngine.IsBattleAwaitingCombatStart(state)
-            && string.Equals(state.Phase, MatchPhases.Main, StringComparison.Ordinal)
+            && CoreRuleEngine.IsBattlefieldTaskPhase(state)
             && string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
             && state.PendingPayment is null
             && state.PendingHandChoice is null
@@ -2634,7 +2637,8 @@ internal static partial class ActionPromptBuilder
         IReadOnlyDictionary<string, IReadOnlyList<ActionPromptChoiceDto>>? AzirArmamentReattachChoicesByTargetObjectId = null,
         string? AbilityInstanceId = null, string? CopyEquipmentObjectId = null,
         IReadOnlyList<ActionPromptChoiceDto>? AdditionalCostChoices = null, int RequiredAdditionalCostChoiceCount = 0,
-        int AvailableMana = 0, int AvailableManaWithPaymentResources = 0);
+        int AvailableMana = 0, int AvailableManaWithPaymentResources = 0,
+        bool MovesToExhaustedCostUnit = false);
 
     private sealed record LegendActionPromptRequirement(
         string SourceObjectId,
@@ -3391,7 +3395,8 @@ internal static partial class ActionPromptBuilder
                                 "让友方单位变为休眠状态以支付技能费用", [id[CoreRuleEngine.ExhaustFriendlyUnitOptionalCostPrefix.Length..]])
                             : new ActionPromptChoiceDto(id, "摧毁" + ObjectChoice(state, id[CoreRuleEngine.DestroyFriendlyPermanentAdditionalCostPrefix.Length..], "费用").Label,
                                 "摧毁友方物体以支付技能费用", [id[CoreRuleEngine.DestroyFriendlyPermanentAdditionalCostPrefix.Length..]])).ToArray() : null,
-                RequiredAdditionalCostChoiceCount: CoreRuleEngine.SimpleActivationHasAdditionalCost(ability) ? 1 : 0);
+                RequiredAdditionalCostChoiceCount: CoreRuleEngine.SimpleActivationHasAdditionalCost(ability) ? 1 : 0,
+                MovesToExhaustedCostUnit: ability.SimpleEffect?.MovesToExhaustedCostUnit == true);
             foreach (var instance in AttachedRuleTextRules.ActivatedInstances(state, cardObject, ability))
             {
                 var copyId = instance.Origin is null ? null : instance.Id;
@@ -4096,6 +4101,8 @@ internal static partial class ActionPromptBuilder
                 && CoreRuleEngine.EffectPlayPermanentTargetAllowed(state, objectId, behavior)
                 && CoreRuleEngine.StandbyTargetAllowed(state, behavior, objectId, targetIndex)
                 && CoreRuleEngine.IsMovementEquipmentCandidate(state, playerId, behavior, objectId, targetIndex)
+                && (behavior.CommandedMovement is not { } commanded || commanded.FirstTargetIndex != targetIndex
+                    || CoreRuleEngine.CommandedMovementDestinations(state, playerId, commanded, objectId).Count > 0)
                 && (!behavior.RequiresMovementThisTurn
                     || state.CardObjects.TryGetValue(objectId, out var moved) && moved.MovementCountThisTurn > 0)
                 && (!behavior.MovesTargetsToChosenLocation || !CoreRuleEngine.IsChosenMovementTargetIndex(behavior, targetIndex)
@@ -5255,13 +5262,15 @@ internal static partial class ActionPromptBuilder
             ["unsupportedReason"] = requirement.UnsupportedReason
         };
 
+        // 204.3.a：转换零点也要选定数量，不能省略这次选择。
+        if (ResourceQuantityRules.ConversionPrefix(requirement.AbilityId) is not null)
+            view["requiredOptionalCostChoiceCount"] = 1;
         if (requirement.RequiredAdditionalCostChoiceCount > 0)
         {
             view["additionalCostChoices"] = requirement.AdditionalCostChoices;
             view["requiredAdditionalCostChoiceCount"] = requirement.RequiredAdditionalCostChoiceCount;
 
-            if (P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var costAbility)
-                && costAbility.SimpleEffect?.MovesToExhaustedCostUnit == true)
+            if (requirement.MovesToExhaustedCostUnit)
             {
                 // 355.16：选定移动对象后，只能休眠另一名单位来支付费用。
                 view["additionalCostChoiceIdsByTargetObjectId"] = requirement.TargetChoicesByIndex["0"].ToDictionary(
@@ -5296,8 +5305,10 @@ internal static partial class ActionPromptBuilder
         {
             view["abilityInstanceId"] = requirement.AbilityInstanceId;
             view["abilityChoiceId"] = ActivationChoiceId(requirement);
-            view["copyEquipmentObjectId"] = requirement.CopyEquipmentObjectId;
         }
+        // Borrowed exhaust skills already encode the instance in abilityId.
+        if (requirement.CopyEquipmentObjectId is not null)
+            view["copyEquipmentObjectId"] = requirement.CopyEquipmentObjectId;
         if (P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var powerAbility)
             && powerAbility.Kind == ActivatedAbilityKinds.UnitPowerModifierUntilEndOfTurn)
         {
@@ -5511,6 +5522,9 @@ internal static partial class ActionPromptBuilder
             runePool,
             paymentResourcePowerByTrait);
         var destinationChoices = PlayCardDestinationChoicesForBehavior(state, playerId, behavior, sourceObjectId);
+        if (behavior.CommandedMovement is { } commanded)
+            destinationChoicesByTargetObjectId = targetChoices[commanded.FirstTargetIndex].ToDictionary(choice => choice.Id,
+                choice => CoreRuleEngine.CommandedMovementDestinations(state, playerId, commanded, choice.Id), StringComparer.Ordinal);
         if (behavior.MovesFriendlyEquipmentToChosenBattlefield && destinationChoices is not null)
         {
             // The second target is also the declared destination.
@@ -6025,6 +6039,12 @@ public sealed partial class MatchSession : IMatchSession
         IMatchPlayerStore playerStore,
         MatchSessionOptions options,
         TimeProvider? timeProvider = null)
+        : this(roomId, ruleEngine, journal, playerStore, options, timeProvider, null)
+    {
+    }
+
+    internal MatchSession(string roomId, IRuleEngine ruleEngine, IMatchJournal journal, IMatchPlayerStore playerStore,
+        MatchSessionOptions options, TimeProvider? timeProvider, long? initialSeed)
     {
         this.timeProvider = timeProvider;
         RoomId = roomId;
@@ -6039,7 +6059,7 @@ public sealed partial class MatchSession : IMatchSession
         ConstructedSeriesDecks.RequireOptions(this.options);
         state = MatchState.Create(roomId) with
         {
-            Seed = CreatePrivateOpeningSeed(),
+            Seed = initialSeed ?? CreatePrivateOpeningSeed(),
             SessionOptions = this.options == MatchSessionOptions.Default ? null : this.options
         };
         openingSeed = state.Seed;
@@ -6082,13 +6102,13 @@ public sealed partial class MatchSession : IMatchSession
     }
 
     internal static MatchSession CreateDevelopmentResume(MatchState initialState, IRuleEngine ruleEngine,
-        IMatchJournal journal, IMatchPlayerStore playerStore, TimeProvider? timeProvider = null)
+        IMatchJournal journal, IMatchPlayerStore playerStore, TimeProvider? timeProvider = null, MatchClockDto? clock = null)
     {
         // Imported seats have no credentials from the source room. Issue fresh credentials
         // the first time each original participant joins the new room.
         return new MatchSession(initialState, 0, initialState.Seats, [], initialState.Seed,
             ruleEngine, journal, playerStore, initialState.SessionOptions ?? MatchSessionOptions.Default,
-            allowFreshReconnectTokens: true, timeProvider: timeProvider);
+            allowFreshReconnectTokens: true, timeProvider: timeProvider, restoredClock: clock);
     }
 
     private MatchSession(
@@ -6105,7 +6125,8 @@ public sealed partial class MatchSession : IMatchSession
         TimeProvider? timeProvider = null,
         MatchClockDto? restoredClock = null,
         IReadOnlyList<string>? enteredMatchmakingSeats = null,
-        IReadOnlyDictionary<string, long>? restoredRankedPlayerElapsedTicks = null)
+        IReadOnlyDictionary<string, long>? restoredRankedPlayerElapsedTicks = null,
+        MatchSession? replayed = null)
     {
         this.timeProvider = timeProvider ?? (restoredClock is null ? null : TimeProvider.System);
         RuleInputIdentity.RequireCurrentState(restoredState);
@@ -6117,6 +6138,9 @@ public sealed partial class MatchSession : IMatchSession
         this.playerStore = playerStore;
         this.allowFreshReconnectTokens = allowFreshReconnectTokens;
         this.options = restoredState.SessionOptions ?? options ?? MatchSessionOptions.Default;
+        if (allowFreshReconnectTokens && restoredClock is null && timeProvider is not null
+            && restoredState.Status == MatchStatuses.InProgress)
+            restoredClock = EmptyClock(restoredState, timeProvider.GetUtcNow());
         RestoreClock(restoredClock, restoredRankedPlayerElapsedTicks);
         if (!Enum.IsDefined(this.options.DeckFormat))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery room deck format is invalid");
@@ -6181,6 +6205,20 @@ public sealed partial class MatchSession : IMatchSession
             var restoredCache = command.CommandType == TournamentGameLossDecision.CommandType ? tournamentDecisions : intentCache;
             var restoredKey = command.CommandType == TournamentGameLossDecision.CommandType
                 ? command.ClientIntentId : $"{command.PlayerId}:{command.ClientIntentId}";
+            // Copy only the caller's receipt from the verified replay, never the old board or event payloads.
+            if (command.CommandType != TournamentGameLossDecision.CommandType
+                && replayed is not null && replayed.intentCache.TryGetValue(restoredKey, out var cached))
+            {
+                var original = cached.Result;
+                var batch = original.EventMessages.FirstOrDefault(m => m.PlayerId == command.PlayerId);
+                var kinds = batch?.Payload is IReadOnlyList<GameEvent> visible ? visible.Select(e => e.Kind).ToArray() : [];
+                result = result with
+                {
+                    IsDuplicate = true,
+                    TimelineTick = command.CompletedTick,
+                    RestoredReceipt = new(original.Snapshots.Count, original.Prompts.Count, batch?.EventPosition?.Step, kinds)
+                };
+            }
             restoredCache[restoredKey] = new CachedResolution(
                 command.CommandType,
                 InputFingerprint(command.RawCommand, command.TypedCommand ?? TypedCommandInput.Parameterless(command.CommandType)),
@@ -6306,6 +6344,8 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, string.Join("; ", verification.Errors));
         }
 
+        if (state.TypeChangesThisTurn is null && replayed?.state.TypeChangesThisTurn is { } rebuilt)
+            state = state with { TypeChangesThisTurn = rebuilt };
         var lastAccepted = recovery.Commands.LastOrDefault(command => command.Accepted && command.CommandType != CommandTypes.SetStopAtEveryWindow);
         var restored = new MatchSession(
             state,
@@ -6319,9 +6359,10 @@ public sealed partial class MatchSession : IMatchSession
             state.SessionOptions ?? MatchSessionOptions.Default,
             recovery.IsDevelopmentResume,
             timeProvider,
-            lastAccepted?.Clock,
+            lastAccepted?.Clock ?? recovery.ImportedClock(),
             recovery.MatchmakingSeatsEntered,
-            lastAccepted?.RankedPlayerElapsedTicks);
+            lastAccepted?.RankedPlayerElapsedTicks,
+            replayed);
         // A new game in a series starts a fresh clock. Skip rejected commands with no checkpoint.
         if (state.Status == MatchStatuses.InProgress)
         {
@@ -6463,7 +6504,7 @@ public sealed partial class MatchSession : IMatchSession
         }
 
         var snapshot = ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
-            normalizedPlayerId, frame, includeTargets: true);
+            frame, includeSummary: true);
         return (snapshot, rankedClock);
     }
 
@@ -6588,7 +6629,7 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, commandType, typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed ? cached.Result with { IsDuplicate = true } : cached.Result;
+                return cached.Result with { IsDuplicate = true };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, "DEV_SEED_SCENARIO"))
@@ -6675,7 +6716,7 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, "SUBMIT_DECK", typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                return RewindAllowed ? cached.Result with { IsDuplicate = true } : cached.Result;
+                return cached.Result with { IsDuplicate = true };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, "SUBMIT_DECK"))
@@ -6830,13 +6871,17 @@ public sealed partial class MatchSession : IMatchSession
                 throw new MatchSessionException(ErrorCodes.MatchFinished, "对局已经结束，不能准备。");
             }
 
-            if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
+            // Registration can change before restart. Keep the rejection tied to the original intent.
+            async ValueTask<ResolutionResult> RecordReadyRejectionAsync(ResolutionResult rejected)
             {
-                promptRejection = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
-                    typedInput, promptRejection, cancellationToken).ConfigureAwait(false);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, promptRejection);
-                return promptRejection;
+                rejected = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand,
+                    typedInput, rejected, cancellationToken).ConfigureAwait(false);
+                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
+                return rejected;
             }
+
+            if (TryRejectStalePrompt(state, normalizedPlayerId, rawCommand, out var promptRejection))
+                return await RecordReadyRejectionAsync(promptRejection).ConfigureAwait(false);
 
             if (state.Status == MatchStatuses.InProgress)
             {
@@ -6847,7 +6892,7 @@ public sealed partial class MatchSession : IMatchSession
                     [],
                     ResolutionResult.BuildSnapshots(state),
                     ResolutionResult.BuildPrompts(state));
-                current = ProjectRewindResult(current, rewindFrame, includeTargets: true);
+                current = ProjectRewindResult(current, rewindFrame, includeSummary: true);
                 intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, current);
                 return current;
             }
@@ -6856,8 +6901,7 @@ public sealed partial class MatchSession : IMatchSession
                 && state.CityOpening?.FirstPlayerId is null)
             {
                 var rejected = Rejected(state, "请等待双方登记卡组，确定先后手与随机战场后再完成备牌。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (!state.PlayerDecklists.ContainsKey(normalizedPlayerId)
@@ -6867,30 +6911,26 @@ public sealed partial class MatchSession : IMatchSession
                     state,
                     "正式卡组房间需要先提交合法卡组才能准备。",
                     ErrorCodes.InvalidDeck);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (RoomMatchSeries.Enabled(options) && RoomMatchSeries.Current(state)?.Phase != MatchSeriesPhase.SubmittingDecks)
             {
                 var rejected = Rejected(state, "请先完成先后手选择。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state) && ConstructedSeriesDecks.Selected(state, normalizedPlayerId) is null)
             {
                 var rejected = Rejected(state, "请先选择本局战场。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (ConstructedSeriesDecks.Enabled(state)
                 && CityOpeningRules.MaySideboardInSeries(state) && !ConstructedSeriesDecks.BothSelected(state))
             {
                 var rejected = Rejected(state, "请等待双方选定战场后再准备。", ErrorCodes.PhaseNotAllowed);
-                intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                return rejected;
+                return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
             }
 
             if (options.DeckFormat != OfficialDeckFormat.CoreRules)
@@ -6907,8 +6947,7 @@ public sealed partial class MatchSession : IMatchSession
                             owner != normalizedPlayerId
                                 ? "对手的卡组需要更新。"
                                 : $"卡组需要更新：{string.Join("；", errors)}", ErrorCodes.InvalidDeck);
-                        intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, rejected);
-                        return rejected;
+                        return await RecordReadyRejectionAsync(rejected).ConfigureAwait(false);
                     }
                 }
             }
@@ -6980,6 +7019,9 @@ public sealed partial class MatchSession : IMatchSession
             if (events.Count > 0)
                 result = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, "READY", rawCommand, typedInput,
                     result, cancellationToken).ConfigureAwait(false);
+            else
+                // A second ready click still publishes live views even though it adds no journal entry.
+                result = ProjectRewindResult(result, rewindFrame, includeSummary: true);
             intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, result);
             return result;
         }
@@ -7035,14 +7077,11 @@ public sealed partial class MatchSession : IMatchSession
                 if (!MatchesPresentInput(rawCommand, command.CmdType, typedInput))
                     return Rejected(state, "行动请求输入不一致或格式无效。", ErrorCodes.InvalidPayload);
 
-                var renamed = CacheContainsRenamedPlayer(cached.Result);
-                return RewindAllowed || MatchMode is MatchModes.Ranked or MatchModes.Tournament || command is UnreadyCommand or SetStopAtEveryWindowCommand or DraftPickCommand || renamed
-                    ? cached.Result with
-                    {
-                        IsDuplicate = true,
-                        SuppressDuplicateReplay = renamed
-                    }
-                    : cached.Result;
+                return cached.Result with
+                {
+                    IsDuplicate = true,
+                    SuppressDuplicateReplay = CacheContainsRenamedPlayer(cached.Result)
+                };
             }
 
             if (!HasCanonicalPresentRawEnvelope(rawCommand, command.CmdType))

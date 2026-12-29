@@ -117,7 +117,9 @@ public sealed class GuardianPendingChoiceOpeningRecoveryTests(ITestOutputHelper 
         var surrenderRaw = run.Entries[^1].RawCommand;
         var duplicate = await cold.SubmitAsync(surrenderingPlayer, "pending-guardian-surrender",
             new SurrenderCommand(), surrenderRaw, default);
-        Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(ended, Json), JsonSerializer.SerializeToNode(duplicate, Json)));
+        Assert.False(ended.IsDuplicate);
+        Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(ended with { IsDuplicate = true }, Json),
+            JsonSerializer.SerializeToNode(duplicate, Json)));
         Assert.Equal(openingCommandCount + 1, run.Entries.Count);
         var after = run.ColdFrame();
         AssertNormal(after);

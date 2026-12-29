@@ -1410,6 +1410,8 @@ public sealed partial class GameHubJoinTests
         private TournamentHubService? tournamentHub;
         private readonly InMemorySocialStore socialStore = new();
         private readonly Func<bool>? canCreateSession;
+        private readonly TimeProvider? roomTime;
+        private readonly Func<long>? pairOpeningSeed;
         private readonly ColdRestartJournal? coldJournal;
         private readonly ColdRestartPlayerStore? coldPlayers;
         private readonly CleanupStore? developmentMatchStore;
@@ -1466,15 +1468,19 @@ public sealed partial class GameHubJoinTests
         public List<IReadOnlyList<string>> ResultGroups { get; } = [];
 
         public SocialLobbyFixture(IMatchJournal? journal = null, Func<bool>? canCreateSession = null,
-            bool recoveryEnabled = false, CleanupStore? developmentMatchStore = null, TimeProvider? roomClock = null)
+            bool recoveryEnabled = false, CleanupStore? developmentMatchStore = null, TimeProvider? roomClock = null,
+            Func<long>? pairOpeningSeed = null)
         {
+            roomTime = roomClock;
+            this.pairOpeningSeed = pairOpeningSeed;
             this.canCreateSession = canCreateSession;
             this.developmentMatchStore = developmentMatchStore;
             if (recoveryEnabled)
             {
                 coldJournal = new ColdRestartJournal();
                 coldPlayers = new ColdRestartPlayerStore();
-                Sessions = new(new CoreRuleEngine(), coldJournal, NoopMatchRecoveryStore.Instance, coldPlayers);
+                Sessions = new(new CoreRuleEngine(), coldJournal, NoopMatchRecoveryStore.Instance, coldPlayers,
+                    MatchSessionOptions.Default, timeProvider: roomTime) { PairOpeningSeed = pairOpeningSeed };
             }
             else
                 Sessions = new(new CoreRuleEngine(), journal ?? NoopMatchJournal.Instance, NoopMatchRecoveryStore.Instance,
@@ -1488,12 +1494,21 @@ public sealed partial class GameHubJoinTests
             activity = new(Sessions, publicMatches, quick, ranked, tournaments, Clock);
         }
 
+        public MatchJournalEntry LastEntry(string roomId) => coldJournal!.LastEntry(roomId);
+
+        public async Task CheckReplay(string roomId)
+        {
+            var frame = coldJournal!.RecoveryFrame(roomId, coldPlayers!.EnteredSeats(roomId));
+            Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(frame, new CoreRuleEngine(), default));
+        }
+
         public Task RestartFromRecovery(string roomId)
         {
             var journal = Assert.IsType<ColdRestartJournal>(coldJournal);
             var players = Assert.IsType<ColdRestartPlayerStore>(coldPlayers);
             var frame = journal.RecoveryFrame(roomId, players.EnteredSeats(roomId));
-            Sessions = new(new CoreRuleEngine(), journal, new ColdRestartRecoveryStore(frame, developmentMatchStore), players);
+            Sessions = new(new CoreRuleEngine(), journal, new ColdRestartRecoveryStore(frame, developmentMatchStore), players,
+                MatchSessionOptions.Default, timeProvider: roomTime) { PairOpeningSeed = pairOpeningSeed };
             ResetQueues();
             return Task.CompletedTask;
         }
@@ -1582,6 +1597,7 @@ public sealed partial class GameHubJoinTests
         private sealed class ColdRestartJournal : IMatchRoomSeatJournal
         {
             private readonly List<MatchJournalEntry> entries = [];
+            public MatchJournalEntry LastEntry(string roomId) => entries.Last(entry => entry.RoomId == roomId);
 
             public ValueTask RecordAsync(MatchJournalEntry entry, CancellationToken cancellationToken)
             {

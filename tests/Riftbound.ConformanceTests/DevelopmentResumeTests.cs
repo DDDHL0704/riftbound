@@ -116,9 +116,9 @@ public sealed class DevelopmentResumeTests
     // An answer only stands for what was chosen while it leads to the question that is open.
     [Theory, InlineData("answer missing"), InlineData("answer too many"), InlineData("other player asked"), InlineData("other position shown")]
     [InlineData("wrong hash")]
-    public async Task AChoiceThatWouldBeAskedDifferentlyNowIsNotContinued(string difference)
+    public async Task TheSameVersionRejectsAnInconsistentChoice(string difference)
     {
-        var saved = SavedByTheLastRelease(await Sweep(opponentHasChosen: true));
+        var saved = await Sweep(opponentHasChosen: true);
         var pending = saved.PendingRuleChoice!; var question = pending.Request;
         Assert.NotNull(ResumedMatchState.In("NEW-ROOM", saved));
 
@@ -142,17 +142,90 @@ public sealed class DevelopmentResumeTests
     }
 
     [Fact]
-    public async Task SweepCanResumeAfterAnAnswerWhoseHashIncludedTheOriginalPreview()
+    public async Task APreviewHashFromAnEarlierReleaseRestartsTheOpponentsPassInANewRoom()
     {
         var first = SavedByTheLastRelease(await Sweep(false)).PendingRuleChoice!.Request;
         var saved = SavedByTheLastRelease(await Sweep(true));
         var pending = saved.PendingRuleChoice!;
         var answer = Assert.Single(pending.Answers) with { RequestHash = MatchStateHasher.HashValue(first) };
-        var resumed = Resume(saved with { PendingRuleChoice = pending with { Answers = [answer] } });
-        var game = new VenBasicFlowSpellTests.Driver(resumed);
-        await game.Act("P1", Answer(game.State, "ENEMY"));
-        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Hand);
+        saved = saved with { PendingRuleChoice = pending with { Answers = [answer] } };
+        var baseline = ReadRollback(saved);
+        Assert.NotEqual(pending.Request.PlayerId, pending.Intent.PlayerId);
+        var journal = new TestJournal();
+        var room = await new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal)
+            .CreateDevelopmentResumeAsync("NEW-ROOM", baseline, default);
+        Assert.Empty(journal.Entries);
+        room = await Restart(baseline, journal, baseline);
+        var asked = await Step(pending.Intent.PlayerId, new PassPriorityCommand());
+        Assert.Equal(baseline.Tick, Assert.Single(journal.Entries).StartedTick);
+        Assert.Empty(asked.PendingRuleChoice!.Answers);
+        var next = await Step("P2", Answer(asked, "SKIP"));
+        var done = await Step("P1", Answer(next, "ENEMY"));
+        Assert.Contains("ENEMY", done.PlayerZones["P2"].Hand);
+        Assert.Equal(3, journal.Entries.Count);
+        Assert.Equal(baseline.Tick + 3, done.Tick);
+
+        async Task<MatchState> Step(string player, GameCommand command)
+        {
+            var result = await room.SubmitAsync(player, "step-" + journal.Entries.Count, command,
+                JsonSerializer.SerializeToElement(command, command.GetType(), JsonSerializerOptions.Web), default);
+            Assert.True(result.Accepted, result.ErrorMessage);
+            room = await Restart(baseline, journal, result.State);
+            return result.State;
+        }
+    }
+
+    [Fact]
+    public async Task AChangedQuestionRestoresTheGoldSpentDuringTheOriginalCommand()
+    {
+        var opened = await OfficialSettReplacementTests.Open(ReplacementResourceTests.AddResource(
+            OfficialSettReplacementTests.Position(power: 0), P4ActivatedAbilityCatalog.GoldTokenUnlCardNo));
+        var paid = (await ReplacementResourceTests.Resource(opened.State)).State;
+        Assert.DoesNotContain("RESOURCE", paid.CardObjects.Keys);
+        var saved = SavedByTheLastRelease(paid);
+        var pending = saved.PendingRuleChoice!;
+        var old = pending with { Request = pending.Request with { Reason = "是否召回？" } };
+        var game = new VenBasicFlowSpellTests.Driver(ReadRollback(saved with { PendingRuleChoice = old }));
+        Assert.Contains("RESOURCE", game.State.CardObjects.Keys);
+        Assert.Equal(0, game.State.RunePools["P2"].TotalPower);
+        await game.Act(old.Intent.PlayerId, new PassPriorityCommand());
+        var resource = Assert.Single(game.State.PendingRuleChoice!.Request.Options, option => option.Id.StartsWith("RESOURCE:"));
+        await game.Act("P2", Answer(game.State, resource.Id));
         await game.ColdCheckpoint();
+        await game.Act("P2", Answer(game.State, "SETT:D:LEGEND:ANY"));
+        Assert.Contains("D", game.State.PlayerZones["P2"].Base);
+        Assert.DoesNotContain("RESOURCE", game.State.CardObjects.Keys);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task AnIncompatibleQuestionCannotAuthorizeAnInvalidOrigin()
+    {
+        var saved = SavedByTheLastRelease(await Sweep(true));
+        var pending = saved.PendingRuleChoice!;
+        var invalid = saved with { PendingRuleChoice = pending with
+        {
+            Origin = pending.Origin with { TurnNumber = -1 },
+            Request = pending.Request with { Reason = "旧版提问" }
+        } };
+        Assert.Null(ResumedMatchState.In("NEW-ROOM", invalid));
+        Assert.Equal("SNAPSHOT_INCOMPATIBLE", Read(invalid).Error);
+    }
+
+    private static (MatchState? State, string? Error) Read(MatchState saved) =>
+        PostgresDevelopmentMatchStore.ReadSnapshot(JsonSerializer.Serialize(saved, JsonSerializerOptions.Web), validateForResume: true);
+
+    internal static MatchState ReadRollback(MatchState saved)
+    {
+        var row = Read(saved);
+        Assert.Null(row.Error);
+        Assert.Equal(saved.Tick, row.State!.Tick);
+        var resumed = Resume(row.State);
+        Assert.Null(resumed.PendingRuleChoice);
+        var origin = saved.PendingRuleChoice!.Origin;
+        Assert.Equal(origin.Tick, resumed.Tick);
+        Assert.Equal(MatchStateHasher.Hash(ResumedMatchState.In("NEW-ROOM", origin)!), MatchStateHasher.Hash(resumed));
+        return resumed;
     }
 
     private static async Task<MatchState> Sweep(bool opponentHasChosen)
@@ -241,6 +314,7 @@ public sealed class DevelopmentResumeTests
         foreach (var invalid in new RuleChoiceContinuation?[]
         {
             null,
+            pending with { Request = null! },
             pending with { Request = pending.Request with { Id = "another-question" } },
             pending with { Request = pending.Request with { PlayerId = "P2" } },
             pending with { Intent = pending.Intent with { PlayerId = "P2" } },
@@ -308,7 +382,7 @@ public sealed class DevelopmentResumeTests
             : (state.TurnPlayerId!, new EndTurnCommand());
 
     // Room and rule version change on resume. The answer hash covers the question without its preview.
-    private static MatchState SavedByTheLastRelease(MatchState state)
+    internal static MatchState SavedByTheLastRelease(MatchState state)
     {
         var pending = state.PendingRuleChoice!;
         return Old(state) with { PendingRuleChoice = pending with {

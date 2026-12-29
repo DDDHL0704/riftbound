@@ -222,7 +222,7 @@
 
 - [ ] **旧判断清理**：`CoreRuleEngine.cs`、`Prompts.Actions.cs`、`Prompts.Metadata.cs` 里没有调用方的旧待命判断；`BattlefieldContestRules` 和恢复校验里按「战场牌会换区域」写的假设。
 
-- [ ] **小比赛的几处**：列表只取前 20 场；断线超时后仍显示「进入对局」；换版本后中断的房间在后台一直显示未结束，选手也不能改名；恢复失败的提示把比赛选手引到大厅续开。
+- [x] **小比赛的几处**：列表只取前 20 场；断线超时后仍显示「进入对局」；换版本后中断的房间在后台一直显示未结束，选手也不能改名；恢复失败的提示把比赛选手引到大厅续开。服务端见 #1459、#1503；网页读全每一页，接不回来的一桌打开比赛页。
 
 - [x] **猎风广场的出牌费用提示（12-07，C 线）**。修复试玩局 RB-7ZPPLR 的基地费用少算 1 点问题。最低提示费用只取合法入场位置，费用有差异时按位置给出。回归覆盖基地按原价横置符文、同回合只减首次、对手回合原价、玩家分别计数及部署装备。定向 265 项、脚本 923 项和完整 L2 通过。 [#1051](https://github.com/DDDHL0704/riftbound/pull/1051) · [L2](https://github.com/DDDHL0704/riftbound/actions/runs/47765746245)
 
@@ -1457,7 +1457,7 @@
 
 ## 服务端传输（X 线）
 
-- [ ] **回退列表每步整份重发**。开了回退的房间，每走一步双方都会再收一次整段可回退操作，打得越久越长。现开用例第 179 步时，这份列表占一方画面 47,566 字节里的 16,164 字节，没有证据表明造成过掉线。位置在 `MatchSession.Rewind.cs` 的 `RecordCommandAsync`、`ProjectRewindSnapshot`，和 `GameHub.PublishSnapshotAsync`。可选做法：首次、重连、回退和换局发全量，普通步骤只发新增条目，或者等玩家打开回退面板再读。
+- [ ] **回退列表每步整份重发**。开了回退的房间，每走一步双方都会再收一次整段可回退操作，打得越久越长。现开用例第 179 步时，这份列表占一方画面 47,566 字节里的 16,164 字节，没有证据表明造成过掉线。位置在 `MatchSession.Rewind.cs` 的 `RecordCommandAsync`、`ProjectRewindSnapshot`，和 `GameHub.PublishSnapshotAsync`。可选做法：首次、重连、回退和换局发全量，普通步骤只发新增条目，或者等玩家打开回退面板再读。网页已改为打开面板或收到请求时用 `RequestRewindTargets` 读，不再看推送里的 `rewindTargets`；剩服务端删掉推送里的整份列表。
 - [ ] **切换「不自动跳过」时，推送占着双方的账号锁**。`GameHub` 处理 `SetStopAtEveryWindowCommand` 时，要等发给本人整组连接的提示送完才释放 `matchParticipants`。本人另一台设备的连接堵住时，对手出牌也得等，走查得出，未实测到。普通命令是先释放再推送。可选做法：在锁内取好本人提示、按席位顺序入队，释放后再发，保留同一步多端切换的先后。
 - [x] **提示瘦身与协议协商**。35 条出牌提示离线对比，JSON 中位数从 51,164 B 降至 19,652 B（减少 61.6%），最大值从 148,588 B 降至 52,396 B。DevUi 可按需查询诊断。客户端选用 MessagePack 后，同一批瘦身提示的中位数为 16,348 B。现有 JSON 客户端兼容，未测量 UU 链路 RTT。 [#688](https://github.com/DDDHL0704/riftbound/pull/688) · [#689](https://github.com/DDDHL0704/riftbound/pull/689)
 - [x] **减少符文支付和复杂出牌的往返**。服务端回归验证同一枚符文在一条命令中先横置再回收，费用被拒绝时不改状态。复杂出牌新增 `PreviewPlayCardWithRuneTaps`。网页接入后，组合支付从两次命令降到一次，复杂出牌从两次报价降到一次，仍需单独提交出牌。四个实现 PR 的 L2 均已通过。 [#692](https://github.com/DDDHL0704/riftbound/pull/692) · [#694](https://github.com/DDDHL0704/riftbound/pull/694)

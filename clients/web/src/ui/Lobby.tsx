@@ -29,10 +29,10 @@ import { resetGuide } from "./Guide";
 import { SettingsPage } from "./Settings";
 import { ReportPanel } from "./Account";
 import { LegendMeta } from "./Notices";
-import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile, TournamentSummary } from "../game/types";
+import type { Ladder, LadderEntry, PlayerMatch, PlayerProfile } from "../game/types";
 import { BestOfPicker, RulePicker, Seg } from "./Pickers";
 import { SocialPanel, useChatUnread, useLastTable } from "./Social";
-import { TournamentCall, TournamentPage, TournamentTray } from "./Tournament";
+import { TournamentCall, TournamentPage, TournamentTray, useTournaments } from "./Tournament";
 import { hallRooms, modeLine, pulseOf, sortRooms, useLobbyFeed, useRoomList, watchableRoom, type HallRoom } from "./lobby/hall";
 import { PasswordBox, passwordOk, refusalText, RoomLockPicker } from "./lobby/RoomLock";
 import { LoadFailed, RoomWall, WaitingRow } from "./lobby/RoomWall";
@@ -81,7 +81,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const [roomsTry, setRoomsTry] = useState(0);
   // Every room players opened, this account's own included (#1266); a hundred to a page holds them all in practice.
   const overview = useRoomList({ limit: 100 }, true, roomsTry);
-  const [tournaments, setTournaments] = useState<TournamentSummary[]>([]);
+  const tournaments = useTournaments();
   const [roomRule, setRoomRule] = useState<OpeningRule>("STANDARD");
   const [roomBestOf, setRoomBestOf] = useState<1 | 3>(1);
   // A new room's lock and watchers, shared by the constructed and sealed trays; the password is kept only here, and
@@ -151,18 +151,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   }, [loaded, deck, deckId]);
   const problem = deckProblem(deck);
   const blocked = !deck || Boolean(problem);
-
-  // For the tournament card's count; the list itself is read by its tray.
-  useEffect(() => {
-    let alive = true;
-    const read = () => void client.listTournaments().then((r) => alive && r && setTournaments(r.tournaments));
-    read();
-    const off = client.onTournament(read);
-    return () => {
-      alive = false;
-      off();
-    };
-  }, [state.server]);
 
   useEffect(() => {
     let alive = true;
@@ -410,7 +398,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
         <Me handle={state.handle} profile={records.profile} onOpen={() => setViewing(state.handle)} />
       </header>
       <div className="lobby">
-        {state.tournamentMatch && <TournamentCall target={state.tournamentMatch} disabled={matching} className="tcall--lobby" />}
+        {state.tournamentMatch && <TournamentCall target={state.tournamentMatch} disabled={matching} className="tcall--lobby" onLost={() => openTournament(state.tournamentMatch!.tournamentId)} />}
         <Unfinished handle={state.handle} disabled={matching} />
         {newcomer && <FirstSteps disabled={matching || blocked} onDismiss={() => setStepsDone(true)} />}
         <div className="modebar" role="tablist" aria-label="玩法">
@@ -532,6 +520,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <TournamentTray
             hidden={mode !== "tournament"}
             disabled={matching}
+            list={tournaments}
             deck={deck}
             online={state.online}
             onOpen={openTournament}

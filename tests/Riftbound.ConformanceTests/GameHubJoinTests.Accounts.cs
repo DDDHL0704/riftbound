@@ -130,7 +130,7 @@ public sealed partial class GameHubJoinTests
         Assert.True((await retryHub.SignIn(terminalPlayer, key)).Authenticated);
         var retry = await retryHub.SubmitIntent(roomId, terminalPlayer, "terminal-retry", terminal);
         Assert.True(retry.Accepted, retry.Message);
-        Assert.Equal(0, retry.Followup!.EventCount);
+        Assert.Equal(JsonSerializer.Serialize(firstReceipt), JsonSerializer.Serialize(retry));
         Assert.Empty(retryClients.GroupClient.AllEventMessages);
         Assert.Empty(terminalClients.GroupClient.AllEventMessages);
 

@@ -80,11 +80,7 @@ public sealed class CommandReceiptFollowupTests
     public void EventRefsUseServerTickAndEventOrder()
     {
         var refs = CommandReceiptFollowups.EventRefs(
-            new[]
-            {
-                new GameEvent("STACK_ITEM_ADDED", "stack item", new Dictionary<string, object?>()),
-                new GameEvent("BATTLEFIELD_CONTROL_RESOLVED", "control", new Dictionary<string, object?>())
-            },
+            ["STACK_ITEM_ADDED", "BATTLEFIELD_CONTROL_RESOLVED"],
             serverTick: 12);
 
         Assert.NotNull(refs);
@@ -95,6 +91,6 @@ public sealed class CommandReceiptFollowupTests
                 new CommandReceiptEventRefDto(12, 1, "BATTLEFIELD_CONTROL_RESOLVED")
             },
             refs);
-        Assert.Null(CommandReceiptFollowups.EventRefs(Array.Empty<GameEvent>(), serverTick: 12));
+        Assert.Null(CommandReceiptFollowups.EventRefs(Array.Empty<string>(), serverTick: 12));
     }
 }

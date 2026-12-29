@@ -76,12 +76,9 @@ public sealed partial class CoreRuleEngine
         if (context.InstanceId != expectedInstance
             || !AttachedRuleTextRules.ValidCaptured(state, context.Origin, context.Source.ObjectId,
                 context.Source.Generation, context.CardNo)) return false;
-        if (state.CardObjects.TryGetValue(context.Source.ObjectId, out var current))
-            return current.ObjectGeneration > context.Source.Generation
-                && current.TokenFactoryCardNo == context.SourceTokenFactoryCardNo
-                && (context.Origin is not null || current.ObjectGeneration != context.Source.Generation + 1 || current.CardNo == context.CardNo);
-        return context.SourceTokenFactoryCardNo is { } factory
-            && state.TokenHadType(context.Source.ObjectId, context.Source.Generation, factory);
+        return state.MatchesDeathSource(context.Source, context.SourceTokenFactoryCardNo, context.Origin is null ? context.CardNo : null)
+            && (context.SourceTokenFactoryCardNo is not { } factory
+                || state.HadType(context.Source.ObjectId, context.Source.Generation, factory, atTick: context.CreatedAtTick));
     }
 
     internal static bool ValidLastBreathUnitCreationStack(MatchState state, StackItemState item)

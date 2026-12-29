@@ -160,6 +160,44 @@ test("顽皮触手: only units of one player go together", () => {
   assert.deepEqual([field, mixed].map((objects) => open(take(grab(objects), "C"))), [["A", "B", "D"], ["D"]]);
 });
 
+/* 灼热焦土: enemy units at one battlefield, as many as it deals damage there: 6 at 虚空之门, 5 elsewhere. */
+const earth = {
+  minTargetCount: 0,
+  maxTargetCount: 6,
+  targetScopeLabel: "敌方单位",
+  targetChoicesByIndex: Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [i, list(...["G", "P"].flatMap((at) => [1, 2, 3, 4, 5, 6].map((n) => at + n)))])),
+  targetGroupConstraint: { shareBattlefield: true, shareLocation: false, shareController: false, maxTotalPower: 0 },
+  destinationChoicesByTargetObjectId: Object.fromEntries([1, 2, 3, 4, 5, 6].flatMap((n) => [[`G${n}`, list(F1)], [`P${n}`, list(F2)]])),
+  maxTargetCountByFirstTargetObjectId: Object.fromEntries([1, 2, 3, 4, 5, 6].flatMap((n) => [[`G${n}`, 6], [`P${n}`, 5]])),
+};
+
+test("灼热焦土: a sixth unit is offered only where six points are dealt", () => {
+  const objects = Object.fromEntries(earth.targetChoicesByIndex[0].map(({ id }) => [id, { objectId: id, effectivePower: 3, location: { playerId: "乙" } }]));
+  const [action] = objectActions(prompt(earth), objects).get("SPELL");
+  const pick = { action, sel: initialSelection(action), step: 0, group: [] };
+  assert.deepEqual(open(take(pick, "G1", "G2", "G3", "G4", "G5")), ["G6"]);
+  assert.equal(now(take(pick, "P1", "P2", "P3", "P4", "P5")), undefined);
+});
+
+/* 阿尔法突袭: a unit, then one enemy for each point of its might at most. */
+const strike = {
+  minTargetCount: 2,
+  maxTargetCount: 4,
+  targetScopeLabel: "友方单位，然后敌方单位",
+  targetChoicesByIndex: { 0: list("WEAK", "STRONG"), 1: list("V", "W", "X"), 2: list("V", "W", "X"), 3: list("V", "W", "X") },
+  maxTargetCountByFirstTargetObjectId: { WEAK: 2, STRONG: 4 },
+};
+
+test("阿尔法突袭: no more targets are asked for than the first has points for", () => {
+  assert.equal(now(take(play(strike), "WEAK", "V")), undefined);
+  const strong = take(play(strike), "STRONG", "V");
+  assert.deepEqual([now(strong).role, open(strong)], ["target", ["W", "X"]]);
+  assert.equal(now(take(strong, "W", "X")), undefined);
+  // The other unit after all: what it takes counts, and the server gets no more than that.
+  const changed = take(rewind(strong, 0), "WEAK", "X");
+  assert.deepEqual([now(changed), sent(changed).targetObjectIds], [undefined, ["WEAK", "X"]]);
+});
+
 test("a card dropped where units lie over each other takes the uppermost it can", () => {
   // Ids under the pointer run from the top down; the server lists its choices in an order of its own.
   const dropped = (requirement, ...ids) => droppedChoice(play(requirement), ids)?.choice.id;
@@ -197,17 +235,17 @@ const swap = {
   targetChoicesByIndex: { 0: list("BARE", "ONE", "TWO") },
   targetChoicesByFirstTarget: { BARE: [], ONE: list("SWORD"), TWO: list("AXE", "SHIELD") },
 };
-const swapPrompt = (requirement) => {
+const skillPrompt = (requirement) => {
   const { candidates, ...rest } = prompt(requirement);
   return { ...rest, candidates: candidates.map((c) => ({ ...c, action: "ACTIVATE_ABILITY", commandTemplate: { cmdType: "ACTIVATE_ABILITY", bindings } })) };
 };
-const swapping = (requirement = swap) => {
-  const [action] = objectActions(swapPrompt(requirement)).get("SPELL");
+const using = (requirement) => {
+  const [action] = objectActions(skillPrompt(requirement)).get("SPELL");
   return { action, sel: initialSelection(action), step: 0, group: [] };
 };
 
 test("阿兹尔: 武装 on the unit he trades places with has to be named, one of its own", () => {
-  const pick = swapping();
+  const pick = using(swap);
   assert.deepEqual([labels(pick), offered(pick)], [["选择受你控制的公开单位", "选择武装"], ["BARE", "ONE", "TWO"]]);
   for (const [unit, gear] of [["ONE", ["SWORD"]], ["TWO", ["AXE", "SHIELD"]]]) {
     const next = skipDeadTargets(answer(pick, unit));
@@ -219,17 +257,43 @@ test("阿兹尔: 武装 on the unit he trades places with has to be named, one o
 });
 
 test("阿兹尔: a unit without any is asked for nothing more", () => {
-  const next = skipDeadTargets(answer(swapping(), "BARE"));
+  const next = skipDeadTargets(answer(using(swap), "BARE"));
   assert.deepEqual([now(next), next.trail, sent(next).targetObjectIds], [undefined, ["BARE", false], ["BARE"]]);
   // None on the table: the unit is all there is to choose.
-  const bare = swapping({ ...swap, maxTargetCount: 1, targetChoicesByFirstTarget: { BARE: [], ONE: [], TWO: [] } });
+  const bare = using({ ...swap, maxTargetCount: 1, targetChoicesByFirstTarget: { BARE: [], ONE: [], TWO: [] } });
   assert.deepEqual(labels(bare), ["选择受你控制的公开单位"]);
 });
 
 test("阿兹尔: the computer names 武装 of the unit it takes, and none for one without", () => {
   // He is at a battlefield, they are at home.
   const board = { players: { 甲: { objects: Object.fromEntries([["SPELL", 6, "BATTLEFIELD"], ["BARE", 1, "BASE"], ["ONE", 2, "BASE"], ["TWO", 3, "BASE"]].map(([objectId, effectivePower, zone]) => [objectId, { objectId, controllerId: "甲", effectivePower, location: { zone } }])), runePool: { mana: 0, power: 0 } } }, timing: { turnPlayerId: "甲" } };
-  const seen = new Set(["easy", "normal"].flatMap((level) => Array.from({ length: 100 }, () => decide(swapPrompt(swap), board, "甲", level)[0].cmd.targetObjectIds.join())));
+  const seen = new Set(["easy", "normal"].flatMap((level) => Array.from({ length: 100 }, () => decide(skillPrompt(swap), board, "甲", level)[0].cmd.targetObjectIds.join())));
   const legal = ["BARE", "ONE,SWORD", "TWO,AXE", "TWO,SHIELD"];
   assert.ok([...seen].every((x) => legal.includes(x)) && seen.size === legal.length, [...seen].join(" | "));
+});
+
+/* 被遗忘的路标: exhaust another unit to move one that is ready. */
+const signpost = (...units) => {
+  const tire = (id) => `EXHAUST_FRIENDLY_UNIT:${id}`;
+  const costs = units.map((id) => ({ id: tire(id), label: `让${id}变为休眠状态` }));
+  return {
+    minTargetCount: 1,
+    maxTargetCount: 1,
+    targetScopeLabel: "服务端目标",
+    targetChoicesByIndex: { 0: list("A", "B", "C").map((c) => ({ ...c, reason: "移动另一名友方单位" })) },
+    additionalCostChoices: costs,
+    requiredAdditionalCostChoiceCount: 1,
+    additionalCostChoiceIdsByTargetObjectId: Object.fromEntries(["A", "B", "C"].map((id) => [id, units.filter((x) => x !== id).map(tire)])),
+  };
+};
+
+test("被遗忘的路标: the unit that moves is not the one exhausted for it", () => {
+  const pick = using(signpost("A", "B", "C"));
+  assert.deepEqual([labels(pick), offered(pick)], [["移动另一名友方单位", "让友方单位变为休眠状态"], ["A", "B", "C"]]);
+  const moved = answer(pick, "B");
+  assert.deepEqual(offered(moved), ["EXHAUST_FRIENDLY_UNIT:A", "EXHAUST_FRIENDLY_UNIT:C"]);
+  assert.deepEqual(offered(answer(rewind(moved, 0), "A")), ["EXHAUST_FRIENDLY_UNIT:B", "EXHAUST_FRIENDLY_UNIT:C"]);
+  // The only ready unit is exhausted without asking, so another one has to move.
+  const one = using(signpost("A"));
+  assert.deepEqual([labels(one).length, offered(one), sent(answer(one, "C")).optionalCosts], [1, ["B", "C"], ["EXHAUST_FRIENDLY_UNIT:A"]]);
 });

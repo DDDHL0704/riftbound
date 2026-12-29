@@ -89,11 +89,9 @@ public sealed partial class CoreRuleEngine
         var instance = c.Origin is { } origin ? $"ATTACHED:{origin.Equipment.ObjectId}:{origin.Equipment.Generation}:{origin.Revision}"
             : $"PRINTED:{c.Source.ObjectId}:{c.Source.Generation}";
         if (c.InstanceId != instance || !AttachedRuleTextRules.ValidCaptured(state, c.Origin, c.Source.ObjectId, c.Source.Generation, c.CardNo)) return false;
-        if (state.CardObjects.TryGetValue(c.Source.ObjectId, out var current))
-            return current.ObjectGeneration > c.Source.Generation && current.TokenFactoryCardNo == c.SourceTokenFactoryCardNo
-                && (current.ObjectGeneration != c.Source.Generation + 1 || current.CardNo == c.SourceCardNo);
-        return c.SourceTokenFactoryCardNo is { } factory
-            && state.TokenHadType(c.Source.ObjectId, c.Source.Generation, factory);
+        return state.MatchesDeathSource(c.Source, c.SourceTokenFactoryCardNo, c.SourceCardNo)
+            && (c.SourceTokenFactoryCardNo is not { } factory
+                || state.HadType(c.Source.ObjectId, c.Source.Generation, factory, atTick: c.CreatedAtTick));
     }
 
     private static bool LastBreathRepetitionLocationMatches(LastBreathBattlefieldDamageContext context)

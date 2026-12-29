@@ -94,7 +94,7 @@ public sealed partial class CoreRuleEngine
             || !state.Seats.ContainsKey(birth.OwnerId) || birth.CapturedTick > state.Tick
             || BattlefieldLocalRules.Battlefield(state, birth.BattlefieldId) is null
             || birth.EquipmentTokenFactoryCardNo is { } factory
-                && !state.TokenHadType(birth.Equipment.ObjectId, birth.Equipment.Generation, factory, CardObjectTags.EquipmentCard)
+                && !state.HadType(birth.Equipment.ObjectId, birth.Equipment.Generation, factory, CardObjectTags.EquipmentCard, birth.CapturedTick)
             || !PredictBindingMatches(state, birth.Equipment, birth.EquipmentCardNo, birth.EquipmentFaceRevision,
                 birth.CapturedTick, birth.EquipmentTokenFactoryCardNo)) return false;
         if (c.SourceCeasedToExist && (state.CardObjects.ContainsKey(sourceId) || birth.CeasedSource is not { } ceased
