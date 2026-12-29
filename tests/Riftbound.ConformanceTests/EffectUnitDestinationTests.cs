@@ -83,7 +83,7 @@ public sealed class EffectUnitDestinationTests
     }
 
     [Fact]
-    public async Task ArcaneShiftLetsTheOwnerChooseThenContinuesTheSpell()
+    public async Task ArcaneShiftFinishesDamageBeforeTheOwnerChooses()
     {
         const string arcaneShift = "SFD·200/221";
         var state = Put(Position(), "CAST", arcaneShift, "P1", "HAND");
@@ -101,8 +101,8 @@ public sealed class EffectUnitDestinationTests
         await game.Top();
 
         const string destination = "BATTLEFIELD:SECOND-FIELD";
-        Assert.Contains("REPLAY", game.State.PlayerZones["P1"].Banished);
-        Assert.Equal(0, game.State.CardObjects["THEIRS"].Damage);
+        Assert.Equal("STACK", game.State.ObjectLocations["REPLAY"].Zone);
+        Assert.Equal(3, game.State.CardObjects["THEIRS"].Damage);
         Assert.Contains(destination, Destinations(game, "P1", "REPLAY"));
         await game.PlayQuoted("P1", new("REPLAY", Rearguard, [], Destination: destination));
         AssertUnitEnteredOnce(game, "REPLAY", destination);
@@ -199,9 +199,9 @@ public sealed class EffectUnitDestinationTests
     [Fact]
     public async Task SnapshotsShowTheResolvingSpellOnlyWhileItsPlayIsPending()
     {
-        const string rescue = "OGN·102/298";
-        var game = new Driver(Put(Put(Position(), "CAST", rescue, "P1", "HAND"), "REPLAY", Rearguard, "P1", "BASE"));
-        await game.PlayQuoted("P1", new("CAST", rescue, ["REPLAY"]));
+        const string help = "SFD·111/221";
+        var game = new Driver(Put(Put(Position(), "CAST", help, "P1", "HAND"), "REPLAY", Rearguard, "P1", "HAND"));
+        await game.PlayQuoted("P1", new("CAST", help, []));
         var id = Assert.Single(game.State.StackItems).StackItemId;
         Assert.Null(game.SnapshotFor("P1").Timing.GetValueOrDefault("resolvingSpell"));
         await game.Top();
@@ -214,13 +214,40 @@ public sealed class EffectUnitDestinationTests
             Assert.Equal(id, row["stackItemId"]);
             Assert.Equal("P1", row["controllerId"]);
             Assert.Equal("CAST", row["sourceObjectId"]);
-            Assert.Equal(rescue, row["cardNo"]);
+            Assert.Equal(help, row["cardNo"]);
         }
         var viewing = ResolutionResult.BuildViewingFrame(game.State, [], 1, game.State.Tick).Snapshot!;
         var publicRow = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(viewing.Timing["resolvingSpell"]);
         Assert.Equal("slot-resolving", publicRow["stackItemId"]);
-        Assert.Equal(rescue, publicRow["cardNo"]);
+        Assert.Equal(help, publicRow["cardNo"]);
         Assert.Equal(4, publicRow.Count);
+        await game.PlayQuoted("P1", new("REPLAY", Rearguard, [], Destination: "BATTLEFIELD:BF"));
+        Assert.Null(game.SnapshotFor("P1").Timing.GetValueOrDefault("resolvingSpell"));
+        Assert.Contains("CAST", game.State.PlayerZones["P1"].Graveyard);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task RescueHasFinishedWhenItsUnitIsWaitingForConfirmation()
+    {
+        const string rescue = "OGN·102/298";
+        var game = new Driver(Put(Put(Position(), "CAST", rescue, "P1", "HAND"), "REPLAY", Rearguard, "P1", "BASE"));
+        await game.PlayQuoted("P1", new("CAST", rescue, ["REPLAY"]));
+        var id = Assert.Single(game.State.StackItems).StackItemId;
+        Assert.Null(game.SnapshotFor("P1").Timing.GetValueOrDefault("resolvingSpell"));
+        await game.Top();
+        await game.ColdCheckpoint();
+        Assert.Null(game.State.PriorityPlayerId);
+        foreach (var snapshot in new[] { game.SnapshotFor("P1"), game.SnapshotFor("P2"), ResolutionResult.BuildSpectatorSnapshot(game.State) })
+        {
+            Assert.Null(snapshot.Timing.GetValueOrDefault("resolvingSpell"));
+            var row = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(Assert.Single(snapshot.Stack));
+            Assert.NotEqual(id, row["stackItemId"]);
+            Assert.Equal("REPLAY", row["sourceObjectId"]);
+        }
+        var viewing = ResolutionResult.BuildViewingFrame(game.State, [], 1, game.State.Tick).Snapshot!;
+        Assert.Null(viewing.Timing.GetValueOrDefault("resolvingSpell"));
+        Assert.Single(viewing.Stack);
         await game.PlayQuoted("P1", new("REPLAY", Rearguard, [], Destination: "BASE"));
         Assert.Null(game.SnapshotFor("P1").Timing.GetValueOrDefault("resolvingSpell"));
         Assert.Contains("CAST", game.State.PlayerZones["P1"].Graveyard);

@@ -96,7 +96,8 @@ public sealed class OfficialEffectUnitEntryTests
         var result = await engine.ResolveAsync(state, new("play-effect", "P1", CommandTypes.PlayCard),
             new PlayCardCommand("SPELL", state.CardObjects["SPELL"].CardNo!, ["UNIT"]), default);
         Assert.True(result.Accepted, result.ErrorMessage);
-        for (var i = 0; result.State.StackItems.Count > 0 && i < 8; i++)
+        // CN 354.3: a pending unit is already on the chain but has no priority window.
+        for (var i = 0; result.State.PendingEffectPlay is null && result.State.StackItems.Count > 0 && i < 8; i++)
         {
             result = await engine.ResolveAsync(result.State,
                 new($"pass-{i}", result.State.PriorityPlayerId!, CommandTypes.PassPriority), new PassPriorityCommand(), default);
@@ -104,6 +105,7 @@ public sealed class OfficialEffectUnitEntryTests
         }
         if (result.State.PendingEffectPlay is { } pending)
         {
+            Assert.Equal("STACK", result.State.ObjectLocations["UNIT"].Zone);
             result = await engine.ResolveAsync(result.State, new("effect-replay", pending.PlayerId, CommandTypes.PlayCard),
                 new PlayCardCommand("UNIT", result.State.CardObjects["UNIT"].CardNo!, [], Destination: "BASE"), default);
             Assert.True(result.Accepted, result.ErrorMessage);

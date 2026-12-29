@@ -37,6 +37,36 @@ public sealed class RadNextUnitHasteBattlefieldTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GrantedHasteAndCubFeeSurviveRecoveryAfterHelpArrives(bool targetAtEntry)
+    {
+        const string help = "SFD·111/221", cub = "SFD·067/221";
+        var game = new Driver(Put(Put(Position(), "HELP", help), "CUB", cub));
+        await Conquer(game);
+        await game.Top();
+        await game.PlayQuoted("P1", new("HELP", help, []));
+        await game.Top();
+        var power = game.State.CardObjects["UNIT"].Power;
+        await game.PlayQuoted("P1", new("CUB", cub, targetAtEntry ? ["UNIT"] : [], Destination: "BATTLEFIELD:BF",
+            OptionalCosts: [HasteOptionalCostNames.HasteReady, "SPEND_POWER:blue:1"]));
+        Assert.False(game.State.CardObjects["CUB"].IsExhausted);
+        Assert.DoesNotContain(game.State.UntilEndOfTurnEffects, m => m.StartsWith(GrantPrefix));
+        Assert.True(Assert.Single(game.State.StackItems).PlayedFromHand);
+        await game.ColdCheckpoint();
+        if (!targetAtEntry)
+        {
+            var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["UNIT"]));
+        }
+        Assert.NotNull(game.State.PriorityPlayerId);
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal(power - 2, game.State.CardObjects["UNIT"].Power);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task InvalidPaymentDoesNotConsumeTheNextUnitGrant()
     {
@@ -286,6 +316,7 @@ public sealed class RadNextUnitHasteBattlefieldTests
     public async Task DiscardReplacementOffersTheNextUnitsHasteBeforeEntry(bool pay)
     {
         var state = Put(Put(Position(), "REWIND", "OGN·201/298"), "CHOMPERS", "OGN·006/298");
+        state = RadGearTestPosition.Put(state, "DRAW4", "OGN·219/298", "P1", "MAIN_DECK");
         state = TriggerPowerRecyclePaymentTests.Pool(state, new(12, 2, new Dictionary<string, int> { [RuneTrait.Red] = 2 }));
         var game = new Driver(state);
         await Conquer(game);
@@ -293,21 +324,38 @@ public sealed class RadNextUnitHasteBattlefieldTests
         await game.PlayQuoted("P1", new("REWIND", "OGN·201/298", []));
         await game.Top();
         await Choose("PAY_RED");
+        var position = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
+        Assert.Contains(position.Request.Options, option => option.Id == "BASE");
+        var afterDraw = Assert.IsType<MatchState>(position.Request.Preview);
+        Assert.Equal(4, afterDraw.PlayerZones["P1"].Hand.Count);
+        Assert.Contains("REWIND", afterDraw.PlayerZones["P1"].Graveyard);
+        var slot = Assert.Single(afterDraw.StackItems, item => item.SourceObjectId == "CHOMPERS");
+        Assert.NotNull(slot.DeckPlayPendingCard);
+        Assert.Equal("STACK", afterDraw.ObjectLocations["CHOMPERS"].Zone);
+        Assert.Contains(CommandTypes.PayCost, game.PromptFor("P1").EnabledActions());
+        await game.ColdCheckpoint();
         await game.PlaceTokensInBase();
         await game.ColdCheckpoint();
         var haste = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice);
         Assert.Contains(haste.Request.Options, option => option.Id == "PAY:TRAIT:" + RuneTrait.Red);
         Assert.DoesNotContain("嚼火者", CanonicalJson.Serialize(game.PromptFor("P2")));
-        Assert.DoesNotContain("CHOMPERS", CanonicalJson.Serialize(game.SnapshotFor("P2")));
-        await Choose(pay ? "PAY:TRAIT:" + RuneTrait.Red : "DECLINE");
+        Assert.Contains("CHOMPERS", CanonicalJson.Serialize(game.SnapshotFor("P2").Stack));
+        Assert.DoesNotContain("DRAW4", CanonicalJson.Serialize(game.SnapshotFor("P2")));
+        var option = pay ? "PAY:TRAIT:" + RuneTrait.Red : "DECLINE";
+        var resumed = new Driver(Assert.IsType<MatchState>(ResumedMatchState.In("RESUME-HASTE", game.State)));
+        await resumed.Act("P1", new PayCostCommand(resumed.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", [option]));
+        Assert.Equal(!pay, resumed.State.CardObjects["CHOMPERS"].IsExhausted);
+        await resumed.ColdCheckpoint();
+        await Choose(option);
         Assert.Contains("CHOMPERS", game.State.PlayerZones["P1"].Base);
         Assert.Equal(!pay, game.State.CardObjects["CHOMPERS"].IsExhausted);
         Assert.DoesNotContain(game.State.UntilEndOfTurnEffects, marker => marker.StartsWith(GrantPrefix));
         var history = game.Events().Select(e => e.Event).Where(e => Equals(e.Payload.GetValueOrDefault("sourceObjectId"), "CHOMPERS")
             && e.Kind is "CARD_PLAYED" or "COST_PAID").ToArray();
-        Assert.Equal("CARD_PLAYED", history[0].Kind);
-        Assert.Equal(true, history[1].Payload["replacement"]);
-        Assert.Equal(9, history[1].Payload["remainingMana"]);
+        Assert.Equal("COST_PAID", history[0].Kind);
+        Assert.Equal(true, history[0].Payload["replacement"]);
+        Assert.Equal(9, history[0].Payload["remainingMana"]);
+        Assert.Equal("CARD_PLAYED", history[1].Kind);
         if (pay)
         {
             Assert.Equal("UNIT_HASTE_PAYMENT", history[2].Payload["reason"]);

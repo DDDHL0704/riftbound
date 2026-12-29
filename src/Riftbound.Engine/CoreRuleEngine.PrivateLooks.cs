@@ -55,7 +55,8 @@ public sealed partial class CoreRuleEngine
             before ??= resources.Count;
             if (run.Request is not { } request) return new(run.Result!.State, run.Result, null, before.Value);
             if (!IsPrivateLook(request))
-                return new(PausedForRuleChoice(asked.Origin, resources), null, asked with { Request = request, IfKept = null }, before.Value);
+                return new(PausedForRuleChoice(asked.Origin, resources), null, asked with {
+                    Request = request, IfKept = null, DiscardQueue = run.Frame.DiscardQueue }, before.Value);
             asked = asked with { Answers = [.. asked.Answers, AnswerTo(request, KeepObservedCard)] };
         }
     }
@@ -64,8 +65,8 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult KeepLookedAtCard(MatchState state, RuleChoiceContinuation pending, IReadOnlyList<RuleChoiceAnswer> answers)
     {
         var asked = pending with { Answers = answers };
-        var next = ReplayRuleChoice(asked) is { Request: { } request } && IsPrivateLook(request)
-            ? state with { PendingRuleChoice = asked with { Request = request } } : WithoutPrivateLook(state);
+        var next = ReplayRuleChoice(asked) is { Request: { } request } run && IsPrivateLook(request)
+            ? state with { PendingRuleChoice = asked with { Request = request, DiscardQueue = run.Frame.DiscardQueue } } : WithoutPrivateLook(state);
         return new(true, null, next, [], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)) { OnlyFor = pending.Request.PlayerId };
     }
 

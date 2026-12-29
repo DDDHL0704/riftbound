@@ -16,9 +16,19 @@ internal sealed class QuickMatchmakingService(
             {
                 while (!stoppingToken.IsCancellationRequested)
                 {
-                    if (await queue.MatchWaitingAsync(stoppingToken,
-                            (status, room) => GameHub.ApplyQueueChangeAsync(status, room, ranked: false, queue, rankedQueue, lobby)) is not
-                        { OpponentPlayerId: { } opponent } match) break;
+                    await using var sends = new ClientSends(logger);
+                    var removed = new List<MatchmakingQueueResult>();
+                    MatchmakingQueueResult? result;
+                    try
+                    {
+                        result = await queue.MatchWaitingAsync(stoppingToken,
+                            (status, room) => GameHub.ApplyQueueChangeAsync(status, room, ranked: false, queue, rankedQueue, lobby, removed));
+                    }
+                    finally
+                    {
+                        foreach (var idle in removed) GameHub.PublishIdle(idle, false, lobby, hub.Clients, sends);
+                    }
+                    if (result is not { OpponentPlayerId: { } opponent } match) break;
                     await lobby.PublishMatchmakingAsync(match, hub.Clients);
                     await hub.Clients.Group(GameHub.MatchmakingPlayerGroup(match.PlayerId, ranked: false))
                         .Matchmaking(GameHub.MatchmakingMessage(match, match.PlayerId));

@@ -57,7 +57,9 @@ public sealed partial class CoreRuleEngine
         var might = MightBeforeCleanup(context with { RunePools = result.RunePools }, item, zones, cards, locations).ToArray();
         var cleanup = RunStateBasedCleanupLoop(context, zones, cards, item, result.RunePools, objectLocations: locations,
             destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
+        // Carry the location after cleanup, or the next cleanup recalls the same equipment from its old battlefield.
         return result with { PlayerZones = zones, CardObjects = cards, RunePools = cleanup.RunePools,
+            ObjectLocations = result.ObjectLocations is null ? null : locations,
             Events = [.. result.Events, .. might, .. cleanup.Events],
             TriggerQueue = result.TriggerQueue.Concat(cleanup.TriggerQueue).ToArray(),
             DestroyedUnitOwnerIds = result.DestroyedUnitOwnerIds.Concat(cleanup.DestroyedUnitOwnerIds)
