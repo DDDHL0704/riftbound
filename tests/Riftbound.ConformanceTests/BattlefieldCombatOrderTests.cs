@@ -107,7 +107,9 @@ public sealed class BattlefieldCombatOrderTests
         var candidate = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.ChooseCards);
         Assert.Equal(["BF", "OTHER"], Assert.Single(candidate.SelectionSteps!).Choices.Select(c => c.Id));
         await game.ColdCheckpoint();
-        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [first]));
+        var select = new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [first]);
+        await game.ActRetained(new("P2", "wrong-chooser", JsonSerializer.SerializeToElement(select, JsonSerializerOptions.Web)), false);
+        await game.Act("P1", select);
         foreach (var field in new[] { first, second })
         {
             Assert.Null(game.State.PendingCardChoice);
