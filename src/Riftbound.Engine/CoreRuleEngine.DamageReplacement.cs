@@ -12,7 +12,7 @@ public sealed partial class CoreRuleEngine
         if (preventAll && !used.Contains("ALL")) options.Add(new("ALL", "抵挡本次全部伤害", [target.ObjectId]));
         if (target.UntilEndOfTurnEffects.Contains(PreventNextDamageThisTurnEffectId) && !used.Contains("NEXT"))
             options.Add(new("NEXT", "抵挡下一次伤害", [target.ObjectId]));
-        for (var index = 0; index < DamageDoublingApplications.Count(target); index++)
+        for (var index = 0; index < DamageReplacementApplications.Doublers(target); index++)
         {
             var id = index == 0 ? "DOUBLE" : "DOUBLE:" + (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (used.Contains(id)) continue;
@@ -59,8 +59,8 @@ public sealed partial class CoreRuleEngine
                 continue;
             }
             var amount = selected is "ALL" or "NEXT" ? damage : Math.Min(damage, budgets.Single(b => b.Id == selected).Remaining);
-            if (selected == "NEXT") target = target with { UntilEndOfTurnEffects = target.UntilEndOfTurnEffects
-                .Where(e => e != PreventNextDamageThisTurnEffectId).ToArray() };
+            if (selected == "NEXT") target = target with {
+                UntilEndOfTurnEffects = DamageReplacementApplications.SpendNextPrevention(target) };
             else if (selected != "ALL") {
                 var budget = budgets.Single(b => b.Id == selected);
                 target = TemporaryUnitEffectRules.SpendPrevention(target, budget, amount);
