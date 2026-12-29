@@ -1,24 +1,19 @@
 namespace Riftbound.Engine;
 
-// Only test definitions supply a price and reviewed effects. Neither the cost
-// symbols on LGC 223 nor the scope of allied and resource abilities are inferred.
+// LGC 223: only reviewed activated skills opt in. Resource and triggered skills await clarification.
 internal sealed class UnitedRepeatScope : IDisposable
 {
     private static readonly AsyncLocal<UnitedRepeatScope?> Active = new();
     private readonly UnitedRepeatScope? previous = Active.Value;
     private readonly UnitedScope united;
-    private readonly string legend;
-    private readonly int testMana;
-    private readonly HashSet<string> effects;
+    internal const string Legend = "LGC·223/239";
+    private readonly HashSet<string> skills;
     private const string Condition = "UNITED";
 
-    internal UnitedRepeatScope(string legend, int testMana, params string[] effects)
+    internal UnitedRepeatScope(params string[] skills)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(testMana);
-        this.legend = legend;
-        this.testMana = testMana;
-        this.effects = [.. effects];
-        united = new((legend, Condition));
+        this.skills = [.. skills];
+        united = new((Legend, Condition));
         Active.Value = this;
     }
 
@@ -30,28 +25,34 @@ internal sealed class UnitedRepeatScope : IDisposable
 
     internal static bool Enabled => Active.Value is not null;
 
-    internal static EchoCostRules.Cost? Available(MatchState state, string player, string effect)
+    internal static EchoCostRules.Cost? Available(MatchState state, string player)
     {
-        if (Active.Value is not { } scope || !scope.effects.Contains(effect)
+        if (!Enabled
             || !state.SpellDuelState.IsActive || state.UnitedOpening?.BattlefieldId != state.SpellDuelState.BattlefieldObjectId
-            || !UnitedScope.MetAtOpening(state, player, scope.legend, Condition)) return null;
+            || !UnitedScope.MetAtOpening(state, player, Legend, Condition)) return null;
         foreach (var id in state.PlayerZones[player].LegendZone)
-            if (state.CardObjects.TryGetValue(id, out var card) && card.CardNo == scope.legend
+            if (state.CardObjects.TryGetValue(id, out var card) && card.CardNo == Legend
                 && card.ControllerId == player && !card.IsFaceDown && card.Tags.Contains(CardObjectTags.LegendCard))
-                return new($"ECHO:SOURCE:{id}", scope.testMana, 0, new Dictionary<string, int>());
+                return new($"ECHO:SOURCE:{id}", 2, 1, new Dictionary<string, int>(), SourceName: "德玛西亚之光");
         return null;
     }
 
     internal static EchoCostRules.Cost? ForSkill(MatchState state, string player, string abilityId)
-        => Enabled && P4ActivatedAbilityCatalog.TryGetByAbilityId(abilityId, out var ability)
+        => Active.Value is { } scope && scope.skills.Contains(abilityId)
+            && P4ActivatedAbilityCatalog.TryGetByAbilityId(abilityId, out var ability)
             && ability is { SimpleEffect: not null, IsResourceSkill: false, SwiftSpeed: true }
-                ? Available(state, player, ability.EffectKind) : null;
+                ? Available(state, player) : null;
+
+    internal static EchoCostRules.Cost? QuoteSkill(MatchState state, string player, string abilityId)
+        => ForSkill(state, player, abilityId) is { } cost
+            ? cost with { Mana = EchoCostRules.ManaAfterReduction(cost.Mana, EchoCostRules.Reduction(state, player)) }
+            : null;
 }
 
 public sealed partial class CoreRuleEngine
 {
     internal static string SkillRepeatHash(StackItemState item, EchoCostRules.Cost cost)
-        => MatchStateHasher.HashValue(new { item.StackItemId, item.ControllerId, item.RepeatExecutions, cost.Id, cost.Mana });
+        => MatchStateHasher.HashValue(new { item.StackItemId, item.ControllerId, item.RepeatExecutions, cost.Id, cost.Mana, cost.GenericPower });
 
     private static StackItemState WithSkillRepeat(MatchState state, StackItemState item,
         EchoCostRules.Cost cost, IReadOnlyList<string> targets)
@@ -107,7 +108,17 @@ public static partial class MatchRecoveryValidator
             if (receipt is null && item.RepeatExecutions is null) continue;
             if (item.RepeatExecutions is null
                 || UnitedRepeatScope.ForSkill(state, item.ControllerId, activation.AbilityId) is not { } cost
-                || receipt != CoreRuleEngine.SkillRepeatHash(item, cost))
+                || payment is null || !TryReadObjectString(payment.Event.Payload, "repeatCostId", out var costId) || costId != cost.Id
+                // 战场控制权可能已变，收据绑定付款时的回响费用。
+                || !TryReadObjectInt(payment.Event.Payload, "repeatMana", out var mana) || mana < 0 || mana > cost.Mana
+                || receipt != CoreRuleEngine.SkillRepeatHash(item, cost with { Mana = mana })
+                || !TryReadObjectInt(payment.Event.Payload, "repeatPower", out var power) || power != cost.GenericPower
+                || !TryReadObjectStringList(payment.Event.Payload, "optionalCosts", out var choices)
+                || choices.Count(c => c == cost.Id) != 1
+                || !TryReadObjectInt(payment.Event.Payload, "baseManaCost", out var baseMana)
+                || !TryReadObjectInt(payment.Event.Payload, "totalManaCost", out var totalMana) || totalMana != baseMana + mana
+                || !TryReadObjectInt(payment.Event.Payload, "genericPower", out var generic) || generic < power
+                || !TryReadObjectInt(payment.Event.Payload, "totalPowerCost", out var totalPower) || totalPower < generic)
                 errors.Add("skill repeat differs from accepted payment");
         }
     }

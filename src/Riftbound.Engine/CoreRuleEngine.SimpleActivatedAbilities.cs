@@ -204,7 +204,7 @@ public sealed partial class CoreRuleEngine
         var allTargets = targets;
         if (command.RepeatTargetObjectIds is { } other)
         {
-            repeat = UnitedRepeatScope.ForSkill(state, intent.PlayerId, ability.AbilityId);
+            repeat = UnitedRepeatScope.QuoteSkill(state, intent.PlayerId, ability.AbilityId);
             if (repeat is null || costs.Count(id => id == repeat.Id) != 1
                 || !SimpleActivationTargetCountValid(ability, other.Count) || other.Distinct().Count() != other.Count
                 || other.Any(id => string.IsNullOrWhiteSpace(id)
@@ -222,9 +222,10 @@ public sealed partial class CoreRuleEngine
         var typed = P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability);
         const string window = "ACTIVATE_ABILITY";
         var paymentId = PaymentCostRules.BuildPaymentId(state.Tick + 1, window, intent.PlayerId, command.SourceObjectId, ability.AbilityId);
+        var genericPower = ability.PowerCost + tax + (repeat?.GenericPower ?? 0);
         var plan = new PaymentCostRules.PaymentPlan(paymentId, window, intent.PlayerId,
             baseManaCost: ability.ManaCost, totalManaCost: ability.ManaCost + (repeat?.Mana ?? 0),
-            genericPowerCost: ability.PowerCost + tax, totalPowerCost: ability.PowerCost + tax + typed.Values.Sum(),
+            genericPowerCost: genericPower, totalPowerCost: genericPower + typed.Values.Sum(),
             powerCostByTrait: typed, experienceCost: ability.ExperienceCost, optionalCostIds: repeat is null ? extras : [.. extras, repeat.Id],
             paymentResourceActionIds: resources, reason: ability.EffectKind,
             sourceObjectId: command.SourceObjectId, abilityId: ability.AbilityId,
@@ -377,6 +378,7 @@ public sealed partial class CoreRuleEngine
             payload["skillRepeatHash"] = SkillRepeatHash(item, repeat);
             payload["repeatCostId"] = repeat.Id;
             payload["repeatMana"] = repeat.Mana;
+            payload["repeatPower"] = repeat.GenericPower;
         }
         if (instance.Origin is not null) payload["abilityInstanceId"] = instance.Id;
         if (spec.BanishesSourceAsCost)

@@ -67,19 +67,37 @@ internal static partial class ActionPromptBuilder
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
         var purpose = CoreRuleEngine.ManaPurposeForActivatedAbility(state, requirement.SourceObjectId);
         var availableMana = PaymentCostRules.AvailableMana(pool, purpose, state);
-        var taps = requirement.ManaCost > availableMana ? AbilityTapRunePaymentChoices(state, playerId) : [];
         var taxed = requirement.SpellshieldTaxPowerByTargetObjectId?.Values.Any(amount => amount > 0) == true;
         var recycles = taxed ? RecycleRunePaymentResourceChoices(state, playerId, "支付目标的法盾费用") : [];
         var powerPurpose = AbilityPowerPurpose(state, requirement);
         var mana = AbilityAvailableManaWithRuneTaps(state, playerId, pool, purpose);
         var powerPool = PaymentCostRules.PowerPoolForPurpose(pool, powerPurpose);
-        var ordinary = requirement with {
+        ActivateAbilityPromptRequirement WithRunes(IReadOnlyList<ActionPromptChoiceDto> actions) => requirement with {
             AvailableManaWithPaymentResources = mana,
-            PaymentResourcePowerByChoice = taxed ? ActivateAbilityPaymentResourcePowerByChoice(state,
-                requirement.PaymentResourceChoices.Concat(recycles).DistinctBy(c => c.Id).ToArray())
+            PaymentResourcePowerByChoice = actions.Count > 0 ? ActivateAbilityPaymentResourcePowerByChoice(state,
+                requirement.PaymentResourceChoices.Concat(actions).DistinctBy(c => c.Id).ToArray())
                 : requirement.PaymentResourcePowerByChoice
         };
-        var normal = CanPayActivateAbilityRequirement(state, playerId, ordinary);
+        var payment = WithRunes(recycles);
+        var normal = CanPayActivateAbilityRequirement(state, playerId, payment);
+        var options = requirement.OptionalCostChoices;
+        // 回响付不起时仍可发动原技能，只展示原技能需要的产费动作。
+        if (requirement.SkillRepeat is { } repeat)
+        {
+            var forRepeat = RecycleRunePaymentResourceChoices(state, playerId, "支付技能费用");
+            var repeated = WithRunes(forRepeat) with {
+                ManaCost = requirement.ManaCost + repeat.Mana,
+                PowerCost = requirement.PowerCost + repeat.GenericPower
+            };
+            if (CanPayActivateAbilityRequirement(state, playerId, repeated))
+            {
+                payment = repeated;
+                recycles = forRepeat;
+                options = [.. options, new(repeat.Id,
+                    $"{repeat.SourceName}回响：{repeat.Mana} 法力 + {repeat.GenericPower} 任意符能", "另选一次技能目标")];
+            }
+        }
+        var taps = payment.ManaCost > availableMana ? AbilityTapRunePaymentChoices(state, playerId) : [];
         var generic = MinimumAbilityPower(requirement);
         var typed = requirement.PowerCostByTrait;
         var supportsLegend = P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var ability)
@@ -100,9 +118,9 @@ internal static partial class ActionPromptBuilder
         var resources = taps.Concat(recycles).Concat(legends).ToArray();
         var choices = requirement.PaymentResourceChoices.Concat(resources).DistinctBy(c => c.Id).ToArray();
         var balances = funded.Select(c => RemainingPower(c, powerPurpose)).ToList();
-        if (normal) balances.Add(new(powerPool, CandidatePowerByTrait(ordinary.PaymentResourcePowerByChoice)));
+        if (normal) balances.Add(new(powerPool, CandidatePowerByTrait(payment.PaymentResourcePowerByChoice)));
         return requirement with {
-            OptionalCostChoices = requirement.OptionalCostChoices.Concat(resources).DistinctBy(c => c.Id).ToArray(),
+            OptionalCostChoices = options.Concat(resources).DistinctBy(c => c.Id).ToArray(),
             PaymentResourceChoices = choices,
             RequiredOptionalCosts = normal ? requirement.RequiredOptionalCosts
                 : [.. requirement.RequiredOptionalCosts, .. RequiredLegendCosts(state, playerId, choices)],

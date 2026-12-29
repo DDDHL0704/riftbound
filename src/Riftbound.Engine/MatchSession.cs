@@ -2642,7 +2642,7 @@ internal static partial class ActionPromptBuilder
         string? AbilityInstanceId = null, string? CopyEquipmentObjectId = null,
         IReadOnlyList<ActionPromptChoiceDto>? AdditionalCostChoices = null, int RequiredAdditionalCostChoiceCount = 0,
         int AvailableMana = 0, int AvailableManaWithPaymentResources = 0,
-        bool MovesToExhaustedCostUnit = false);
+        bool MovesToExhaustedCostUnit = false, EchoCostRules.Cost? SkillRepeat = null);
 
     private sealed record LegendActionPromptRequirement(
         string SourceObjectId,
@@ -3321,7 +3321,11 @@ internal static partial class ActionPromptBuilder
             var runePool = state.RunePools.TryGetValue(playerId, out var currentPool)
                 ? currentPool
                 : RunePool.Empty;
-            var paymentResourceChoices = ActivateAbilityPaymentResourceChoices(state, playerId, ability);
+            var powerCostByTrait = P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability);
+            var repeat = UnitedRepeatScope.QuoteSkill(state, playerId, ability.AbilityId);
+            // 法盾和回响的回收选项在核对实际目标税和回响费用后再加。
+            var paymentResourceChoices = repeat is not null && ability.PowerCost == 0 && powerCostByTrait.Count == 0
+                ? [] : ActivateAbilityPaymentResourceChoices(state, playerId, ability);
             var paymentResourcePowerByTrait = ActivateAbilityPaymentResourcePowerByTrait(state, playerId, paymentResourceChoices);
             var paymentResourcePowerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, paymentResourceChoices);
             var conversionOptionalCostChoices = ActivateAbilityConversionOptionalCostChoices(state, playerId, ability);
@@ -3335,7 +3339,6 @@ internal static partial class ActionPromptBuilder
                 continue;
             }
 
-            var powerCostByTrait = P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability);
             var spellshieldTaxPowerByTargetObjectId = ActivateAbilitySpellshieldTaxPowerByTargetObjectId(state, playerId, ability, targetChoicesByIndex);
             var renataGoldExtraManaAvailable = P4ActivatedAbilityCatalog.IsGoldTokenResourceAbility(ability.AbilityId)
                 && CoreRuleEngine.RenataGoldBonusActive(state, playerId);
@@ -3400,7 +3403,7 @@ internal static partial class ActionPromptBuilder
                             : new ActionPromptChoiceDto(id, "摧毁" + ObjectChoice(state, id[CoreRuleEngine.DestroyFriendlyPermanentAdditionalCostPrefix.Length..], "费用").Label,
                                 "摧毁友方物体以支付技能费用", [id[CoreRuleEngine.DestroyFriendlyPermanentAdditionalCostPrefix.Length..]])).ToArray() : null,
                 RequiredAdditionalCostChoiceCount: CoreRuleEngine.SimpleActivationHasAdditionalCost(ability) ? 1 : 0,
-                MovesToExhaustedCostUnit: ability.SimpleEffect?.MovesToExhaustedCostUnit == true);
+                MovesToExhaustedCostUnit: ability.SimpleEffect?.MovesToExhaustedCostUnit == true, SkillRepeat: repeat);
             foreach (var instance in AttachedRuleTextRules.ActivatedInstances(state, cardObject, ability))
             {
                 var copyId = instance.Origin is null ? null : instance.Id;
@@ -4466,7 +4469,7 @@ internal static partial class ActionPromptBuilder
         var echoReduction = EchoCostRules.Reduction(state, playerId);
         foreach (var echo in EchoCostRules.SupportsRepeatResolution(behavior) ? EchoCostRules.Available(state, playerId, behavior) : [])
         {
-            var mana = Math.Max(0, echo.Mana - echoReduction);
+            var mana = EchoCostRules.ManaAfterReduction(echo.Mana, echoReduction);
             if (!Offered(mana, echo: echo)) continue;
             var parts = new List<string>();
             if (mana > 0) parts.Add($"{mana} 法力");
@@ -4477,7 +4480,8 @@ internal static partial class ActionPromptBuilder
                 var printed = PrintedPowerCostRules.ForCard(printedCard);
                 if (printed.Amount > 0) parts.Add($"{printed.Amount} {string.Join("/", printed.Traits.Select(RuneTraitLabel))}符能");
             }
-            var origin = echo.Id.StartsWith("ECHO:SOURCE:", StringComparison.Ordinal) ? "辛德拉回响" : echo.PrintedCardNo is null ? "卡牌回响" : "授予回响";
+            var origin = echo.SourceName is not null ? $"{echo.SourceName}回响"
+                : echo.PrintedCardNo is null ? "卡牌回响" : "授予回响";
             var reason = echo.PrintedCardNo is null ? "卡牌回响；每项可支付一次" : "授予回响；支付完整基础费用";
             if (echoReduction > 0 && echo.Mana > 0) reason += $"；已减免 {Math.Min(echoReduction, echo.Mana)} 法力";
             choices.Add(new ActionPromptChoiceDto(echo.Id, $"{origin}：{(parts.Count > 0 ? string.Join(" + ", parts) : "免费")}", reason));
@@ -4702,7 +4706,7 @@ internal static partial class ActionPromptBuilder
         var extra = behavior.HasteReadyManaCost + behavior.SourceBoonAdditionalManaCost + behavior.TargetEffectAdditionalManaCost;
         var echoes = EchoCostRules.SupportsRepeatResolution(behavior) ? EchoCostRules.Available(state, playerId, behavior) : [];
         var reduction = echoes.Count == 0 ? 0 : EchoCostRules.Reduction(state, playerId);
-        extra += echoes.Sum(cost => Math.Max(0, cost.Mana - reduction));
+        extra += echoes.Sum(cost => EchoCostRules.ManaAfterReduction(cost.Mana, reduction));
         var mana = CoreRuleEngine.CalculatePlayManaCost(state, playerId, behavior, extra, sourceObjectId: sourceObjectId,
             destination: PromptPlayManaDestination(state, playerId, behavior, mostExpensiveDestination: true)).Total;
         // 822.1.b：同一张单位回基地免费，伏击到战场却可能需要支付反应牌增费。
@@ -5265,10 +5269,6 @@ internal static partial class ActionPromptBuilder
             ["composable"] = requirement.Composable,
             ["unsupportedReason"] = requirement.UnsupportedReason
         };
-
-        if (UnitedRepeatScope.ForSkill(state, playerId, requirement.AbilityId) is { } repeat)
-            view["optionalCostChoices"] = requirement.OptionalCostChoices.Append(
-                new ActionPromptChoiceDto(repeat.Id, "回响", $"额外支付 {repeat.Mana} 点法力，另选一次技能目标")).ToArray();
 
         if (requirement.RequiredAdditionalCostChoiceCount > 0)
         {

@@ -111,8 +111,32 @@ class AlternativeEchoAuditTests(unittest.TestCase):
             self.missing(sources=self.change(filename, member, old))
 
     def test_prompt_offers_the_real_independent_ids_and_complete_costs(self):
-        for old in ['EchoCostRules.Available(state, playerId, behavior)', 'Math.Max(0, echo.Mana - echoReduction)', 'echo.TypedPower']:
+        for old in ['EchoCostRules.Available(state, playerId, behavior)', 'echo.Id', 'echo.TypedPower']:
             self.missing(sources=self.change('MatchSession.cs', 'PlayCardOptionalCostChoicesForBehavior', old))
+
+    def test_prompt_checks_and_displays_the_discounted_echo_mana(self):
+        for old, new in [('EchoCostRules.Reduction(state, playerId)', '0'),
+                ('EchoCostRules.ManaAfterReduction(echo.Mana, echoReduction)', 'echo.Mana'),
+                ('Offered(mana, echo: echo)', 'Offered(echo.Mana, echo: echo)'),
+                ('{mana} 法力', '{echo.Mana} 法力')]:
+            with self.subTest(old=old):
+                self.missing(sources=self.change('MatchSession.cs', 'PlayCardOptionalCostChoicesForBehavior', old, new))
+
+    def test_shared_echo_discount_subtracts_the_controlled_battlefield_amount_without_going_negative(self):
+        self.missing(sources=self.change('EchoCostRules.cs', 'Reduction', 'Math.Max(0, ability.Amount)', '0'))
+        for new in ['mana', 'mana - reduction', 'Math.Max(0, mana + reduction)']:
+            with self.subTest(new=new):
+                self.missing(sources=self.change('EchoCostRules.cs', 'ManaAfterReduction', 'Math.Max(0, mana - reduction)', new))
+
+    def test_payment_applies_the_same_discount_to_each_echo_component(self):
+        filename = 'CoreRuleEngine.OptionalCostReductions.cs'
+        self.missing(sources=self.change(filename, 'OptionalCostComponents', 'IsEcho: true', 'IsEcho: false'))
+        for old, new in [('EchoCostRules.Reduction(state, player)', '0'),
+                ('EchoCostRules.ManaAfterReduction(component.Mana, automaticEchoReduction)', 'component.Mana'),
+                ('extraMana += componentMana;', 'extraMana += component.Mana;')]:
+            with self.subTest(old=old):
+                self.missing(sources=self.change(filename, 'TryApplyOptionalCostReductions', old, new))
+        self.missing(sources=self.change('CoreRuleEngine.cs', 'TryBuildPlayCardPlan', 'extraManaCost = optionalReductions.ExtraMana;', ''))
 
     def test_mode_uniqueness_is_checked_against_all_already_chosen_executions(self):
         for old in ['behavior.RequiresDistinctRepeatModes', 'result.Any(execution => execution.EffectKind == repeatPlan.Behavior.EffectKind)', 'choices.Count != count - 1']:
