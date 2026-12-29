@@ -800,6 +800,8 @@ public interface IMatchSession
 
     SnapshotDto SnapshotFor(string playerId);
 
+    RewindTargetListDto ReadRewindTargets(string playerId);
+
     long? TickForSeatedPlayer(string playerId);
     ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken) =>
         ValueTask.CompletedTask;
@@ -1888,6 +1890,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
                 $"match recovery returned room {recovery.RoomId} for requested room {canonicalRoomId}");
         }
 
+        var initial = recovery.IsDevelopmentResume ? recovery.ReplayInitialState : null;
         var validationErrors = MatchRecoveryValidator.Validate(
             recovery.RoomId,
             recovery.LastEventSequence,
@@ -1897,8 +1900,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             recovery.AuthoritativeState,
             recovery.CurrentTick,
             recovery.SpectatorReplayFrame,
-            recovery.IsDevelopmentResume ? recovery.ReplayInitialState?.Tick ?? 0 : 0,
-            recovery.IsDevelopmentResume ? recovery.ReplayInitialState?.Seats : null);
+            initial?.Tick ?? 0, initial?.Seats, initial?.PendingRuleChoice);
         if (validationErrors.Count > 0)
         {
             logRecoveryFailure?.Invoke(roomId, recovery.LastEventSequence,

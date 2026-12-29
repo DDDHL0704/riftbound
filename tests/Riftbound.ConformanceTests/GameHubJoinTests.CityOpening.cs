@@ -473,7 +473,7 @@ public sealed partial class GameHubJoinTests
                 tokens[player] = (await Live.ReconnectPlayerAsync(player, tokens[player], default)).ReconnectToken;
                 var snapshot = Live.SnapshotFor(player);
                 Assert.Equal(MatchStateHasher.HashValue(frame.PlayerViews[player].Snapshot),
-                    MatchStateHasher.HashValue(snapshot with { RewindTargets = null }));
+                    MatchStateHasher.HashValue(snapshot with { RewindTargets = null, RewindTargetCount = null, LastRewindTargetStep = null }));
                 Assert.Equal(liveTargets[player], snapshot.RewindTargets?.ToArray());
                 var expected = JsonSerializer.SerializeToElement(frame.PlayerViews[player].Prompt, CityJson);
                 var actual = JsonSerializer.SerializeToElement(Live.PromptFor(player), CityJson);
