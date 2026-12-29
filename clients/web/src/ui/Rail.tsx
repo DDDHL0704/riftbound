@@ -86,6 +86,7 @@ function ownWords(message?: string) {
 
 /** What a card choice asks, by its window: the server titles them all 选择卡牌. */
 const CHOICE_TITLE: Record<string, string> = {
+  BATTLEFIELD_COMBAT_ORDER: "选择战场",
   INSIGHT: "洞察",
   INSIGHT_ORDER: "洞察 · 放回顺序",
   S5_OPENING_INSIGHT: "后手洞察",
@@ -134,6 +135,10 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
     ? objects[ruleTop.sourceObjectId] ?? (ruleTop.cardNo ? ({ objectId: ruleTop.sourceObjectId, cardNo: ruleTop.cardNo } as GameObject) : undefined)
     : objects[rule?.source ?? ""];
   const effectPlayTitle = effectPlay?.source.cardNo ? cardName(effectPlay.source.cardNo) : undefined;
+  const title = quantityText?.title ?? remake?.title ?? rule?.title ?? choiceTitle ?? effectPlayTitle ?? view?.title ?? "行动";
+  // The reason of a card choice is written over its cards: said by the prompt too, it is not to stand there twice.
+  const words = ownWords(view?.message || prompt?.reason);
+  const message = words === choiceMd?.reason ? undefined : words;
   const [confirmSurrender, setConfirmSurrender] = useState(false);
   const surrender = useRef<HTMLButtonElement>(null);
   const cancelSurrender = () => {
@@ -242,7 +247,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
           )}
         </p>
         {/* What to do now. A decision box says it itself; while the opponent acts, the dock beside the hand says so. */}
-        {(actionable || type === "MATCH_RESULT") && <h2 className="rail__title">{quantityText?.title ?? remake?.title ?? rule?.title ?? effectPlayTitle ?? view?.title ?? "行动"}</h2>}
+        {(actionable || type === "MATCH_RESULT") && <h2 className="rail__title">{title}</h2>}
       </header>
 
       {pinned && <PinnedCard cardNo={pinned} onUnpin={() => setPinned(null)} />}
@@ -260,9 +265,9 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
           Boolean(choiceOnTable || remake) ||
           Boolean(quantity && objects[quantity.purpose])
         }
-        title={actionable ? quantityText?.title ?? remake?.title ?? rule?.title ?? choiceTitle ?? effectPlayTitle ?? view?.title ?? "行动" : "等待对手"}
+        title={actionable ? title : "等待对手"}
         source={actionable ? (quantity ? objects[quantity.source] ?? ruleSource : remake?.source ?? choiceSource ?? ruleSource ?? effectPlay?.source) : undefined}
-        message={quantityText ? quantityText.note : !actionable ? undefined : rule ? rule.note : effectPlay ? effectPlay.note : ownWords(view?.message || prompt?.reason)}
+        message={quantityText ? quantityText.note : !actionable ? undefined : rule ? rule.note : effectPlay ? effectPlay.note : message}
       >
         {snapshot.rewindRequest && <RewindRequestBar req={snapshot.rewindRequest} state={state} prompt={prompt} meId={meId} />}
         {plays}

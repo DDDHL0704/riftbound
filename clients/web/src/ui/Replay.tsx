@@ -420,6 +420,7 @@ export function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame:
   if (!me) return null;
   const battlefields: TableBattlefield[] = snapshot.table?.battlefields ?? [];
   const goal = snapshot.timing.winningScore || 8;
+  const duel = snapshot.timing.spellDuel;
   const hand = me.zones.hand;
   const zoneIds = zoneView ? snapshot.players[zoneView.playerId]?.zones[zoneView.zone] ?? [] : [];
 
@@ -446,6 +447,8 @@ export function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame:
                 legal={NO_LEGAL}
                 hover={hoverCard}
                 related={false}
+                // Several can be contested at once, all in red: this is the one whose spell duel is on.
+                mark={duel?.isActive && duel.battlefieldObjectId === bf.battlefieldObjectId ? "picked" : null}
                 chainPending={(snapshot.stack?.length ?? 0) > 0}
               />
             ))}

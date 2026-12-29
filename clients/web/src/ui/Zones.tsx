@@ -313,7 +313,7 @@ type BattlefieldProps = {
   legal: Map<string, string>;
   hover: HoverHandler;
   related: boolean;
-  /** Picked in a card choice, or the same battlefield is under the pointer in the decision box. */
+  /** Picked in a card choice (or, on a replay, where the spell duel is on), or the same battlefield is under the pointer in the decision box. */
   mark?: "picked" | "linked" | null;
   /** Something waits on the chain, so a battle here may still change before damage. */
   chainPending?: boolean;

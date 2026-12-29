@@ -63,9 +63,9 @@ const CARDS = {
 };
 for (const [name, effect] of Object.entries(SPELLS)) CARDS[name] = { category: "法术", effect };
 globalThis.fetch = async () => Response.json(Object.fromEntries(Object.entries(CARDS).map(([name, card]) => [name, { name, colors: [], ...card }])));
-const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { asking, decide, paid, takenBack } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
+const both = { name: "both", resolveId: (id) => (id === "virtual:both" ? id : null), load: (id) => (id === "virtual:both" ? 'export { asking, decide, keepUndone, paid, takenBack } from "/src/ai/policy.ts"; export { catalogReady, loadCards } from "/src/game/cards.ts";' : null) };
 const { module } = await runnerImport("virtual:both", { configFile: false, plugins: [both] });
-const { asking, decide, paid, takenBack } = module;
+const { asking, decide, keepUndone, paid, takenBack } = module;
 module.loadCards();
 while (!module.catalogReady()) await new Promise((r) => setTimeout(r, 5));
 
@@ -255,6 +255,17 @@ test("a play the server took back is not tried again at the same place, by eithe
   assert.deepEqual(places("BATTLEFIELD:F1", "BATTLEFIELD:F2"), [["BATTLEFIELD:F2"], ["BATTLEFIELD:F2"]]);
   // The other player's says nothing of its own, and without a card played there is none to leave out.
   assert.deepEqual([takenBack([cancelled("乙")], "甲", { cmdType: "PLAY_CARD", sourceObjectId: "SPELL" }), takenBack([cancelled("甲")], "甲")], [[], []]);
+});
+
+test("what was taken back is left alone for the turn, and may be tried again in the next", () => {
+  const first = keepUndone({ turn: 0, attempts: new Set() }, 5, []);
+  const once = keepUndone(first, 5, ["PLAY_CARD SPELL BATTLEFIELD:F1"]);
+  const twice = keepUndone(once, 5, ["ASSEMBLE_EQUIPMENT GEAR U1"]);
+  assert.deepEqual([first, once, twice, keepUndone(twice, 5, [])].map((u) => u.attempts.size), [0, 1, 2, 2]);
+  const places = (undone) => ["normal", "easy"].map((level) => plays({ destinationChoices: list("BATTLEFIELD:F1") }, level, undone.attempts).flat());
+  assert.deepEqual([places(twice), places(keepUndone(twice, 6, []))], [[[], []], [["BATTLEFIELD:F1"], ["BATTLEFIELD:F1"]]]);
+  // Heard of only once the turn was over, it is of the turn before.
+  assert.equal(keepUndone(once, 6, ["PLAY_CARD SPELL BATTLEFIELD:F1"]).attempts.size, 0);
 });
 
 test("no cost is paid for an ability that would change nothing, by either level", () => {
@@ -765,6 +776,16 @@ test("a card for no more than its source exhausted is drawn", () => {
   assert.deepEqual([asked("愁云使者"), asked("魔法鲜豆")], [["S", "S"], ["S", "S"]]);
   // One costs mana as well, the other makes a 金币.
   assert.deepEqual([asked("灵魂之轮"), asked("炼金男爵")], [["", ""], ["", ""]]);
+});
+
+test("runes made ready for nothing are its own exhausted ones, as many as it may", () => {
+  const runes = [["R1", "甲", false], ["R2", "甲", true], ["V1", "乙", true], ["R3", "甲", true], ["R4", "甲", true]].map(([id, whose, exhausted]) => thing(id, whose, 0, "BASE", exhausted));
+  const readied = (most, offered, choiceWindow = "END_STEP_RUNE_TARGETS") =>
+    LEVELS.map((level) => takes("李青", Array(most).fill(offered.map((o) => o.objectId)), [0, most], offered, { level, choiceWindow, reason: "选择至多指定数量的符文变为活跃状态" }).join(" "));
+  assert.deepEqual(readied(2, runes), ["R2 R3", "R2 R3"]);
+  assert.deepEqual(readied(4, runes), ["R2 R3 R4", "R2 R3 R4"]);
+  assert.deepEqual(readied(2, runes, "MOVEMENT_DISCARD_RUNE_TARGETS"), ["R2 R3", "R2 R3"], "彗 asks the same after equipment is discarded");
+  assert.deepEqual(readied(2, runes.slice(0, 1).concat(runes[2])), ["", ""], "nothing of its own is exhausted");
 });
 
 test("other optional skills are still passed up", () => {

@@ -582,6 +582,8 @@ function chosenCards(ctx: Ctx, choose: Candidate): string[] {
     if (level === "normal") good.sort((a, b) => (card(b)!.cost ?? 0) - (card(a)!.cost ?? 0));
     return good.slice(0, 1);
   }
+  // 让最多两枚符文变为活跃状态 (黑暗之女 at the end of the turn, 彗): it costs nothing, and the other player's runes may be on offer too.
+  if (/_RUNE_TARGETS$/.test(choiceWindow)) return ids.filter((id) => controllerOf(objects[id]) === ctx.me && objects[id].isExhausted).slice(0, Number(maxCount));
   // Another optional pick is worth taking when it gains a card or a rune; anything else is left alone. An optional
   // trigger's confirmation says what it does only in its reason (破败修道院: 弃置一张手牌并召出休眠符文).
   const said = `${prompt.view?.message ?? ""}${prompt.view?.title ?? ""}${choiceWindow === "TRIGGER_OPTIONAL_CONFIRMATION" ? (reason ?? "") : ""}`;
@@ -657,6 +659,12 @@ export const takenBack = (events: GameEvent[], me: string, played?: Record<strin
     if (kind === "ASSEMBLY_CANCELLED") return attemptOf({ cmdType: "ASSEMBLE_EQUIPMENT", ...payload });
     return kind === "AMBUSH_CANCELLED" && played ? attemptOf(played) : [];
   });
+
+/** What was taken back, and the turn that was in. */
+export type Undone = { turn: number; attempts: ReadonlySet<string> };
+
+/** Adds what was taken back since. It counts for that turn only: by the next one the board is another, and the same may go through. */
+export const keepUndone = (last: Undone, turn: number, more: string[]): Undone => ({ turn, attempts: new Set(turn === last.turn ? [...last.attempts, ...more] : []) });
 
 /** Everything worth trying for this prompt, best first, ending with passing or ending the turn, but nothing in `undone`. */
 export function decide(prompt: Prompt, snapshot: Snapshot, me: string, level: Level, undone: ReadonlySet<string> = new Set()): Option[] {
