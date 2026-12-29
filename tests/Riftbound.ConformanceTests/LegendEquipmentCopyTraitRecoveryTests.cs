@@ -126,14 +126,37 @@ public sealed class LegendEquipmentCopyTraitRecoveryTests
         await game.Replay();
     }
 
+    [Fact]
+    public async Task CopiedKogmawGoldKeepsItsEquipmentDamageBonusAfterDeath()
+    {
+        var (game, gold) = await CopyGold(followup: "OGN·009/298", copy: "OGN·190/298");
+        await game.Act("P1", new MoveUnitCommand(gold, "BASE", "BATTLEFIELD:OTHER", [], [gold, "ALLY"]));
+        await BattleWinnerPhaseBoundaryTests.PassFocus(game);
+        await game.PlayQuoted("P1", new("FOLLOWUP", "OGN·009/298", [gold]));
+        await game.Top();
+        Assert.True(game.State.DepartedTokensThisTurn![gold].WasEquipment);
+        Assert.NotNull(Assert.Single(game.State.StackItems).LastBreathBattlefieldDamage);
+        var before = game.Events().Length;
+        await game.Top();
+        var damage = Assert.Single(game.Events().Skip(before), e => e.Event.Kind == "DAMAGE_APPLIED");
+        Assert.Equal(5, Convert.ToInt32(damage.Event.Payload["damage"]));
+        await game.Replay();
+    }
+
     private static async Task<(Driver Game, string GoldId)> CopyGold(string legend = "RAD·145/167", string? followup = null,
-        bool garen = false)
+        bool garen = false, string copy = "OGN·096/298")
     {
         var initial = Put(Put(Put(Create(), "GYRO", "RAD·022/167", "P1", "BASE"),
-            "COPY-SOURCE", "OGN·096/298", "P1", "HAND"),
+            "COPY-SOURCE", copy, "P1", "HAND"),
             "GLASSES", "VEN·137", "P1", "HAND");
         if (followup is not null) initial = Put(initial, "FOLLOWUP", followup, "P1", "HAND");
         initial = WithOrianna(initial, legend);
+        if (copy == "OGN·190/298")
+        {
+            // 用没有伤害加成的战场，避免虚空之门掩盖装备技能少算的一点。
+            initial = Put(initial, "OTHER", "OGN·275/298", "P2", "BATTLEFIELD", "OTHER");
+            initial = Put(initial, "ZIGGS", "RAD·023/167", "P1", "BASE");
+        }
         if (garen)
         {
             initial = Put(initial, "FOURTH", "OGN·219/298", "P1", "BASE");
@@ -147,7 +170,7 @@ public sealed class LegendEquipmentCopyTraitRecoveryTests
         }
         var game = new Driver(initial);
 
-        await game.Act("P1", new PlayCardCommand("COPY-SOURCE", "OGN·096/298", []));
+        await game.Act("P1", new PlayCardCommand("COPY-SOURCE", copy, []));
         await game.Act("P1", new PlayCardCommand("GLASSES", "VEN·137", []));
         await game.Act("P1", new ActivateAbilityCommand("GYRO", "RAD_022_EXHAUST_CREATE_GOLD", []));
         await game.Top();
