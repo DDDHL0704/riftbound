@@ -154,6 +154,8 @@ public sealed partial class CoreRuleEngine
     {
         if (!RuleInputIdentity.IsCurrentState(state))
             return RejectWithCorePrompts(state, "对局规则输入身份与当前规则、目录或实现不匹配。", ErrorCodes.RecoveryInconsistent);
+        if (CommandObjectIds.HasBlank(command))
+            return RejectWithCorePrompts(state, CommandObjectIds.Message, ErrorCodes.InvalidTarget);
         if (!ValidCombatDamageOrder(state))
             return RejectWithCorePrompts(state, "战斗伤害替换顺序与当前单位或战斗不一致。", ErrorCodes.RecoveryInconsistent);
         var pending = state.PendingRuleChoice;

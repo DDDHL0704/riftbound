@@ -7061,6 +7061,14 @@ public sealed partial class MatchSession : IMatchSession
             if (!HasCanonicalPresentRawEnvelope(rawCommand, command.CmdType))
                 return Rejected(state, "行动请求格式无效，请按最新提示重试。", ErrorCodes.InvalidPayload);
 
+            if (CommandObjectIds.HasBlank(rawCommand ?? typedInput.Value))
+                return Rejected(state, CommandObjectIds.Message, ErrorCodes.InvalidTarget);
+
+            // 旧映射器会把缺失或非字符串的付款编号也读成空串，先保留格式错误的语义。
+            if (command is PayCostCommand && rawCommand is { } payRaw
+                && (!payRaw.TryGetProperty("paymentId", out var paymentId) || paymentId.ValueKind != JsonValueKind.String))
+                return Rejected(state, "支付费用的信息不完整，请重新选择。", ErrorCodes.InvalidPayload);
+
             // Both accepted and rejected journal rows undergo independent raw
             // recovery validation. Reject malformed arrays before any path can
             // persist the request, including stale-prompt rejections.
