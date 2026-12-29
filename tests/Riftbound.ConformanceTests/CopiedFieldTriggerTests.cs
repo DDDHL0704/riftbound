@@ -8,11 +8,15 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class CopiedFieldTriggerTests
 {
-    [Fact]
-    public async Task SecondDrawGrantsTwoBonusesFromOneAnimatedGem()
+    private static async Task<Driver> ConfirmBothGemSkills(bool withResponse)
     {
         var state = Put(OriannaLegendEquipmentUnitTests.Position(), "GEM", "UNL-074/219", "P1", "BASE");
         state = Put(state, "SONG", "SFD·059/221", "P1", "BASE");
+        if (withResponse)
+        {
+            state = Put(state, "RETURN", "OGN·104/298", "P1", "HAND");
+            state = Put(state, "RUNE-4", "UNL-R03", "P1", "BASE");
+        }
         var game = new Driver(Put(state, "DRAW", "OGN·083/298", "P1", "HAND"));
         await OriannaLegendEquipmentUnitTests.BeginMain(game);
         await OriannaLegendEquipmentUnitTests.Select(game, "GEM");
@@ -26,6 +30,46 @@ public sealed class CopiedFieldTriggerTests
         await Order(game, "GEM", "SECOND_DRAW");
         await Confirm(game, ["ALLY"]);
         await Confirm(game, ["ALLY"]);
+        return game;
+    }
+
+    [Fact]
+    public async Task ReturningTheAnimatedGemKeepsBothPublicSkillsButHidesTheHandObject()
+    {
+        var game = await ConfirmBothGemSkills(withResponse: true);
+        await game.TapRunes("P1", ["RUNE-4"]);
+        await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["GEM"]));
+        await game.Top();
+        Assert.Contains("GEM", game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(2, game.State.StackItems.Count);
+        Assert.Contains(game.State.StackItems, i => i.FieldContext?.Origin is not null);
+        Check(game.SnapshotFor("P1"), "GEM");
+        Check(game.SnapshotFor("P2"), "HIDDEN");
+        Check(ResolutionResult.BuildSpectatorSnapshot(game.State), "HIDDEN");
+        await game.Top();
+        await game.Top();
+        Assert.Equal(4, game.State.CardObjects["ALLY"].UntilEndOfTurnPowerModifier);
+        await game.Replay();
+
+        void Check(SnapshotDto snapshot, string source)
+        {
+            var stack = System.Text.Json.JsonSerializer.SerializeToElement(snapshot.Stack);
+            Assert.Equal(2, stack.GetArrayLength());
+            foreach (var row in stack.EnumerateArray())
+            {
+                var skill = Assert.Single(game.State.StackItems, i => i.StackItemId == row.GetProperty("stackItemId").GetString());
+                Assert.Equal(skill.EffectKind, row.GetProperty("effectKind").GetString());
+                Assert.Equal(skill.CardNo, row.GetProperty("cardNo").GetString());
+                Assert.Equal(source, row.GetProperty("sourceObjectId").GetString());
+                Assert.Equal(source == "HIDDEN" ? "HIDDEN" : "VISIBLE", row.GetProperty("sourceVisibility").GetString());
+            }
+        }
+    }
+
+    [Fact]
+    public async Task SecondDrawGrantsTwoBonusesFromOneAnimatedGem()
+    {
+        var game = await ConfirmBothGemSkills(withResponse: false);
         await game.Top();
         await game.Top();
         Assert.Equal(4, game.State.CardObjects["ALLY"].UntilEndOfTurnPowerModifier);
