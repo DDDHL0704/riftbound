@@ -5348,6 +5348,16 @@ internal static partial class ActionPromptBuilder
             view["additionalCostChoices"] = requirement.AdditionalCostChoices;
             view["requiredAdditionalCostChoiceCount"] = requirement.RequiredAdditionalCostChoiceCount;
 
+            if (P4ActivatedAbilityCatalog.TryGetByAbilityId(requirement.AbilityId, out var costAbility)
+                && costAbility.SimpleEffect?.MovesToExhaustedCostUnit == true)
+            {
+                // 355.16：选定移动对象后，只能休眠另一名单位来支付费用。
+                view["additionalCostChoiceIdsByTargetObjectId"] = requirement.TargetChoicesByIndex["0"].ToDictionary(
+                    target => target.Id, target => (requirement.AdditionalCostChoices ?? [])
+                        .Where(cost => CoreRuleEngine.CanMoveWithExhaustCost(target.Id, cost.Id))
+                        .Select(cost => cost.Id).ToArray(), StringComparer.Ordinal);
+            }
+
             // Recycle-Might's graveyard card is presented in optionalCostChoices,
             // but the skill requires exactly one of those choices. Keep the
             // dedicated count in the prompt so clients can enforce that
