@@ -1411,6 +1411,7 @@ public sealed partial class GameHubJoinTests
         private readonly InMemorySocialStore socialStore = new();
         private readonly Func<bool>? canCreateSession;
         private readonly TimeProvider? roomTime;
+        private readonly Func<long>? pairOpeningSeed;
         private readonly ColdRestartJournal? coldJournal;
         private readonly ColdRestartPlayerStore? coldPlayers;
         private readonly CleanupStore? developmentMatchStore;
@@ -1466,9 +1467,11 @@ public sealed partial class GameHubJoinTests
         public List<IReadOnlyList<string>> ResultGroups { get; } = [];
 
         public SocialLobbyFixture(IMatchJournal? journal = null, Func<bool>? canCreateSession = null,
-            bool recoveryEnabled = false, CleanupStore? developmentMatchStore = null, TimeProvider? roomClock = null)
+            bool recoveryEnabled = false, CleanupStore? developmentMatchStore = null, TimeProvider? roomClock = null,
+            Func<long>? pairOpeningSeed = null)
         {
             roomTime = roomClock;
+            this.pairOpeningSeed = pairOpeningSeed;
             this.canCreateSession = canCreateSession;
             this.developmentMatchStore = developmentMatchStore;
             if (recoveryEnabled)
@@ -1476,7 +1479,7 @@ public sealed partial class GameHubJoinTests
                 coldJournal = new ColdRestartJournal();
                 coldPlayers = new ColdRestartPlayerStore();
                 Sessions = new(new CoreRuleEngine(), coldJournal, NoopMatchRecoveryStore.Instance, coldPlayers,
-                    MatchSessionOptions.Default, timeProvider: roomTime);
+                    MatchSessionOptions.Default, timeProvider: roomTime) { PairOpeningSeed = pairOpeningSeed };
             }
             else
                 Sessions = new(new CoreRuleEngine(), journal ?? NoopMatchJournal.Instance, NoopMatchRecoveryStore.Instance,
@@ -1504,7 +1507,7 @@ public sealed partial class GameHubJoinTests
             var players = Assert.IsType<ColdRestartPlayerStore>(coldPlayers);
             var frame = journal.RecoveryFrame(roomId, players.EnteredSeats(roomId));
             Sessions = new(new CoreRuleEngine(), journal, new ColdRestartRecoveryStore(frame, developmentMatchStore), players,
-                MatchSessionOptions.Default, timeProvider: roomTime);
+                MatchSessionOptions.Default, timeProvider: roomTime) { PairOpeningSeed = pairOpeningSeed };
             ResetQueues();
             return Task.CompletedTask;
         }

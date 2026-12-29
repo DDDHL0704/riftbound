@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
@@ -26,25 +27,33 @@ public sealed partial class GameHubJoinTests
         for (var i = start; i < start + rounds; i++)
         {
             var seed = 20261229 + i;
+            var openingSeed = 2L * seed;
             var mode = modes[i % modes.Length];
-            var walk = new RoomWalk(mode, seed, counts);
+            var timer = Stopwatch.StartNew();
+            var walk = new RoomWalk(mode, seed, openingSeed, counts);
             try { await walk.Run().WaitAsync(TimeSpan.FromMinutes(2)); }
             catch (Exception error)
             {
-                failures.Add(new InvalidOperationException($"RIFTBOUND_ROOM_START={i} RIFTBOUND_ROOM_ROUNDS=1 {mode} seed={seed}: {walk.Trace}", error));
+                failures.Add(new InvalidOperationException(
+                    $"{mode} seed={seed} openingSeed={openingSeed} rematchSeed={openingSeed + 1} {walk.Trace}\n" +
+                    $"~/.claude/scripts/win-run.sh env RIFTBOUND_ROOM_START={i} RIFTBOUND_ROOM_ROUNDS=1 " +
+                    "dotnet test tests/Riftbound.ConformanceTests -m:1 --filter FullyQualifiedName~RoomOperationWalkTests", error));
                 if (failures.Count == 5 || error is TimeoutException) break;
             }
+            finally { output.WriteLine($"{mode} seed={seed} openingSeed={openingSeed} {timer.Elapsed.TotalSeconds:F2}s"); }
         }
         output.WriteLine($"{rounds} requested rooms from {start}, {failures.Count} failures: " +
             string.Join(", ", counts.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value}")));
         if (failures.Count > 0) throw new AggregateException(failures);
     }
 
-    private sealed class RoomWalk(string mode, int seed, Dictionary<string, int> counts)
+    private sealed class RoomWalk(string mode, int seed, long openingSeed, Dictionary<string, int> counts)
     {
         private static readonly string[] Players = ["alice", "bob"];
         private readonly Random rng = new(seed);
-        private readonly SocialLobbyFixture fixture = new(recoveryEnabled: true, roomClock: new RoomMessageClock());
+        private readonly SocialLobbyFixture fixture = CreateFixture(openingSeed);
+        private static SocialLobbyFixture CreateFixture(long nextSeed) =>
+            new(recoveryEnabled: true, roomClock: new RoomMessageClock(), pairOpeningSeed: () => nextSeed++);
         private readonly List<Page> online = [];
         private readonly Dictionary<string, string> tokens = [];
         private readonly Queue<string> history = [];
@@ -156,6 +165,7 @@ public sealed partial class GameHubJoinTests
                 id = (await second.Hub.RespondInvite(sent.InviteId!, true)).RoomId!;
             }
             room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
+            Assert.Equal(openingSeed, fixture.LastEntry(id).OpeningSeed);
             foreach (var name in Players.OrderBy(_ => rng.Next())) await Join(PageFor(name));
             await Join(await Connect(Pick(Players)));
             await Watch();
@@ -204,6 +214,7 @@ public sealed partial class GameHubJoinTests
                 Assert.NotEqual(id, next.RoomId);
                 id = Assert.IsType<string>(next.RoomId);
                 room = Assert.IsType<MatchSession>(await fixture.Sessions.FindAsync(id, default));
+                Assert.Equal(openingSeed + 1, fixture.LastEntry(id).OpeningSeed);
                 foreach (var page in online.Where(p => p.Name != "carol"))
                 {
                     page.Snapshot = null;
@@ -382,9 +393,13 @@ public sealed partial class GameHubJoinTests
             if (watch is null)
             {
                 var result = await viewer.JoinSpectator(id, new());
-                if (result.Data is { } data)
+                var denial = room.Status != MatchStatuses.InProgress ? ErrorCodes.MatchNotStarted
+                    : mode == "quick" && !privacy ? ErrorCodes.SpectatingDisabled : null;
+                if (denial is null)
                 {
                     Step("spectate");
+                    Assert.Null(result.Error);
+                    var data = Assert.IsType<SpectatorFrameDto>(result.Data);
                     watch = data.WatchId;
                     spectatorSeq = data.Seq;
                     var snapshot = room.SnapshotFor("alice");
@@ -395,7 +410,8 @@ public sealed partial class GameHubJoinTests
                 else
                 {
                     Step("watch-denied");
-                    Assert.NotNull(result.Error);
+                    Assert.Null(result.Data);
+                    Assert.Equal(denial, result.Error?.Code);
                 }
             }
             else
@@ -418,6 +434,7 @@ public sealed partial class GameHubJoinTests
             await fixture.RestartFromRecovery(id);
             fixture.EnableSpectators();
             room = Assert.IsType<MatchSession>(await fixture.Sessions.GetOrCreateAsync(id, default));
+            Assert.Equal(openingSeed, State.Seed);
             foreach (var player in Players)
             {
                 Same(previous[player].Item1, room.SnapshotFor(player), "cold snapshot");
