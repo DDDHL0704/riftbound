@@ -1518,7 +1518,8 @@ internal static partial class ActionPromptBuilder
                 playerId,
                 objectId);
             if (!targetChoices.Any(targetChoice => destroyCostTargetObjectIds.Any(
-                    destroyObjectId => !string.Equals(destroyObjectId, targetChoice.Id, StringComparison.Ordinal))))
+                    destroyObjectId => destroyObjectId != targetChoice.Id
+                        || CoreRuleEngine.HasMandatoryRecallReplacement(state, playerId, destroyObjectId))))
             {
                 return false;
             }

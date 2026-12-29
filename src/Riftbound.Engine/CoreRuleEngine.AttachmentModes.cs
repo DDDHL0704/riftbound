@@ -57,9 +57,7 @@ public sealed partial class CoreRuleEngine
 
     private static string[] AttachmentModeTargets(MatchState state, StackItemState item, TriggerModeSpec? mode)
     {
-        if (mode?.RuneReadyCount is not null) return state.PlayerZones[item.ControllerId].Base.Where(id =>
-            state.CardObjects.TryGetValue(id, out var card) && card.ControllerId == item.ControllerId && !card.IsFaceDown
-            && card.Tags.Contains(CardObjectTags.RuneCard)).Order(StringComparer.Ordinal).ToArray();
+        if (mode?.RuneReadyCount is not null) return RunesInBase(state);
         if (mode?.BoonCount is not null) return state.CardObjects.Values.Where(card => card.ControllerId == item.ControllerId
             && card.Tags.Contains(CardObjectTags.UnitCard) && !card.IsFaceDown
             && AttachedRuleTextRules.Field(state, card.ObjectId) && TargetProtectionRules.IsLegalActivatedSkillTarget(state, item.ControllerId, card.ObjectId))
@@ -74,7 +72,7 @@ public sealed partial class CoreRuleEngine
         var count = choosingMode ? 1 : SelectedAttachmentMode(context)!.RuneReadyCount ?? 1;
         return new("ATTACHMENT-MODE:" + item.StackItemId, choosingMode ? AttachmentModeWindow : AttachmentModeTargetWindow,
             item.ControllerId, count, count, legal, [item.SourceObjectId], choosingMode
-                ? "选择此技能实例本回合尚未选过的效果；确认引用目标后双方可以响应。" : "确认本次效果引用的友方对象，然后双方可以响应。",
+                ? "选择此技能实例本回合尚未选过的效果；确认引用目标后双方可以响应。" : "确认本次效果引用的对象，然后双方可以响应。",
             item.SourceObjectId, item.EffectKind) { ResolvingStackItemId = item.StackItemId };
     }
 
@@ -94,10 +92,19 @@ public sealed partial class CoreRuleEngine
         var item = state.StackItems.FirstOrDefault(i => i.StackItemId == choice.ResolvingStackItemId);
         if (item is null || !NeedsAttachmentModeConfirmation(item)) return false;
         var expected = AttachmentModeChoice(state, item);
+        var legal = expected.LegalObjectIds;
+        if (!legal.SequenceEqual(choice.LegalObjectIds))
+        {
+            // Before CN 355.9.b was applied, saved choices used only friendly runes.
+            var friendly = EndRuneTargets(state, item.ControllerId).Order(StringComparer.Ordinal).ToArray();
+            if (item.AttachmentObserver!.Mode is null)
+                legal = legal.Where(id => id != "READY_RUNES" || friendly.Length >= AttachmentModeSpec(item.CardNo)!.Modes!.Single(m => m.Id == id).RuneReadyCount).ToArray();
+            else if (SelectedAttachmentMode(item.AttachmentObserver)?.RuneReadyCount is not null) legal = friendly;
+        }
         return choice.ChoiceId == expected.ChoiceId && choice.ChoiceWindow == expected.ChoiceWindow && choice.PlayerId == item.ControllerId
             && choice.RequiredCount == expected.RequiredCount && choice.MaxCount == expected.MaxCount
             && choice.SourceObjectId == item.SourceObjectId && choice.EffectKind == item.EffectKind
-            && choice.LegalObjectIds.SequenceEqual(expected.LegalObjectIds) && choice.ContextObjectIds.SequenceEqual(expected.ContextObjectIds);
+            && choice.LegalObjectIds.SequenceEqual(legal) && choice.ContextObjectIds.SequenceEqual(expected.ContextObjectIds);
     }
 
     private static ResolutionResult ResolveAttachmentModeChoice(MatchState state, PendingCardChoiceState choice, IReadOnlyList<string> selected)
@@ -135,11 +142,11 @@ public sealed partial class CoreRuleEngine
         var events = new List<GameEvent>();
         foreach (var binding in context.References) {
             if (!cards.TryGetValue(binding.ObjectId, out var target) || target.ObjectGeneration != binding.Generation
-                || target.ControllerId != item.ControllerId || target.IsFaceDown || !AttachedRuleTextRules.Field(state, target.ObjectId)) continue;
+                || target.IsFaceDown || !AttachedRuleTextRules.Field(state, target.ObjectId)) continue;
             if (mode.RuneReadyCount is not null && target.Tags.Contains(CardObjectTags.RuneCard)) {
                 if (!target.IsExhausted || !ReadyByEffectPermittedByFieldRules(zones, cards, target)) continue; cards[target.ObjectId] = target with { IsExhausted = false };
                 events.Add(new("RUNE_READIED", "贴附技能让符文活跃", new Dictionary<string, object?> { ["sourceObjectId"] = item.SourceObjectId, ["targetObjectId"] = target.ObjectId }));
-            } else if (mode.BoonCount is not null && target.Tags.Contains(CardObjectTags.UnitCard))
+            } else if (mode.BoonCount is not null && target.ControllerId == item.ControllerId && target.Tags.Contains(CardObjectTags.UnitCard))
                 GrantLegendBoon(cards, target.ObjectId, item.ControllerId, item.SourceObjectId, item.EffectKind, events, zones);
         }
         if (mode.RuneCallCount is { } count) {

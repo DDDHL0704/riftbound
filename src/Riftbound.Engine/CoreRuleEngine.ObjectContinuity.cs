@@ -178,7 +178,7 @@ public sealed partial class CoreRuleEngine
         if (item.EffectKind == P4ActivatedAbilityCatalog.ShadowStunAbilityEffectKind)
             return IsLegalShadowStunTarget(state, player, item.SourceObjectId, id, out _);
         if (item.EffectKind == P4ActivatedAbilityCatalog.GatekeeperMaduliMoveAbilityEffectKind)
-            return IsLegalGatekeeperMaduliMoveTarget(state, player, item.SourceObjectId, id);
+            return IsSameMoveSource(state, item) && IsLegalGatekeeperMaduliMoveTarget(state, player, item.SourceObjectId, id);
         if (item.EffectKind == P4ActivatedAbilityCatalog.AzirSwiftSwapAbilityEffectKind)
             return ValidAzirMovement(state, item)
                 && (index == 0 ? CanExecuteAzirMovement(state, item) : CanExecuteAzirAttachment(state, item));

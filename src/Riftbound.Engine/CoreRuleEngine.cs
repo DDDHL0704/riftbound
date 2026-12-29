@@ -3553,6 +3553,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 equipItem, new HashSet<string>(), state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), runePools,
                 objectLocations: objectLocations, explicitDestroyObjectIds: destroyedAdditionalCostTargetObjectIds.ToHashSet(StringComparer.Ordinal),
                 explicitDestroyReason: "ADDITIONAL_COST");
+            // CN 357.2.a, 358.1: a replaced destruction pays the cost. Check the target after replacements.
+            if (destroyedAdditionalCostTargetObjectIds.Contains(command.TargetObjectId)
+                && (!IsObjectOnField(playerZones, command.TargetObjectId)
+                    || cardObjects[command.TargetObjectId].ObjectGeneration != targetState.ObjectGeneration))
+                return RejectWithCorePrompts(state, "支付费用后装配目标已不在场。", ErrorCodes.InvalidTarget);
             if (removal.Events.Count == 0)
                 return RejectWithCorePrompts(state, "无法支付装配所需的摧毁费用。", ErrorCodes.InvalidTarget);
             assembleRemovalEvents.AddRange(removal.Events);
@@ -3827,8 +3832,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 || !TryParseDestroyFriendlyUnitAdditionalCost(
                     destroyFriendlyUnitCosts[0],
                     out var destroyedFriendlyUnitTargetObjectId)
-                || string.Equals(destroyedFriendlyUnitTargetObjectId, targetObjectId, StringComparison.Ordinal)
-                || !CanDestroyFriendlyUnitAsAdditionalCost(state, playerId, destroyedFriendlyUnitTargetObjectId))
+                || !CanDestroyFriendlyUnitAsAdditionalCost(state, playerId, destroyedFriendlyUnitTargetObjectId)
+                || destroyedFriendlyUnitTargetObjectId == targetObjectId && !HasMandatoryRecallReplacement(state, playerId, targetObjectId))
             {
                 return false;
             }
@@ -6480,7 +6485,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             [targetObjectId],
             0,
             1,
-            []);
+            []) { SelfMoveSourceGeneration = sourceState.ObjectGeneration };
         var nextState = state with
         {
             Tick = state.Tick + 1,
@@ -23232,6 +23237,11 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             state.RngCursor);
     }
 
+    // CN 124: an old move cannot follow a unit through a non-field zone.
+    private static bool IsSameMoveSource(MatchState state, StackItemState item)
+        => item.SelfMoveSourceGeneration is not { } generation
+            || state.CardObjects.TryGetValue(item.SourceObjectId, out var source) && source.ObjectGeneration == generation;
+
     private static StackResolutionResult ResolveGatekeeperMaduliMoveAbilityStackItem(
         MatchState state,
         StackItemState stackItem)
@@ -23263,7 +23273,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var sourcePower = 0;
         var enemyUnitPowerSum = 0;
         bool CurrentMoveAllowed(MatchState current) =>
-            IsLegalGatekeeperMaduliMoveTarget(current, stackItem.ControllerId, stackItem.SourceObjectId,
+            IsSameMoveSource(current, stackItem)
+            && IsLegalGatekeeperMaduliMoveTarget(current, stackItem.ControllerId, stackItem.SourceObjectId,
                 targetBattlefieldObjectId, out sourcePower, out enemyUnitPowerSum);
         var movementEventStart = events.Count;
         if (!CurrentMoveAllowed(state)
