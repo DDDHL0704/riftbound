@@ -9,6 +9,30 @@ namespace Riftbound.ConformanceTests;
 public sealed class RestrictedResourceConversionTests
 {
     [Theory]
+    [InlineData(P4ActivatedAbilityCatalog.AncientSteleCardNo, P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId)]
+    [InlineData(P4ActivatedAbilityCatalog.HextechAnomalyCardNo, P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId)]
+    public async Task ExactlyOneConversionAmountIsRequiredEvenWhenConvertingZero(string card, string ability)
+    {
+        var initial = WithPool(Position(false, card), new RunePool(1, 1));
+        var game = new Driver(initial);
+        var row = Assert.Single(CommonCostTests.Requirements(game), r => Equals(r["sourceObjectId"], "GEAR"));
+        var amounts = Assert.IsAssignableFrom<IReadOnlyList<ActionPromptChoiceDto>>(row["optionalCostChoices"]);
+        var prefix = ResourceQuantityRules.ConversionPrefix(ability);
+        Assert.Equal([prefix + "0", prefix + "1"], amounts.Select(a => a.Id));
+
+        await Retained(game, new ActivateAbilityCommand("GEAR", ability, [], []), false);
+        await Retained(game, new ActivateAbilityCommand("GEAR", ability, [], amounts.Select(a => a.Id).ToArray()), false);
+        foreach (var amount in amounts)
+        {
+            var copy = new Driver(initial);
+            await Retained(copy, new ActivateAbilityCommand("GEAR", ability, [], [amount.Id]), true);
+            Assert.True(copy.State.CardObjects["GEAR"].IsExhausted);
+            await copy.Replay();
+        }
+        Assert.Equal(1, row.GetValueOrDefault("requiredOptionalCostChoiceCount"));
+    }
+
+    [Theory]
     [InlineData(false, false)] [InlineData(false, true)]
     [InlineData(true, false)] [InlineData(true, true)]
     public async Task EquipmentPowerCanPayTheActualEquipmentConversionButSpellPowerCannot(bool spellResource, bool during)
