@@ -1304,11 +1304,13 @@ public sealed partial class GameHub(
             MatchmakingPlayerGroup(normalizedPlayerId, ranked),
             Context.ConnectionAborted);
 
+        await using var sends = new ClientSends(logger);
+        var removed = new List<MatchmakingQueueResult>();
         MatchmakingQueueResult queueResult;
         try
         {
             queueResult = await queue.EnqueueAsync(normalizedPlayerId, Context.ConnectionId, Context.ConnectionAborted,
-                (result, room) => ApplyQueueChangeAsync(result, room, ranked, matchmakingQueue, rankedQueue, socialLobby),
+                (result, room) => ApplyQueueChangeAsync(result, room, ranked, matchmakingQueue, rankedQueue, socialLobby, removed),
                 () => IsCurrentConnectionAuthenticated(out var handle) && handle == normalizedPlayerId,
                 snapshot);
         }
@@ -1317,6 +1319,9 @@ public sealed partial class GameHub(
             queueResult = new(MatchmakingStates.Rejected, normalizedPlayerId, ErrorCode: ErrorCodeFor(ex),
                 Message: ex is System.Data.Common.DbException ? "服务端暂时无法处理匹配。" : ex.Message);
         }
+
+        foreach (var idle in removed)
+            if (idle.PlayerId != normalizedPlayerId) PublishIdle(idle, ranked, socialLobby, Clients, sends);
 
         // Both seats are committed. Notify the opponent even if this caller has disconnected.
         if (queueResult is { CreatedMatch: true, OpponentPlayerId: { } matchedOpponent })

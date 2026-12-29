@@ -15,7 +15,9 @@ public sealed class TournamentHubService(
     IHubContext<GameHub, IGameClient> clients,
     TimeProvider clock,
     ILogger<TournamentHubService> logger,
-    SocialLobby? lobby = null)
+    SocialLobby? lobby = null,
+    IMatchmakingQueue? quick = null,
+    RankedMatchmakingQueue? ranked = null)
 {
     private static readonly TimeSpan ArrivalLimit = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan ConstructedPreparationLimit = TimeSpan.FromMinutes(10);
@@ -32,6 +34,8 @@ public sealed class TournamentHubService(
                 throw new TournamentException(TournamentError.InvalidInput, "现开赛事尚未开放。");
             state = await tournaments.StartAsync(id, handle, cancellationToken);
         }
+        await using var sends = new ClientSends(logger);
+        await ReleaseWaitingPlayersAsync(state, sends);
         await PublishUpdatedAsync(state);
         await UpdateTablesAsync(id, cancellationToken);
         return await FindAsync(id, cancellationToken);
@@ -93,6 +97,8 @@ public sealed class TournamentHubService(
             break;
         }
 
+        await using var sends = new ClientSends(logger);
+        await ReleaseWaitingPlayersAsync(updated, sends);
         if (verdict is not null) await PublishVerdictAsync(verdict);
         await PublishUpdatedAsync(updated);
         await UpdateTablesAsync(id, cancellationToken);
@@ -319,9 +325,6 @@ public sealed class TournamentHubService(
             var state = await FindAsync(initial.Id, cancellationToken);
             if (!IsPending(state, pairing) || !PlayersFor(state, pairing).SequenceEqual(handles)) return;
             var room = LatestRoom(state, pairing.Id);
-            // If matchmaking committed first, wait for that table to finish before seating this pair.
-            if (room?.OpenedAt is null && sessions.LobbySessions().Any(game =>
-                game.Mode is MatchModes.Quick or MatchModes.Ranked && game.Players.Any(handles.Contains))) return;
             if (room is null)
             {
                 room = new(pairing.Id, 1, RoomCodeGenerator.NewRoomId());
@@ -370,11 +373,35 @@ public sealed class TournamentHubService(
             }
         }
 
+        await using var sends = new ClientSends(logger);
+        if (changed is not null && changed.CurrentRound != initial.CurrentRound)
+            await ReleaseWaitingPlayersAsync(changed, sends);
         if (verdict is not null) await PublishVerdictAsync(verdict);
         if (changed is not null)
         {
             await PublishUpdatedAsync(changed);
             if (opened is not null) await PublishReadyAsync(changed, pairing.Id, opened);
+        }
+    }
+
+    // CancelAsync also waits for an enqueue in progress. Never wait for accounts inside the pairing or table locks.
+    private async Task ReleaseWaitingPlayersAsync(TournamentState state, ClientSends sends)
+    {
+        if (state.Status != TournamentStatus.Running) return;
+        foreach (var pairing in state.Pairings.Where(pair => IsPending(state, pair)))
+        foreach (var handle in PlayersFor(state, pairing))
+        {
+            await ReleaseAsync(quick, handle, false);
+            await ReleaseAsync(ranked, handle, true);
+        }
+
+        async Task ReleaseAsync(IMatchmakingQueue? queue, string handle, bool isRanked)
+        {
+            if (queue is null) return;
+            var result = await queue.CancelAsync(handle, CancellationToken.None,
+                lobby is null ? null : (change, room) => lobby.ApplyMatchmakingAsync(change, isRanked, room));
+            if (result.State == MatchmakingStates.Cancelled)
+                GameHub.PublishIdle(new(MatchmakingStates.Idle, handle), isRanked, lobby, clients.Clients, sends);
         }
     }
 

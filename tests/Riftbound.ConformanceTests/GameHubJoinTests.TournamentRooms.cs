@@ -841,7 +841,106 @@ public sealed partial class GameHubJoinTests
             await hub.Service.SweepAsync(default).WaitAsync(HangLimit);
             var detail = (await hub.Hub(entrant).GetTournament(state.Id))!;
             Assert.Equal(advance ? 2 : 1, detail.Tournament.CurrentRound);
-            Assert.Equal(iteration % 2 == 0, detail.MyMatch is not null);
+            var table = Assert.IsType<TournamentMatchTargetDto>(detail.MyMatch);
+            Assert.Equal(hub.Clock.GetUtcNow().AddMinutes(10), table.ArrivalDeadline);
+            Assert.Contains(entrant, (await sessions.FindAsync(table.RoomId, default))!.Players);
+            if (iteration % 2 != 0)
+                Assert.True((await sessions.FindAsync("HELD", default))!.IsUnfinished);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task TournamentNewRoundReleasesBothQueues(bool advance, bool matching)
+    {
+        var journal = new TournamentRoomJournal();
+        var fixture = new SocialLobbyFixture(journal);
+        fixture.EnableTournaments();
+        var (host, _) = await fixture.Register("host");
+        var id = (await host.CreateTournament(new("排队与比赛", "Swiss", "Constructed", 4)))!.Id;
+        var hubs = new Dictionary<string, GameHub>();
+        foreach (var name in new[] { "alice", "bob", "carol", "david" })
+        {
+            var (hub, _) = await fixture.Register(name);
+            hubs.Add(name, hub);
+            Assert.NotNull(await hub.RegisterTournament(id, (await SaveLegalDeck(hub)).Id));
+        }
+
+        async Task Finish(TournamentPairingDto table)
+        {
+            foreach (var name in new[] { table.FirstPlayer!, table.SecondPlayer! })
+            {
+                var hub = hubs[name];
+                Assert.NotNull(await hub.JoinTournamentMatch(await Target(hub, id)));
+                Assert.True((await hub.Ready(table.RoomId!, name, "ready")).Accepted);
+            }
+            var loser = table.SecondPlayer!;
+            Assert.True((await hubs[loser].SubmitIntent(table.RoomId!, loser, "finish", CityRaw(new SurrenderCommand()))).Accepted);
+        }
+
+        var quick = "alice";
+        var ranked = "bob";
+        TournamentPairingDto? last = null;
+        if (advance)
+        {
+            Assert.NotNull(await host.StartTournament(id));
+            var tables = (await host.GetTournament(id))!.Pairings;
+            quick = tables[0].FirstPlayer!;
+            ranked = tables[0].SecondPlayer!;
+            await Finish(tables[0]);
+            last = tables[1];
+        }
+
+        var deck = await QueueDeckAsync();
+        await fixture.CompleteRecordedMatchesAsync(ranked);
+        Assert.Equal(MatchmakingStates.Queued, (await hubs[quick].EnqueueMatchmaking(quick, deck)).State);
+        Assert.Equal(MatchmakingStates.Queued, (await hubs[ranked].EnqueueRankedMatchmaking(ranked, deck)).State);
+        foreach (var name in new[] { quick, ranked })
+            Assert.Equal(ErrorCodes.DeckLocked, (await hubs[name].DeleteDeck("missing")).ErrorCode);
+
+        using var disconnected = new CancellationTokenSource();
+        var candidate = fixture.Connect("free", connectionAborted: disconnected.Token).Hub;
+        Assert.True((await candidate.Register("free", SocialLobbyFixture.Key)).Authenticated);
+        if (matching)
+        {
+            // The final queue check owns the account and sees the new pairing before cancellation can run.
+            Task<MatchmakingStatusDto> admission;
+            Task<TournamentSummaryDto?> start;
+            using (await fixture.Sessions.RoomOperations.BeginAsync(default, "RB-QUICK"))
+            {
+                admission = candidate.EnqueueMatchmaking("free", deck);
+                Assert.False(admission.IsCompleted);
+                start = host.StartTournament(id);
+                Assert.Equal(1, (await host.GetTournament(id))!.Tournament.CurrentRound);
+            }
+            Assert.Equal(MatchmakingStates.Queued, (await admission.WaitAsync(HangLimit)).State);
+            Assert.NotNull(await start.WaitAsync(HangLimit));
+        }
+        else
+        {
+            // The only other quick candidate disconnects before the next pairing pass.
+            using (await fixture.Sessions.AccountOperations.BeginAsync(default, quick))
+                Assert.Equal(MatchmakingStates.Queued, (await candidate.EnqueueMatchmaking("free", deck)).State);
+            disconnected.Cancel();
+            if (last is null) Assert.NotNull(await host.StartTournament(id));
+            else await Finish(last);
+        }
+
+        Assert.Null(await fixture.MatchWaitingAsync(false));
+        foreach (var name in new[] { quick, ranked })
+        {
+            Assert.True((await hubs[name].DeleteDeck("missing")).Accepted);
+            var message = Assert.Single(fixture.Events.MatchmakingMessages, m => m.PlayerId == name);
+            Assert.Equal(MatchmakingStates.Idle, Assert.IsType<MatchmakingStatusDto>(message.Payload).State);
+            Assert.Equal("LOBBY", fixture.Events.PresenceMessages.Last(m => m.Handle == name).Status);
+            var target = await Target(hubs[name], id);
+            Assert.Equal(advance ? 2 : 1, target.Round);
+            Assert.NotNull(await hubs[name].JoinTournamentMatch(target));
+            var entries = journal.Entries.Where(e => e.RoomId == target.RoomId).ToArray();
+            var cold = await RecoverTournamentRegistry(entries, journal);
+            Assert.Contains(name, (await cold.GetOrCreateAsync(target.RoomId, default)).Players);
         }
     }
 

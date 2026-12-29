@@ -1450,10 +1450,11 @@ public sealed partial class GameHubJoinTests
         public void EnableTournaments()
         {
             tournamentService = new(tournaments, Identities, accountDecks, Clock);
+            ResetQueues();
             tournamentHub = new(tournaments, tournamentService, new TournamentRoomService(tournaments, Sessions),
                 Sessions, Ladder, new MatchTournamentAdjudicationService(Ladder, Clock), connections,
-                new LobbyHubContext(new RecordingHubClients(), new RecordingGroupManager()), Clock,
-                NullLogger<TournamentHubService>.Instance, Lobby);
+                new LobbyHubContext(new RecordingHubClients(_ => Events), new RecordingGroupManager()), Clock,
+                NullLogger<TournamentHubService>.Instance, Lobby, quick, ranked);
         }
         public PlayerPrivacyEndpoints PrivacyEndpoints(params RecheckFriendSpectators[] spectators)
         {
@@ -1499,9 +1500,9 @@ public sealed partial class GameHubJoinTests
 
         private void ResetQueues()
         {
-            quick = new(Sessions, () => "RB-QUICK", canCreateSession, connections);
+            quick = new(Sessions, () => "RB-QUICK", canCreateSession, connections, tournaments);
             ranked = new(Sessions, Ladder, Clock, canCreateSession: canCreateSession,
-                playerConnections: connections);
+                playerConnections: connections, tournaments: tournaments);
             publicMatches = new(Clock.GetUtcNow, connections);
             activity = new(Sessions, publicMatches, quick, ranked, tournaments, Clock);
         }
