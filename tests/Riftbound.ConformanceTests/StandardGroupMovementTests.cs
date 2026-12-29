@@ -118,6 +118,63 @@ public sealed class StandardGroupMovementTests
         else Assert.Equal(MatchStateHasher.Hash(state), MatchStateHasher.Hash(result.State));
     }
 
+    // CN 144.1–4, 810.1: Roam adds a destination to one unit, not an extra movement window.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MixedGroupUsesEachOriginAndClosesStandardMovementDuringTheDuel(bool defended)
+    {
+        const string other = "BATTLEFIELD:OTHER";
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "YI", "OGS·009/024", "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "STAY", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.Put(state, "WARD", "SFD·194/221", "P1", "HAND");
+        if (defended) state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        else state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["OTHER"] = state.CardObjects["OTHER"] with { ControllerId = null } } };
+
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        await game.PlayQuoted("P1", new PlayCardCommand("YI", "OGS·009/024", [], Destination: "BATTLEFIELD:BF"));
+        Assert.False(game.State.CardObjects["YI"].IsExhausted);
+        var move = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.MoveUnit);
+        Assert.True(Assert.IsType<bool>(move.Metadata!["supportsSimultaneousMovement"]));
+        var routes = JsonSerializer.SerializeToElement(move.Metadata["sourceRequirements"], JsonSerializerOptions.Web);
+        string[] Destinations(string unit) => routes.EnumerateArray()
+            .Where(row => row.GetProperty("sourceObjectId").GetString() == unit)
+            .SelectMany(row => row.GetProperty("destinationChoices").EnumerateArray())
+            .Select(choice => choice.GetProperty("id").GetString()!).Order().ToArray();
+        Assert.Equal(["BATTLEFIELD:BF", other], Destinations("ALLY"));
+        Assert.Equal(["BASE", other], Destinations("YI"));
+        Assert.Equal(["BASE"], Destinations("STAY"));
+
+        var home = new MoveUnitCommand("STAY", "BATTLEFIELD", "BASE");
+        var returning = game.Fork();
+        await returning.Act("P1", home);
+        Assert.Contains("STAY", returning.State.PlayerZones["P1"].Base);
+        var group = new MoveUnitCommand("ALLY", Destination: other, SourceObjectIds: ["ALLY", "YI"]);
+        await RadGearTestPosition.Reject(game.State, "P1", group with { SourceObjectIds = ["ALLY", "YI", "STAY"] });
+        await game.Act("P1", group);
+        foreach (var id in group.SourceObjectIds!)
+        {
+            Assert.Equal("OTHER", game.State.ObjectLocations[id].BattlefieldObjectId);
+            Assert.True(game.State.CardObjects[id].IsExhausted);
+        }
+        Assert.Equal("P1", game.State.FocusPlayerId);
+        Assert.True(game.State.SpellDuelState.IsActive);
+        await CannotReturn();
+        await game.Act("P1", new PlayCardCommand("WARD", "SFD·194/221", ["YI"]));
+        Assert.Single(game.State.StackItems);
+        await CannotReturn();
+        await game.Top();
+        await game.ColdCheckpoint();
+
+        async Task CannotReturn()
+        {
+            Assert.False(game.State.CardObjects["STAY"].IsExhausted);
+            Assert.DoesNotContain(CommandTypes.MoveUnit, game.PromptFor("P1").EnabledActions());
+            await RadGearTestPosition.Reject(game.State, "P1", home);
+        }
+    }
+
     [Fact]
     public async Task DifferentOriginsMoveTogetherUsingEachUnitsPermissions()
     {
