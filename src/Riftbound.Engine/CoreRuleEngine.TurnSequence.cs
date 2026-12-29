@@ -153,7 +153,7 @@ TurnStartStep = null, Phase = MatchPhases.Main,
             collected = QueueSelfActionObservers(stepStart, collected);
             collected = QueueSourceUnitTokens(stepStart, collected);
             collected = QueueOwnedBanishObservers(collected);
-            collected = AdvanceObservedDeckPlays(CollectObservedDeckPlays(collected));
+            collected = AdvanceObservedDeckPlays(BindDeckConfirmationOrder(stepStart, CollectObservedDeckPlays(collected)));
             // The might of a unit can depend on the points scored in these steps, which come after the command itself was looked at.
             collected = RecordMightyTransitions(stepStart, collected);
             events.RemoveRange(stepEventIndex, events.Count - stepEventIndex); events.AddRange(collected.Events);

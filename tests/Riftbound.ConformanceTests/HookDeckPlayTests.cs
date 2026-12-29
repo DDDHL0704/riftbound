@@ -24,6 +24,8 @@ public sealed class HookDeckPlayTests
         await Activate(game);
         await game.Top();
         await DeckPlaySequenceTests.Select(game, "HOOK_TOP");
+        var moved = Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGERS_MOVED_TO_STACK");
+        Assert.Equal(game.State.StackItems[^1].StackItemId, moved.Event.Payload["topStackItemId"]);
         var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         Assert.Equal("TRIGGER_CONFIRMATION", target.ChoiceWindow);
         Assert.Contains("FRIEND", target.LegalObjectIds);
@@ -34,6 +36,113 @@ public sealed class HookDeckPlayTests
         await game.Top();
         Assert.Equal(1, game.State.CardObjects["FRIEND"].BoonCount);
         Assert.Equal(0, game.State.CardObjects["HOOK_TOP"].BoonCount);
+        await RideTheWindCurrentMovementTests.Replay(initial, game);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task HelmetConfirmsBeforeObservedPlayAndHookPlay(bool playObserved, bool orderHelmets)
+    {
+        var initial = DeckObservationPlayTests.WithNocturne(
+            RadGearTestPosition.Put(HelmetPosition(), "FRIEND", "OGN·219/298", "P1", "BASE"), "HOOK_OTHER", "P1");
+        if (orderHelmets)
+        {
+            initial = RadGearTestPosition.Put(initial, "HELMET2", "OGN·228/298", "P1", "BASE");
+            initial = RadGearTestPosition.Put(initial, "FRIEND2", "OGN·219/298", "P1", "BASE");
+        }
+        var game = Driver(initial, $"helmet-observed-{playObserved}-{orderHelmets}");
+        await Activate(game);
+        await game.Top();
+        await DeckObservationPlayTests.Decide(game, true);
+        await DeckPlaySequenceTests.Select(game, "HOOK_TOP");
+
+        if (orderHelmets)
+        {
+            Assert.Null(game.State.PendingEffectPlay);
+            await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: CoreRuleEngine.TriggerResolutionOrderIds(game.State)));
+            var moved = Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGERS_MOVED_TO_STACK");
+            Assert.Equal(game.State.StackItems[^1].StackItemId, moved.Event.Payload["topStackItemId"]);
+        }
+        foreach (var recipient in orderHelmets ? new[] { "FRIEND", "FRIEND2" } : new[] { "FRIEND" })
+        {
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.StartsWith("HELMET", choice.SourceObjectId);
+            Assert.DoesNotContain("HOOK_OTHER", choice.LegalObjectIds);
+            Assert.DoesNotContain("HOOK_TOP", choice.LegalObjectIds);
+            Assert.Null(game.State.PendingEffectPlay);
+            await DeckPlaySequenceTests.Select(game, recipient);
+        }
+        var observed = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        Assert.Equal("HOOK_OTHER", Assert.Single(observed.Sources).Key);
+        if (playObserved)
+            await game.Act("P1", new PlayCardCommand("HOOK_OTHER", DeckObservationPlayTests.Nocturne, []));
+        else
+            await game.Act("P1", new ChooseCardsCommand(observed.ChoiceId, "EFFECT_PLAY", []));
+        await game.Act("P1", new PlayCardCommand("HOOK_TOP", "OGN·096/298", []));
+        await game.Top();
+        if (orderHelmets)
+        {
+            await game.Top();
+            Assert.Equal(1, game.State.CardObjects["FRIEND2"].BoonCount);
+        }
+        Assert.Equal(1, game.State.CardObjects["FRIEND"].BoonCount);
+        Assert.Equal(playObserved, game.State.PlayerZones["P1"].Base.Contains("HOOK_OTHER"));
+        await RideTheWindCurrentMovementTests.Replay(initial, game);
+    }
+
+    [Fact]
+    public async Task BothBrightFutureRecyclesConfirmBeforeEitherUnit()
+    {
+        var initial = DeckPlaySequenceTests.Position(DeckPlaySequenceTests.BrightFuture);
+        foreach (var player in new[] { "P1", "P2" })
+        {
+            initial = RadGearTestPosition.Put(initial, player + "_EXTRA", "OGN·219/298", player, "MAIN_DECK");
+            initial = RecycledCardBoonTests.AddKarma(initial, "OGN·235/298", player, player + "_K");
+        }
+        var game = Driver(initial, "bright-future-boons");
+        await game.Act("P1", new PlayCardCommand("PARENT", DeckPlaySequenceTests.BrightFuture, []));
+        await game.Top();
+        await DeckPlaySequenceTests.Select(game, "P1_TOP");
+        await DeckPlaySequenceTests.Select(game, "P2_TOP");
+        foreach (var player in new[] { "P1", "P2" })
+        {
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Equal(player + "_K", choice.SourceObjectId);
+            Assert.DoesNotContain(player + "_TOP", choice.LegalObjectIds);
+            await DeckPlaySequenceTests.Select(game, player + "_K");
+        }
+        foreach (var player in new[] { "P2", "P1" })
+            await game.Act(player, new PlayCardCommand(player + "_TOP", "OGN·096/298", []));
+        await game.Top();
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["P1_K"].BoonCount);
+        Assert.Equal(1, game.State.CardObjects["P2_K"].BoonCount);
+        await RideTheWindCurrentMovementTests.Replay(initial, game);
+    }
+
+    [Fact]
+    public async Task EchoReinforceConfirmsEachRecycleBetweenSuccessivePlays()
+    {
+        const string card = SingleDeckPlaySequenceTests.Reinforce;
+        var initial = RecycledCardBoonTests.AddKarma(DeckPlayPendingBeforeParentTests.EchoPosition(card), "OGN·235/298");
+        var game = Driver(initial, "reinforce-boons");
+        await game.Act("P1", new PlayCardCommand("PARENT", card, [], OptionalCosts: ["ECHO"]));
+        await game.Top();
+        await DeckPlaySequenceTests.Select(game, "P1_TOP");
+        await DeckPlaySequenceTests.Select(game, "P1_SECOND");
+        await game.Act("P1", new PlayCardCommand("P1_TOP", "OGN·096/298", []));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Contains("P1_TOP", choice.LegalObjectIds);
+        Assert.DoesNotContain("P1_SECOND", choice.LegalObjectIds);
+        await DeckPlaySequenceTests.Select(game, "P1_TOP");
+        await game.Act("P1", new PlayCardCommand("P1_SECOND", "OGN·096/298", []));
+        await DeckPlaySequenceTests.Select(game, "P1_SECOND");
+        await game.Top();
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["P1_TOP"].BoonCount);
+        Assert.Equal(1, game.State.CardObjects["P1_SECOND"].BoonCount);
         await RideTheWindCurrentMovementTests.Replay(initial, game);
     }
 

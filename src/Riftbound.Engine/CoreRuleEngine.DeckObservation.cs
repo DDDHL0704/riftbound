@@ -169,6 +169,7 @@ public sealed partial class CoreRuleEngine
         var state=result.State;
         if(!result.Accepted || state.Status!=MatchStatuses.InProgress || state.PendingRuleChoice is not null || state.PendingCardChoice is not null
             || state.PendingHandChoice is not null || state.PendingPayment is not null
+            || state.TriggerQueue.Any(t => t.BeforeDeckSlotId is not null)
             || state.PendingEffectPlay?.Parent.ObservedPlayPermission is not null)return result;
         var context=NextObservedDeckPlay(state,state.PendingEffectPlay);
         if(context is null)return result;
@@ -183,7 +184,8 @@ public sealed partial class CoreRuleEngine
 
     private static ObservedDeckPlayContext? NextObservedDeckPlay(MatchState state,PendingEffectPlayState? suspended)
         => (state.ObservedDeckPlays??[]).FirstOrDefault(c=>CompleteObservationShape(c) && !state.StackItems.Any(s=>s.StackItemId==c.Instruction.Parent.StackItemId)
-            && !state.StackItems.TakeWhile(s => s.ObservedDeckPlay?.Id != c.Id).Any(s => s.DeckPlayReflexive is { Confirmed: false })
+            && !state.StackItems.TakeWhile(s => s.ObservedDeckPlay?.Id != c.Id).Any(s =>
+                s.DeckPlayReflexive is { Confirmed: false } || s.DeckPlayConfirmationParent is not null || NeedsTriggerConfirmation(s))
             && (suspended is null || suspended.Parent.StackItemId==c.Instruction.Parent.StackItemId)
             && !(suspended?.Parent.DeckPlaySequence is { } sequence && sequence.PlayIndex < sequence.Queue.Count
                 && sequence.Queue[sequence.PlayIndex].ExecutionIndex < c.Instruction.ExecutionIndex));
@@ -313,7 +315,8 @@ public sealed partial class CoreRuleEngine
                 && (definition.DefendTriggerMainDeckLookCount>0 || definition.StandbyReactionMainDeckLookCount>0)?"REVEAL":"LOOK";
 
     internal static bool HasObservedConfirmationBeforeTriggers(MatchState state)
-        => (state.ObservedDeckPlays??[]).Any(c=>CompleteObservationShape(c) && !state.StackItems.Any(s=>s.StackItemId==c.Instruction.Parent.StackItemId));
+        => !state.TriggerQueue.Any(t => t.BeforeDeckSlotId is not null)
+            && NextObservedDeckPlay(state, null) is not null;
 
     internal static bool ValidObservedDeckSlot(MatchState state, StackItemState item)
         => item.ObservedPlayPermission is null && (item.ObservedDeckPlay is not { } c || ValidObservedDeckPlay(state,c)

@@ -224,13 +224,17 @@ public sealed partial class CoreRuleEngine
             || state.PendingEffectPlay is not null || state.TriggerQueue.Any(IsImmediateTrigger)) return result;
         // Confirm pending items in insertion order, regardless of which rule family
         // supplies their choices or costs (CN 337.1.b).
-        var item = state.DeferredDeckPlay is null
-            ? state.StackItems.FirstOrDefault(NeedsTriggerConfirmation)
-            : state.StackItems.FirstOrDefault(i => i.DeckPlayPendingCard is not null || NeedsTriggerConfirmation(i));
-        if (item?.DeckPlayPendingCard is not null && state.DeferredDeckPlay is { Play: var play })
+        var item = state.StackItems.FirstOrDefault(NeedsTriggerConfirmation);
+        var play = state.StackItems.TakeWhile(s => s.StackItemId != item?.StackItemId)
+            .FirstOrDefault(s => s.DeckPlayConfirmationParent is not null || s.ObservedDeckPlay is not null);
+        if (play?.ObservedDeckPlay is not null) return AdvanceObservedDeckPlays(result);
+        if (play?.DeckPlayConfirmationParent is { DeckPlaySequence: { } sequence } parent)
         {
-            state = state with { PendingEffectPlay = play, DeferredDeckPlay = null, ActivePlayerId = play.PlayerId,
-                PriorityPlayerId = null, PassedPriorityPlayerIds = [] };
+            var pending = DeckPlayPending(parent, sequence);
+            state = state with {
+                StackItems = state.StackItems.Select(s => s.StackItemId == play.StackItemId ? s with { DeckPlayConfirmationParent = null } : s).ToArray(),
+                PendingEffectPlay = pending, ActivePlayerId = pending.PlayerId, PriorityPlayerId = null, PassedPriorityPlayerIds = []
+            };
             return result with { State = state, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
         }
         if (item is null) return result;

@@ -21,14 +21,6 @@ public sealed record DeckPlayQueuedCard(string OwnerId, ObjectBinding Card, stri
 public sealed record DeckPlayPendingCardContext(string ParentStackItemId, string Kind, string OwnerId, string PlayerId,
     ObjectBinding Card, string CardNo, int OrderIndex);
 
-public sealed record DeferredDeckPlayState(PendingEffectPlayState Play, long BeforeSelectionTick);
-
-public sealed partial record MatchState
-{
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public DeferredDeckPlayState? DeferredDeckPlay { get; init; }
-}
-
 public sealed partial class CoreRuleEngine
 {
     internal const string DeckPlayChoiceWindow = "DECK_PLAY_SELECTION";
@@ -302,14 +294,6 @@ public sealed partial class CoreRuleEngine
             ["playerId"]=choice.PlayerId,["sourceObjectId"]=item.SourceObjectId,["choiceId"]=choice.ChoiceId,["chosenCount"]=selected.Count})).ToArray();
         var resumed = ResolvePassPriority(next, new("deck-play-choice", choice.PlayerId, CommandTypes.PassPriority),
             forceResolve: true, resolvingStackItemId: item.StackItemId);
-        // CN 337.1.b / DOC-15 §2.1：只有较早的触发还需确认，才要暂停新牌，纯抽牌等仍按原顺序入链。
-        if (resumed.Accepted && resumed.State.PendingEffectPlay is { Parent.DeckPlaySequence.ParentCompleted: true } play
-            && c.Queue.Count == 0 && state.TriggerQueue.Any(t =>
-                IsImmediateTrigger(t) && NeedsTriggerConfirmation(BuildStackItemForOrderedTrigger(state, t))))
-        {
-            var waiting = resumed.State with { PendingEffectPlay = null, DeferredDeckPlay = new(play, state.Tick) };
-            resumed = resumed with { State = waiting, Snapshots = ResolutionResult.BuildSnapshots(waiting), Prompts = BuildCorePrompts(waiting) };
-        }
         return resumed with { Events = events.Concat(resumed.Events).ToArray() };
     }
 
@@ -569,9 +553,10 @@ public sealed partial class CoreRuleEngine
     internal static bool ValidDeckPlayPendingCard(MatchState state, StackItemState item)
     {
         if (item.DeckPlayPendingCard is not { } receipt) return true;
-        var pending=state.PendingEffectPlay?.Parent.ObservedPlayPermission?.Suspended ?? state.PendingEffectPlay ?? state.DeferredDeckPlay?.Play;
+        var pending=state.PendingEffectPlay?.Parent.ObservedPlayPermission?.Suspended ?? state.PendingEffectPlay;
         var parent = pending?.Parent.StackItemId == receipt.ParentStackItemId ? pending.Parent
-            : state.StackItems.FirstOrDefault(s => s.StackItemId == receipt.ParentStackItemId && s.DeckPlaySequence is { ParentCompleted: false });
+            : state.StackItems.Select(s => s.DeckPlayConfirmationParent).FirstOrDefault(p => p?.StackItemId == receipt.ParentStackItemId)
+                ?? state.StackItems.FirstOrDefault(s => s.StackItemId == receipt.ParentStackItemId && s.DeckPlaySequence is { ParentCompleted: false });
         if (parent?.DeckPlaySequence is not { } c || !ValidDeckPlaySequence(state, parent) || receipt.Card is null
             || receipt.ParentStackItemId != parent.StackItemId || receipt.Kind != c.Kind
             || receipt.OrderIndex < c.PlayIndex || receipt.OrderIndex >= c.Queue.Count || item.SourceConfirmed
