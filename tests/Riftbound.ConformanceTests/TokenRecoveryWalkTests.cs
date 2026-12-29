@@ -73,6 +73,14 @@ public sealed class TokenRecoveryWalkTests
             // Keep the original copy/departure prefix, then fight for the last point.
             var command = step < CopySteps ? Choose(prompt, random) : Finish(game.State, prompt, moves, random);
             var cold = await game.ActAndReadBack(prompt.PlayerId, command);
+            if (cold.Status != MatchStatuses.Finished)
+            {
+                var next = Assert.Single(cold.Seats.Keys.Select(game.PromptFor), p => p.Actionable);
+                Assert.Contains(next.EnabledActions(), a => a is not ("WAIT" or CommandTypes.Surrender));
+                // An accepted declaration can still loop on the same battle with one actionable seat.
+                if (command is DeclareBattleCommand declaration && declaration.BattlefieldId == cold.BattleState.BattlefieldObjectId)
+                    Assert.DoesNotContain(CommandTypes.DeclareBattle, next.EnabledActions());
+            }
             // Act restores the stored frame, retries the intent and verifies the complete replay.
             Assert.Equal(MatchStateHasher.Hash(game.State), MatchStateHasher.Hash(cold));
             foreach (var (player, view) in ResolutionResult.BuildSnapshots(game.State))
