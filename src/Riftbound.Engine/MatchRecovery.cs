@@ -5591,7 +5591,8 @@ public static partial class MatchRecoveryValidator
 
         if (authoritativeState.PendingHandChoice is not null)
         {
-            if (!(authoritativeState.PendingHandChoice.MovementObserver is not null && CoreRuleEngine.ValidMovementDiscardChoice(authoritativeState))
+            if (!DepartedTokenSource(authoritativeState, authoritativeState.PendingHandChoice.SourceObjectId)
+                && !(authoritativeState.PendingHandChoice.MovementObserver is not null && CoreRuleEngine.ValidMovementDiscardChoice(authoritativeState))
                 && !CoreRuleEngine.ValidLastBreathDiscardChoice(authoritativeState)
                 && !(authoritativeState.PendingHandChoice.LegendDiscardDraw is not null && CoreRuleEngine.ValidLegendDiscardDrawChoice(authoritativeState)))
                 ValidateAuthoritativeStateOptionalObjectReferenceWithExpectedDetails(
@@ -5734,6 +5735,10 @@ public static partial class MatchRecoveryValidator
         }
     }
 
+    // 186.1、355.9.c：技能保留已消失的来源身份，不把它加回可选物体。
+    private static bool DepartedTokenSource(MatchState state, string? id)
+        => id is not null && state.DepartedTokensThisTurn?.GetValueOrDefault(id) is { } token && token.Valid(state, id);
+
     private static void ValidateAuthoritativeStateStackItemObjectReferences(
         IReadOnlyList<StackItemState>? stackItems,
         IReadOnlySet<string> knownObjectIds,
@@ -5848,7 +5853,8 @@ public static partial class MatchRecoveryValidator
                 foreach (var binding in bindings)
                 {
                     var live = stackItems.FirstOrDefault(item => item.StackItemId == binding.Key);
-                    if (declaredStackTargets?.Contains(binding.Key) != true || !knownObjectIds.Contains(binding.Value)
+                    if (declaredStackTargets?.Contains(binding.Key) != true
+                        || !knownObjectIds.Contains(binding.Value) && !DepartedTokenSource(authoritativeState, binding.Value)
                         || live is not null && live.SourceObjectId != binding.Value)
                         errors.Add("invalid captured stack target identity");
                 }
