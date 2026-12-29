@@ -3071,6 +3071,10 @@ internal static partial class ActionPromptBuilder
             var count = PromptMaxTargetCount(state, playerId, behavior, condition, source);
             var destination = behavior.PlaysSourceToBaseAsUnit || behavior.PlaysSourceToBaseAsEquipment
                 ? "BATTLEFIELD:" + behavior.StandbyPlayFrom!.Battlefield.ObjectId : StandbyReactionDestination;
+            // 811.1.d.1：快捷入口只提交原战场，额外许可给出的其他落点须在完整出牌中选。
+            if (destination != StandbyReactionDestination
+                && PlayCardDestinationChoicesForBehavior(state, playerId, behavior, source)?.Any(d => d.Id == destination) != true)
+                continue;
             var mode = string.IsNullOrEmpty(behavior.Mode) ? StandbyReactionMode : behavior.Mode;
             var targets = BuildPlayCardTargets(state, playerId, behavior, source, null, firstOnly: false,
                 freeReveal: (chosen, ward) => CoreRuleEngine.CostsNothingToPlay(state, playerId, behavior, source, chosen, ward));
