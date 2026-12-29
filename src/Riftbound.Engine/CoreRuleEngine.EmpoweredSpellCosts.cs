@@ -106,13 +106,23 @@ public sealed partial class CoreRuleEngine
     // that names none is charged the first its player can pay, even if a later one is free.
     internal static bool CostsNothingToPlay(MatchState state, string player, CardBehaviorDefinition behavior, string source,
         IReadOnlyList<string> targets, int spellshieldPower)
-        => CalculatePlayManaCost(state, player, behavior, targets: targets, sourceObjectId: source).Total == 0
-            && TryTargetedSpellReductions(state, player, behavior, targets, [], out var reductions)
-            && reductions.SelectMany(reduction => SpellPlayPowerOptions(state, player, behavior, null, spellshieldPower,
-                    new Dictionary<string, int>(), targets: targets, targetedReduction: reduction.Power))
-                .FirstOrDefault(option => PaymentCostRules.CanPayPowerCost(state.RunePools.GetValueOrDefault(player, RunePool.Empty),
-                    option.GenericPower, option.TypedPower, PowerPurposeForPlay(behavior))) is { GenericPower: 0 } charged
-            && charged.TypedPower.Values.Sum() == 0;
+    {
+        if (!TryTargetedSpellReductions(state, player, behavior, targets, [], out var reductions)) return false;
+        var mana = CalculatePlayManaCost(state, player, behavior, targets: targets, sourceObjectId: source).Total;
+        var pool = state.RunePools.GetValueOrDefault(player, RunePool.Empty);
+        var available = PaymentCostRules.AvailableMana(pool, ManaPurposeForPlay(behavior), state);
+        foreach (var reduction in reductions)
+        {
+            // CN 356.4：目标减费也能抵消增费，必须按同一次分配核对法力和符能。
+            var due = Math.Max(0, mana - reduction.Mana);
+            if (due > available) continue;
+            foreach (var power in SpellPlayPowerOptions(state, player, behavior, null, spellshieldPower,
+                new Dictionary<string, int>(), targets: targets, targetedReduction: reduction.Power))
+                if (PaymentCostRules.CanPayPowerCost(pool, power.GenericPower, power.TypedPower, PowerPurposeForPlay(behavior)))
+                    return due == 0 && power.GenericPower == 0 && power.TypedPower.Values.Sum() == 0;
+        }
+        return false;
+    }
 
     // Target enumeration already handles spellshield separately. These are the
     // other target-dependent adjustments used by the mana and power quotes.
