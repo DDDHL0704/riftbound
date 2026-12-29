@@ -206,6 +206,9 @@ test("a free spell may be refused where 法盾 can make it cost something", () =
   assert.deepEqual(aim({ spellshieldTaxPowerByTargetObjectId: { V: 1 }, ignoresSpellshieldTargetObjectIds: [] }), WITH_REFUSAL);
   // Only units at 亥宿 to aim at, where 法盾 counts for nothing.
   assert.deepEqual(aim({ spellshieldTaxPowerByTargetObjectId: {}, ignoresSpellshieldTargetObjectIds: ["V"] }), ["PLAY_CARD"]);
+  // 暴怒冲动 turns up 风箱炎息 with no power for the 法盾 of the only unit there: it is priced, and is no target.
+  const bellows = (choices) => offered({ cardNo: "SFD·080/221", minTargetCount: 0, maxTargetCount: 3, targetChoicesByIndex: { 0: choices, 1: [], 2: [] }, targetPayment: { spellshieldTaxPowerByTargetObjectId: { V: 2, W: 1 }, ignoresSpellshieldTargetObjectIds: [] } });
+  assert.deepEqual([bellows([]), bellows([{ id: "U", label: "U" }]), bellows([{ id: "W", label: "W" }])], [["PLAY_CARD"], ["PLAY_CARD"], WITH_REFUSAL]);
 });
 
 test("a price an effect sets in place of the card's own is the one shown, and nothing to refuse where it is nothing", () => {

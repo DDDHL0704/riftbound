@@ -728,10 +728,13 @@ const NO_FEE = /^(ENTER_READY_CANNOT_MOVE|EXHAUST_LEGEND|EXHAUST_FRIENDLY_UNIT|D
 
 /**
  * Whether a card can be played in a way that takes mana or power: by its price at one of its places, by an extra cost the
- * player may choose or do without, by any amount of power on top (时空断裂), or by a target with 法盾.
+ * player may choose or do without, by any amount of power on top (时空断裂), or by a target with 法盾. The server gives the
+ * price of every 法盾, also of a unit there is not the power for, which cannot be chosen.
  */
-function mayCost({ requirement: req = {}, optionalCosts, variablePower }: ObjectAction) {
-  const prices = [req.minimumManaCost, ...Object.values(req.manaCostByDestination ?? {}), req.minimumPowerCost, ...Object.values(req.targetPayment?.spellshieldTaxPowerByTargetObjectId ?? {})];
+function mayCost({ requirement: req = {}, steps, optionalCosts, variablePower }: ObjectAction) {
+  const wards: Record<string, number> = req.targetPayment?.spellshieldTaxPowerByTargetObjectId ?? {};
+  const targets = steps.flatMap((s) => (s.role === "target" ? s.choices : []));
+  const prices = [req.minimumManaCost, ...Object.values(req.manaCostByDestination ?? {}), req.minimumPowerCost, ...targets.map(({ id }) => wards[id])];
   return variablePower || prices.some((n) => Number(n) > 0) || optionalCosts.some((c) => !NO_FEE.test(c.id));
 }
 

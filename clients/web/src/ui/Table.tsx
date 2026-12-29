@@ -83,6 +83,7 @@ import {
   plainPlay,
   priced,
   quoteStale,
+  refusesCost,
   rewind,
   skipDeadTargets,
   skipped,
@@ -123,6 +124,12 @@ const quotedPick = (pick: Pick, { quote, added }: { quote: PlayCostQuote | null;
   ...withQuote(pick, quote, quote && !quote.canPay ? readableError(quote.errorCode, quote.message) : undefined),
   addedTaps: added,
 });
+
+/** What the server says a play costs, with the runes to tap for its mana. A refusal is priced as the play it turns down, and taps none. */
+const quoteOf = (pick: Pick) => {
+  const cmd = buildCommand(pick.action, pick.sel);
+  return refusesCost(pick) ? client.quotePlayWithTaps({ ...cmd, cmdType: "PLAY_CARD" }, []) : client.quotePlayWithTaps(cmd, pick.action.taps);
+};
 
 export function Table({ state, snapshot, prompt }: { state: ClientState; snapshot: Snapshot; prompt: Prompt | null }) {
   const meId = state.handle;
@@ -221,7 +228,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     const asked = stale ? pick : withoutDoubtful(pick);
     if (!asked) return;
     const n = ++quoting.current;
-    void client.quotePlayWithTaps(buildCommand(asked.action, asked.sel), asked.action.taps).then((answer) => {
+    void quoteOf(asked).then((answer) => {
       if (n !== quoting.current) return;
       setPick((cur) => {
         if (!cur || cur.action !== pick.action || cur.sel !== pick.sel) return cur;
@@ -493,6 +500,11 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       );
       return;
     }
+    if (refusesCost(p)) {
+      setSending(true);
+      void submitRefusal(p).finally(() => setSending(false));
+      return;
+    }
     if (p.action.cmdType !== "PLAY_CARD") {
       void client.submit(buildCommand(p.action, tapFirst(p.action, withOptionPayment(p))), p.action.promptId);
       return;
@@ -501,11 +513,22 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     void submitPlay(p).finally(() => setSending(false));
   };
 
+  /** A cost that comes to nothing cannot be refused: the choices come back, for the player to change them or leave it. */
+  const submitRefusal = async (p: Pick): Promise<void> => {
+    const quoted = quotedPick({ ...p, step: p.action.steps.length }, await quoteOf(p));
+    if (!quoted.nothingToRefuse) {
+      void client.submit(buildCommand(p.action, p.sel), p.action.promptId);
+    } else if (client.state.prompt?.promptId === p.action.promptId) {
+      setCommitted([]);
+      setPick(quoted);
+    }
+  };
+
   /** The payment without the runes its quote leaves in doubt, as far as the play goes through without them. */
   const withoutSpare = async (p: Pick): Promise<Pick> => {
     const fewer = withoutDoubtful(p);
     if (!fewer) return p;
-    const answer = await client.quotePlayWithTaps(buildCommand(fewer.action, fewer.sel), fewer.action.taps);
+    const answer = await quoteOf(fewer);
     return withoutSpare(answer.quote?.canPay ? quotedPick(fewer, answer) : { ...p, doubtful: p.doubtful?.slice(1) });
   };
 
@@ -528,7 +551,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
       return;
     }
     // One quote: the server also adds the rune taps that cover missing mana (#694).
-    const answer = await client.quotePlayWithTaps(buildCommand(p.action, sel), p.action.taps);
+    const answer = await quoteOf(p);
     const { quote } = answer;
     const quoted = quotedPick({ ...p, step: p.action.steps.length }, answer);
     // Runes that turned out to be spare are let go; what is left to pay with is asked about before it is sent.

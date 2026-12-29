@@ -1,5 +1,5 @@
 import { choiceObjectIds, isRecycle, isTap, traitColor } from "./actions";
-import { cardName, nameObjectIds } from "./cards";
+import { cardInfo, cardName, nameObjectIds } from "./cards";
 import type { Choice, GameObject, StackItem } from "./types";
 
 /**
@@ -470,12 +470,34 @@ export function ruleChoiceTitle(
   return { title: t.title, note, stack: t.stack };
 }
 
+/** What the server says of a payment for a trigger. */
+type TriggerPayment = { paymentId?: unknown; paymentChoices?: Choice[]; cost?: { mana?: number; power?: number; experience?: number } };
+
+/** The trigger a payment is for: the payment is numbered after it. */
+const payingTrigger = ({ paymentId }: TriggerPayment, stack: StackItem[]) =>
+  stack.find((s) => paymentId === `TRIGGER-WARD:${s.stackItemId}` || paymentId === `TRIGGER-COST:${s.stackItemId}`);
+
+/** The words for a trigger that has its own card exhausted, with the rest of what it takes: "你可以选择支付{{1}}并让此牌变为休眠状态，以此抽一张牌". */
+const EXHAUSTS_ITSELF = /可以选择([^，。]*让(?:我|此牌|此装备)变为休眠状态[^，。]*)，以此/;
+
+/**
+ * The card exhausted along with paying for its trigger (沙漠死神, 雾临剑冢). The server's price leaves it out, so the
+ * card's text is read. One with a second trigger to pay for (刀锋舞者) is told apart by the mana.
+ */
+export function exhaustedToPay(md: TriggerPayment, stack: StackItem[]): string | undefined {
+  const cardNo = payingTrigger(md, stack)?.cardNo;
+  const cost = EXHAUSTS_ITSELF.exec(cardInfo(cardNo)?.effect ?? "")?.[1];
+  return cost && Number(/\{\{(\d+)\}\}/.exec(cost)?.[1] ?? 0) === Number(md.cost?.mana ?? 0) ? cardNo : undefined;
+}
+
 /**
  * Title and note for what a trigger costs, with the card it comes from. One that plays its own card out of the trash
- * takes nothing yet: only the server's words for that answer say what the play will cost.
+ * takes nothing yet: only the server's words for that answer say what the play will cost. 皮城向导机器人 takes nothing at all.
  */
-export function triggerCostTitle(md: { paymentId?: unknown; paymentChoices?: Choice[] }, stack: StackItem[]): { title: string; note?: string; stack?: boolean; source?: string } {
-  const source = stack.find((s) => md.paymentId === `TRIGGER-WARD:${s.stackItemId}`)?.sourceObjectId;
+export function triggerCostTitle(md: TriggerPayment, stack: StackItem[]): { title: string; note?: string; stack?: boolean; source?: string } {
+  const source = payingTrigger(md, stack)?.sourceObjectId;
   const price = md.paymentChoices?.map((c) => /结算打出时以 (.+)为基础费用/.exec(c.reason ?? "")?.[1]).find(Boolean);
-  return price ? { title: "是否从废牌堆打出", note: `结算时以 ${price.replace("0 法力和 ", "")}为基础费用。`, source } : { title: "支付费用", source };
+  if (price) return { title: "是否从废牌堆打出", note: `结算时以 ${price.replace("0 法力和 ", "")}为基础费用。`, source };
+  const { mana, power, experience } = md.cost ?? { power: 1 };
+  return { title: mana || power || experience || exhaustedToPay(md, stack) ? "支付费用" : "是否发动", source };
 }

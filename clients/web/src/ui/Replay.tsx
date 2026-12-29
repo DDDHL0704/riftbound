@@ -361,7 +361,7 @@ function turnLine(frame: ReplayFrame, meId: string) {
   if (frame.phase === "betweenGames") return `第 ${frame.gameNumber} 局结束`;
   if (frame.phase === "gameEnded" || frame.phase === "matchEnded") return !winner ? "双方都被判负" : winner === meId ? "你赢下了这局" : "对手赢下了这局";
   if (!s) return "";
-  return `第 ${s.turnNumber} 回合 · ${s.activePlayerId === meId ? "你的回合" : "对手的回合"}`;
+  return `第 ${s.turnNumber} 回合 · ${(s.timing.turnPlayerId || s.activePlayerId) === meId ? "你的回合" : "对手的回合"}`;
 }
 
 /** Between two games of a series there is no board: the score so far stands in for it. */
