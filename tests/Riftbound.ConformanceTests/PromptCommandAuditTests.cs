@@ -81,6 +81,13 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
                     await OriannaLegendEquipmentUnitTests.Select(animated, Field);
                     await OriannaLegendEquipmentUnitTests.Pay(animated);
                     await animated.Top();
+                    // The imported main phase cleared both pools. Fund the host before enumerating its intents.
+                    if (animated.State.PriorityPlayerId == null && animated.State.PendingRuleChoice == null)
+                    {
+                        string[] runes = ["RUNE-0", "RUNE-1", "RUNE-2", "RUNE-3", "RED", "GREEN"];
+                        await animated.TapRunes("P1", runes[1..]);
+                        await animated.Act("P1", new RecycleRuneCommand(runes[0], runes));
+                    }
                     await Check(animated, card, scene);
                     continue;
                 }
