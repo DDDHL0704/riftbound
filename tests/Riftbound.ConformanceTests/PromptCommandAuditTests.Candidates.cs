@@ -48,6 +48,8 @@ public sealed partial class PromptCommandAuditTests
 
     private static IEnumerable<string[]> Targets(JsonElement row, MatchState? state = null)
     {
+        if (Number(row, "requiredModeCount") > 0 || Value(row, "deferredDeckChoice").ValueKind == JsonValueKind.True)
+            return [Array.Empty<string>()];
         var sets = Items(Value(row, "legalTargetSelections")).ToArray();
         if (sets.Length != 0) return sets.Select(Ids);
         var byIndex = Value(row, "targetChoicesByIndex");
@@ -89,14 +91,24 @@ public sealed partial class PromptCommandAuditTests
         var byTarget = Value(Value(row, "additionalCostChoiceIdsByTargetObjectId"), host);
         if (byTarget.ValueKind == JsonValueKind.Array) extra = Ids(byTarget);
         // #1461 covers interacting discounts, payment producers and multiple optional costs.
-        var mandatory = Number(row, "requiredOptionalCostChoiceCount") > 0 && count == 0;
+        var mandatory = Number(row, "requiredOptionalCostChoiceCount") > 0 && count == 0
+            || optional.Length > 0 && optional.All(id => id.StartsWith("CONVERT_", StringComparison.Ordinal));
+        var spend = optional.Where(id => id.StartsWith("SPEND_MANA:", StringComparison.Ordinal)
+            || id.StartsWith("SPEND_POWER:", StringComparison.Ordinal)).ToArray();
+        var show = targets.Length > Number(row, "minTargetCount")
+            && Value(row, "targetScopeLabel").ToString().Contains("需要亮出", StringComparison.Ordinal);
         foreach (var fee in Tuples(_ => extra, count, count))
         {
             if (fee.Any(f => Value(Value(row, "targetObjectIdsByAdditionalCost"), f) is { ValueKind: JsonValueKind.Array } ids
                 && !Ids(ids).Contains(host))) continue;
-            if (!mandatory) yield return [..required, ..fee];
+            if (!mandatory && !show) yield return [..required, ..fee];
+            if (spend.Length > 1 && !show) yield return [..required, ..fee, ..spend];
             foreach (var cost in optional)
+            {
+                if (show && !cost.StartsWith("SHOWCASE:", StringComparison.Ordinal)) continue;
+                if (spend.Length > 1 && spend.Contains(cost)) continue;
                 yield return [..required, ..fee, cost];
+            }
         }
     }
 
@@ -105,15 +117,19 @@ public sealed partial class PromptCommandAuditTests
         var modes = Items(Value(row, "modeChoices")).ToArray();
         var count = Number(row, "requiredModeCount");
         if (count == 0) { yield return null; yield break; }
-        IEnumerable<SpellModeChoice[]> Pick(int start, SpellModeChoice[] picked)
+        IEnumerable<SpellModeChoice[]> Pick(SpellModeChoice[] picked)
         {
             if (picked.Length == count) { yield return picked; yield break; }
-            for (var i = start; i < modes.Length; i++)
-                foreach (var ids in Targets(modes[i]))
-                    foreach (var combination in Pick(i+1, [..picked, new(modes[i].GetProperty("mode").ToString(), ids)]))
+            foreach (var rowMode in modes)
+            {
+                var mode = rowMode.GetProperty("mode").ToString();
+                if (picked.Any(m => m.Mode == mode)) continue;
+                foreach (var ids in Targets(rowMode))
+                    foreach (var combination in Pick([..picked, new(mode, ids)]))
                         yield return combination;
+            }
         }
-        foreach (var combination in Pick(0, [])) yield return combination;
+        foreach (var combination in Pick([])) yield return combination;
     }
 
     private static IEnumerable<SpellRepeatChoice> Executions(JsonElement row, string[] targets)
@@ -235,7 +251,10 @@ public sealed partial class PromptCommandAuditTests
                 var id = m.GetProperty("choiceId").ToString();
                 var window = m.GetProperty("choiceWindow").ToString();
                 var choices = Ids(Value(m,"legalObjectIds"));
-                foreach (var picked in Tuples(_ => choices, Number(m,"requiredCount"), Number(m,"maxCount")))
+                var steps = (a.SelectionSteps ?? []).Where(s => s.Role == "target").ToArray();
+                string[] Options(int i) => steps.Length == 0 ? choices
+                    : i < steps.Length ? steps[i].Choices.Select(c => c.Id).ToArray() : [];
+                foreach (var picked in Tuples(Options, Number(m,"requiredCount"), Number(m,"maxCount")))
                     yield return a.Action == CommandTypes.ChooseCards
                         ? new ChooseCardsCommand(id, window, picked) : new ChooseHandCardsCommand(id, window, picked);
             }

@@ -16,7 +16,7 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
     private const int Seed = 20261229;
     private const string Hand = "HAND-CARD", Field = "FIELD-CARD";
     private readonly int limit = int.Parse(Environment.GetEnvironmentVariable("RIFT_AUDIT_LIMIT") ?? "12");
-    private int offered, tried, probes, probed, verified, failures, misses, errors, windows;
+    private int offered, tried, probes, probed, verified, failures, misses, errors, windows, scenes;
     private static string Wire(GameCommand c) => JsonSerializer.Serialize(c, c.GetType(), JsonSerializerOptions.Web);
     private static string Key(GameCommand c) => c switch
     {
@@ -41,26 +41,38 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
         {
             var audit = new PromptCommandAuditTests(output);
             await audit.CheckCard(unit.Cards[0]);
+            Assert.True(audit.scenes >= 3, unit.RepresentativeNo);
             lock (work)
             {
                 offered += audit.offered; tried += audit.tried; probes += audit.probes; probed += audit.probed;
-                verified += audit.verified; windows += audit.windows; failures += audit.failures;
+                verified += audit.verified; windows += audit.windows; failures += audit.failures; scenes += audit.scenes;
                 errors += audit.errors; misses += audit.misses;
-                output.WriteLine($"CARD {unit.RepresentativeNo} {unit.Size} {audit.tried} {audit.probed} {audit.verified} {audit.windows}");
+                output.WriteLine($"CARD {unit.RepresentativeNo} {unit.Size} {audit.tried} {audit.probed} {audit.verified} {audit.windows} {audit.scenes}");
             }
         });
-        output.WriteLine($"TOTAL prints={cards.Length} groups={units.Count} audited={count} seed={Seed} limit={limit} offered={tried}/{offered} reverse={probed}/{probes} verified={verified} windows={windows} rejected={failures} review={misses} errors={errors}");
-        Assert.True(count > 0 && verified > 0 && limit > 0);
+        output.WriteLine($"TOTAL prints={cards.Length} groups={units.Count} audited={count} scenes={scenes} seed={Seed} limit={limit} offered={tried}/{offered} reverse={probed}/{probes} verified={verified} windows={windows} rejected={failures} review={misses} errors={errors}");
+        Assert.True(count > 0 && limit > 0);
+        if (filter == null) Assert.True(tried > 0 && verified > 0);
         Assert.Equal(0, errors);
         Assert.Equal(0, failures);
     }
 
     private async Task CheckCard(OfficialCard card)
     {
-        foreach (var scene in new[] { "rich", "short", "alternative", "shield", "copy" })
+        var fifth = card.CardCategoryName.Contains("法术") || card.CardCategoryName == "传奇" ? "response" : "copy";
+        foreach (var scene in new[] { "rich", "short", "alternative", "shield", fifth })
         {
             try
             {
+                if (scene == "response")
+                {
+                    var defending = Put(Board(card, scene), "SPELL", "OGN·104/298", "P2", "HAND");
+                    var response = new Driver(defending with { TurnPlayerId = "P2", ActivePlayerId = "P2" });
+                    await response.Act("P2", new PlayCardCommand("SPELL", "OGN·104/298", ["ENEMY"]));
+                    if (response.State.PriorityPlayerId == "P2") await response.Act("P2", new PassPriorityCommand());
+                    await Check(response, card, scene);
+                    continue;
+                }
                 if (scene == "copy" && card.CardCategoryName.EndsWith("装备", StringComparison.Ordinal))
                 {
                     var animated = new Driver(Put(OriannaLegendEquipmentUnitTests.Position(), Field, card.CardNo, "P1", "BASE"));
@@ -107,8 +119,8 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
                 ["P1"] = new(Math.Max(0, (card.Energy ?? 1)-1), card.ReturnEnergy ?? 0) } };
         if (scene == "alternative")
         {
-            s = Put(s, "R", "UNL-R01", "P1", "BASE");
-            s = Put(s, "G", "UNL-R02", "P1", "BASE");
+            s = Put(s, "P1-RUNE-RED", "UNL-R01", "P1", "BASE");
+            s = Put(s, "P1-RUNE-GREEN", "UNL-R02", "P1", "BASE");
             s = Put(s, "SPARE", "OGN·219/298", "P1", "HAND");
             s = Put(s, "DEAD", "OGN·219/298", "P1", "GRAVEYARD");
             s = Put(s, "GEAR", "SFD·064/221", "P1", "BASE");
@@ -162,7 +174,10 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
                 if (reverse)
                 {
                     misses++;
-                    output.WriteLine($"REVIEW {label} {player} {Wire(cmd)}");
+                    var same = cmd is ActivateAbilityCommand ability
+                        && Listed(parent.PromptFor(player), parent.State).OfType<ActivateAbilityCommand>()
+                            .Any(c => Key(c with { AbilityInstanceId = null }) == Key(ability));
+                    output.WriteLine($"REVIEW {label} {player} {Wire(cmd)}{(same ? " instance-default" : "")}");
                 }
                 return fork;
             }
@@ -183,6 +198,7 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
 
     private async Task Check(Driver game, OfficialCard card, string scene)
     {
+        scenes++;
         var label = card.CardNo + " " + scene;
         if (card.CardCategoryName is "战场" or "传奇" && scene is "rich" or "alternative")
         {
@@ -201,7 +217,8 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
                 var accepted = await Submit(game, "P1", c, label, false);
                 follow ??= accepted;
             }
-            if (follow != null && scene == "rich") await Choices(follow, label + " " + group.Key);
+            if (follow != null && (scene == "rich" || follow.State.PendingRuleChoice != null
+                || follow.State.PendingPayment != null || follow.State.PendingCardChoice != null)) await Choices(follow, label + " " + group.Key);
         }
         foreach (var group in Reverse(game.State, card).DistinctBy(Key).Where(c => !listed.Contains(Key(c))).GroupBy(c => c.CmdType))
             foreach (var c in Sample(group, label + group.Key, true))

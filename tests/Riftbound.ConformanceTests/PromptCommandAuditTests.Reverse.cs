@@ -59,6 +59,7 @@ public sealed partial class PromptCommandAuditTests
             var max = b.AnyNumberOfTargets ? visible.Length : b.RequiredTargetCount;
             var pool = b.TargetScope is CardTargetScopes.AnyUnit or CardTargetScopes.EnemyUnit or CardTargetScopes.FriendlyUnit
                 ? visible.Where(id => s.CardObjects[id].Tags.Contains(CardObjectTags.UnitCard)).ToArray() : visible;
+            if (b.CountersTargetStackSpell) pool = s.StackItems.Select(item => item.StackItemId).ToArray();
             var cost = b.RequiresDestroyFriendlyUnitAdditionalCost ? "DESTROY_FRIENDLY_UNIT:"
                 : b.RequiresDestroyFriendlyPowerfulUnitAdditionalCost ? "DESTROY_FRIENDLY_POWERFUL_UNIT:"
                 : b.RequiresDestroyFriendlyTraitUnitAdditionalCost ? "DESTROY_FRIENDLY_TRAIT_UNIT:"
