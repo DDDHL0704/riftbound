@@ -2,7 +2,7 @@ using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
-internal sealed record FriendlyResourceKeywordAuraContribution(string SourceId, StaticAuraSpec Aura, int Amount);
+internal sealed record FriendlyResourceKeywordAuraContribution(string SourceId, string CopyId, StaticAuraSpec Aura, int Amount);
 
 public sealed partial class CoreRuleEngine
 {
@@ -29,7 +29,7 @@ public sealed partial class CoreRuleEngine
         foreach (var id in PublicStaticAuraSourceObjectIds(zones)) {
             if (!state.CardObjects.TryGetValue(id, out var source) || source.IsFaceDown
                 || EffectivePublicStaticAuraSourceControllerId(zones, id, source) != controller) continue;
-            foreach (var aura in AttachedRuleTextRules.StaticAuras(state, zones, source)) {
+            foreach (var (aura, _, copyId) in AttachedRuleTextRules.ListedStaticAuras(state, zones, source)) {
                 var applies = StaticAuraSpecRules.IsPublicFieldFriendlyKeywordStaticAura(aura)
                     && PublicFieldFriendlyKeywordStaticAuraAppliesToParticipant(aura, id, target.ObjectId, target);
                 applies |= id != target.ObjectId && source.Tags.Contains(CardObjectTags.UnitCard)
@@ -37,7 +37,7 @@ public sealed partial class CoreRuleEngine
                     && SameBattlefieldOtherFriendlyKeywordStaticAuraAppliesToParticipant(aura, target, atBattlefield)
                     && IsSameFieldLocation(zones, state.ObjectLocations, target.ObjectId, id);
                 if (applies && GrantedResourceKeywordAmount(aura, keyword) is > 0 and var amount)
-                    candidates.Add(new(id, aura, amount));
+                    candidates.Add(new(id, copyId, aura, amount));
             }
         }
         var contributions = candidates.Where(c => c.Aura.OnlyIfMissingKeyword != true).ToList();
@@ -47,8 +47,8 @@ public sealed partial class CoreRuleEngine
         return contributions;
     }
 
-    internal static bool MissingResourceKeywordAuraApplies(MatchState state, string sourceId, string targetId, StaticAuraSpec aura)
+    internal static bool MissingResourceKeywordAuraApplies(MatchState state, string sourceId, string targetId, StaticAuraSpec aura, string copyId)
         => aura.OnlyIfMissingKeyword != true || state.CardObjects.TryGetValue(targetId, out var target)
             && FriendlyResourceKeywordAuraContributions(state, state.PlayerZones, target, CardResourceKeywordNames.Spellshield)
-                .Any(c => c.SourceId == sourceId && c.Aura == aura);
+                .Any(c => c.SourceId == sourceId && c.CopyId == copyId && c.Aura == aura);
 }
