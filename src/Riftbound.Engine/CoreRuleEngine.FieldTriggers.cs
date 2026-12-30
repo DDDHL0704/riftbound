@@ -160,7 +160,7 @@ public sealed partial class CoreRuleEngine
             if (ev.Kind != "CARD_DRAWN" || !ev.Payload.TryGetValue("playerId", out var p) || p is not string player
                 || !ev.Payload.TryGetValue("count", out var n) || n is not int amount || amount <= 0) continue;
             // A later repeat may already have offered an observed card by the time we publish this draw.
-            string? FollowingPlay() => state.StackItems.Any(s => s.ObservedDeckPlay is not null || s.DeckPlayPendingCard is not null)
+            string? FollowingPlay() => state.StackItems.Any(IsDeckInstructionSlot)
                 ? result.Events.Skip(index + 1).Select(e => DeckSlotAtInstruction(e, state.StackItems)).FirstOrDefault(id => id is not null)
                 : null;
             var instruction = CapturedDraw(ev, player, amount);

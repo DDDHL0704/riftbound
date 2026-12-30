@@ -47,7 +47,7 @@ public sealed partial class CoreRuleEngine
         var spellFinished = OnlyFinishedASpell(before.CardPlays, result.State.CardPlays);
         // A skill that already carries its time, as Draven's death does, was earned at one of these moments all the same.
         var queue = result.State.TriggerQueue.Select(t => spellFinished && !prior.Contains(t.TriggerId)
-                && (t.EnqueuedAtTick ?? tick) == tick ? t with { InstructionOrder = SpellMoment(t) } : t)
+                && (t.EnqueuedAtTick ?? tick) == tick ? t with { InstructionOrder = SpellMoment(t) ?? t.InstructionOrder } : t)
             .Select(t => added.Contains(t.TriggerId)
                 ? t with { EnqueuedAtTick = tick,
                     TriggeredByEventKind = standardMove && t.TriggeredByEventKind == "UNIT_EXHAUSTED"
@@ -73,7 +73,7 @@ public sealed partial class CoreRuleEngine
         => trigger.InstructionOrder ?? (trigger.TriggeredByEventKind == StandardMovementExhaustionCostEvent ? -1
             : trigger.TriggeredByEventKind == "BATTLE_RESULT_DETERMINED" ? 1 : 0);
 
-    internal const int SpellPlayedMoment = 1, SpellCleanupMoment = 2;
+    internal const int BeforeDrawMoment = -1, SpellPlayedMoment = 1, SpellCleanupMoment = 2;
 
     // Resolving a spell has three moments: its instructions, then its play is complete (CN 420.4.a), and only then the
     // cleanup, which never runs during a resolution (CN 321). Only skills of the same moment are simultaneous (CN 383.3.d).
