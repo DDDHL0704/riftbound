@@ -57,6 +57,8 @@ export function halfFor(q: QuantityChoice, value: number) {
 /** Paying by colour: the total first, then colour by colour, each sentence repeating the total. */
 const TOTAL_POWER = /^选择此次支付的符能总量/;
 const POWER_OF_COLOUR = /支付 (\d+) 点符能：选择其中使用的(.+?)数量/;
+/** Turning power into mana (海克斯异常体), colour by colour. */
+const POWER_TO_MANA = /^选择转为法力的(.+?)数量/;
 
 /**
  * The server's sentence says what is asked, then its terms: "为 冷面摆渡人 分配伤害；剩余 5 点，每名目标至少 1 点。"
@@ -67,6 +69,8 @@ export function quantityWords(reason?: string | null): { title: string; note?: s
   if (TOTAL_POWER.test(text)) return { title: "按颜色分配，共支付几点" };
   const colour = POWER_OF_COLOUR.exec(text);
   if (colour) return { title: `其中几点用${colour[2]}`, note: `共支付 ${colour[1]} 点` };
+  const converted = POWER_TO_MANA.exec(text);
+  if (converted) return { title: `几点${converted[1]}转为法力` };
   const cut = text.search(/[；，]/);
   if (cut < 0) return { title: text.replace(/。$/, "") || "选择数量" };
   return { title: text.slice(0, cut), note: text.slice(cut + 1).trim() || undefined };

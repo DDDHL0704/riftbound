@@ -291,6 +291,8 @@ export const needsLegend = (action: ObjectAction, sel: Selection) =>
     : action.legendNeeded;
 
 const CONVERSION = "BORROWED_CONVERSION:";
+/** Stands beside the amounts of power to turn into mana (海克斯异常体): the server then asks how much of each colour. */
+const byColour = (id: string) => id.endsWith(":BY_TRAIT");
 
 /**
  * The runes to exhaust for a choice of how much mana to turn into power (黑默丁格 with 远古簇碑's skill): as many as the
@@ -594,7 +596,7 @@ function fromRequirement(candidate: Candidate, req: Record<string, any>, index: 
   // A cost picked from units reads as what happens to them ("横置友方单位"), not as a generic "选择费用".
   const costLabelOf = (choices: Choice[]) => {
     if (choices.every((c) => c.id.startsWith("EXHAUST_FRIENDLY_UNIT:"))) return "让友方单位变为休眠状态";
-    const kinds = new Set(choices.map((c) => c.label.split(/[：:]/)[0]));
+    const kinds = new Set(choices.filter((c) => !byColour(c.id)).map((c) => c.label.split(/[：:]/)[0]));
     return kinds.size === 1 && choices[0]?.label.includes("：") ? [...kinds][0] : action === "HIDE_CARD" ? "选择待命费用" : "选择费用";
   };
   // What the server takes in any case, besides what the player picks and what the legend's payment covers.
