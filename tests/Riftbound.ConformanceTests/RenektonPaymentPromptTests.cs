@@ -197,6 +197,39 @@ public sealed class RenektonPaymentPromptTests
         await game.ColdCheckpoint();
     }
 
+    [Theory]
+    [InlineData("OGN·198/298", 6, 2, "BASE")]
+    [InlineData(BanishEffectPlayTests.Hunt, 2, 1, "BATTLEFIELD:F")]
+    public async Task ReplayedUnitCanUseRenektonForHasteWithoutSpendingItsRedPower(
+        string parent, int mana, int power, string destination)
+    {
+        const string shark = "UNL-006/219";
+        var state = BanishEffectPlayTests.Position(parent, shark);
+        if (parent != BanishEffectPlayTests.Hunt)
+            state = VenConditionalPlayCostTests.Place(state, "HOST", shark, "P1", "GRAVEYARD");
+        var pool = new RunePool(mana, power + 2, new Dictionary<string, int> { [RuneTrait.Red] = 1 });
+        var game = new Driver(WithLegend(state, pool, "VEN·141"));
+        await game.PlayQuoted("P1", new("HUNT", parent, ["HOST"]));
+        await game.Top();
+
+        var row = Assert.Single(Requirements(game.State), r => r.GetProperty("sourceObjectId").GetString() == "HOST");
+        var legend = Assert.Single(Choices(row, "LEGEND_RESOURCE:"), id => id == Legend || id == Legend + ":POWER_SPEND:A:2");
+        var haste = Assert.Single(row.GetProperty("optionalCostChoices").EnumerateArray(),
+            c => c.GetProperty("id").GetString() == HasteOptionalCostNames.HasteReady);
+        var play = new PlayCardCommand("HOST", shark, [], OptionalCosts: [legend, haste.GetProperty("id").GetString()!],
+            Destination: destination);
+        var quote = Quote(game.State, play);
+        Assert.True(quote.CanPay, quote.Message);
+        Assert.Equal(1, quote.Cost!.Mana);
+        Assert.Equal(1, quote.Cost.PowerByTrait[RuneTrait.Red]);
+        await game.PlayQuoted("P1", play);
+        Assert.True(game.State.CardObjects["LEGEND"].IsExhausted);
+        Assert.False(game.State.CardObjects["HOST"].IsExhausted);
+        Assert.Equal(1, game.State.RunePools["P1"].UnitPlayOrUnitAbilityOnlyMana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalStoredPower);
+        await game.ColdCheckpoint();
+    }
+
     private static MatchState Position(string card, RunePool pool)
         => WithLegend(RestrictedPowerPlayTests.Position(card, false), pool, "VEN·141");
 

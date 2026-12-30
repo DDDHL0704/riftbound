@@ -58,6 +58,54 @@ public sealed class StandbySourceRulesTests
         Assert.False(play.Accepted);Assert.Equal(MatchStateHasher.Hash(hidden.State),MatchStateHasher.Hash(play.State));
     }
 
+    [Fact]
+    public async Task BandleTreeOffersItsExtraSlotOnlyWhileControlledAndLosesBothCardsAtCleanup()
+    {
+        const string cub = "OGN·135/298";
+        var state = RadGearTestPosition.Create("OGN·278/298");
+        state = CommonTriggerTimingTests.Change(state, "BF", field => field with { ControllerId = null });
+        state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        foreach (var id in new[] { "CUB1", "CUB2", "CUB3" })
+            state = RadGearTestPosition.Put(state, id, cub, "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "RETURN", "OGN·104/298", "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "RUNE", "UNL-R03", "P1", "RUNE_DECK");
+        var game = new VenBasicFlowSpellTests.Driver(state);
+        HideCardCommand Hide(string id, string field = "BF") => new(id, cub, "BATTLEFIELD:" + field, ["STANDBY_A"]);
+        async Task Unavailable(string id)
+        {
+            Assert.True(game.State.RunePools["P1"].TotalPower > 0);
+            Assert.DoesNotContain(CommandTypes.HideCard, game.PromptFor("P1").EnabledActions());
+            await RadGearTestPosition.Reject(game.State, "P1", Hide(id));
+        }
+
+        await Unavailable("CUB1");
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:BF", []));
+        Assert.True(game.State.BattlefieldStates["BF"].Contested);
+        await Unavailable("CUB1");
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        Assert.Equal("P1", game.State.BattlefieldStates["BF"].ControllerId);
+        foreach (var id in new[] { "CUB1", "CUB2" })
+        {
+            var hide = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.HideCard);
+            Assert.Contains(hide.Sources!, c => c.Id == id);
+            Assert.Equal("BATTLEFIELD:BF", Assert.Single(hide.Destinations!).Id);
+            await RadGearTestPosition.Reject(game.State, "P1", Hide(id, "OTHER"));
+            await game.Act("P1", Hide(id));
+            Assert.True(game.State.CardObjects[id].IsFaceDown);
+        }
+        await Unavailable("CUB3");
+
+        // CN 107.3.c–d, 323.6.a: both slots depend on control, even after they have been filled.
+        await game.PlayQuoted("P1", new("RETURN", "OGN·104/298", ["ALLY"]));
+        await game.Top();
+        Assert.Null(game.State.BattlefieldStates["BF"].ControllerId);
+        Assert.Contains("CUB1", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("CUB2", game.State.PlayerZones["P1"].Graveyard);
+        await Unavailable("CUB3");
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData("OGN·275/298", 1)]
     [InlineData("OGN·278/298", 2)]

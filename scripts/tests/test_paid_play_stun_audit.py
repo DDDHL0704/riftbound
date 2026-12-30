@@ -1,4 +1,5 @@
 import copy
+import json
 import unittest
 
 from test_effect_clause_audit import audit, card
@@ -47,6 +48,15 @@ class PaidPlayStunAuditTests(unittest.TestCase):
         self.assertEqual(['route', 'route'], [x['status'] for x in self.outcomes()])
         for clause in audit.card_clauses(self.value)[:2]:
             self.assertEqual('route', audit.audit_clause(self.value, clause, self.sources)['status'])
+
+    def test_identical_green_fee_for_a_draw_is_not_evidence_of_stun(self):
+        catalog = audit.ROOT / 'data/official/upstream/2026-10-12/card-catalog.zh-CN.json'
+        guardian = next(c for c in json.loads(catalog.read_text())['cards'] if c['cardNo'] == 'OGN·044/298')
+        current = dict(guardian, cardEffect=guardian['errata'], cardCategory=guardian['cardCategoryList'][0])
+        clauses = audit.card_clauses(current)
+        self.assertEqual(FEE, clauses[0]['text'].replace(',', '，'))
+        for clause in clauses:
+            self.assertIsNone(audit.paid_target_play_stun_route(current, clause, self.sources))
 
     def test_the_unimplemented_hold_reward_cannot_borrow_the_paid_stun_route(self):
         clause = audit.card_clauses(self.value)[2]

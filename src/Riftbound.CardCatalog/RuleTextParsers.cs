@@ -2138,7 +2138,7 @@ public static class TriggerParser
 
         var battlefieldConquerRecycleRuneMatch = RulePattern.Match(
             segment,
-            @"当你征服此处时，回收一枚你的符文",
+            @"当你征服此处时，(?:你必须)?回收一枚你的符文",
             RegexOptions.CultureInvariant);
         if (battlefieldConquerRecycleRuneMatch.Success)
         {
@@ -2713,7 +2713,7 @@ public static class TriggerParser
 
         var friendlySpellDrawMatch = RulePattern.Match(
             segment,
-            @"每回合首次：当你对此处的友方单位使用法术时，抽([0-9一两二三四五六七八九十]+)张牌",
+            @"每回合首次(?:：当你对此处的友方单位使用法术时，|，当玩家将此处的一名友方单位选为法术目标时，该玩家)抽([0-9一两二三四五六七八九十]+)张牌",
             RegexOptions.CultureInvariant);
         if (friendlySpellDrawMatch.Success)
         {
@@ -5548,7 +5548,7 @@ public static class EffectPhraseParser
     {
         var match = RulePattern.Match(
             phrase ?? string.Empty,
-            @"造成(?<amount>[一二两三四五六七八九十\d]+)点伤害",
+            @"造成\s*(?<amount>[一二两三四五六七八九十\d]+)\s*点伤害",
             RegexOptions.CultureInvariant);
         if (!match.Success)
         {

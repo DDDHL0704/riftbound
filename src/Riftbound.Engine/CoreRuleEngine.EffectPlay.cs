@@ -139,11 +139,21 @@ public sealed partial class CoreRuleEngine
             : b.PlaysSourceToBaseAsUnit));
 
     internal static bool IsPubliclyRevealedDeckCard(MatchState state, string id)
-        => state.DeckObservationView is {Public:true} v && v.Cards.TryGetValue(id,out var observedGeneration)
-            && state.CardObjects.TryGetValue(id,out var observedCard) && observedCard.ObjectGeneration==observedGeneration
-            || state.StackItems.LastOrDefault(i => i.DeckPlaySequence is not null) is { DeckPlaySequence: { } sequence } item && DeckPlaySequenceReveals(item)
-            && sequence.Viewed.Values.SelectMany(v => v).Any(binding => binding.ObjectId == id
-                && state.CardObjects.TryGetValue(id, out var card) && card.ObjectGeneration == binding.Generation);
+    {
+        if (state.DeckObservationView is { Public: true } view && view.Cards.TryGetValue(id, out var generation)
+            && state.CardObjects.TryGetValue(id, out var observed) && observed.ObjectGeneration == generation)
+            return true;
+        if (state.StackItems.Count == 0) return false;
+        // 425.1.a.3: during one projection the reveal window is fixed, but each object must still match its generation.
+        foreach (var binding in ActionPromptBuilder.OncePerPrompt(state, RevealedDeckPlayCards))
+            if (binding.ObjectId == id && state.CardObjects.TryGetValue(id, out var card)
+                && card.ObjectGeneration == binding.Generation) return true;
+        return false;
+    }
+
+    private static ObjectBinding[] RevealedDeckPlayCards(MatchState state)
+        => state.StackItems.LastOrDefault(i => i.DeckPlaySequence is not null) is { DeckPlaySequence: { } sequence } item
+            && DeckPlaySequenceReveals(item) ? sequence.Viewed.Values.SelectMany(cards => cards).ToArray() : [];
 
     internal static IReadOnlyList<string> EffectPlaySources(MatchState state, string playerId)
     {

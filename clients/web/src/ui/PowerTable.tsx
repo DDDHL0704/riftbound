@@ -52,11 +52,11 @@ export function PowerTable({ deck, onPeek }: { deck: PowerDeck; onPeek: (no: str
             <summary className="db__power-row">{cells}</summary>
             <ul>
               {row.most > 1 && <li className="muted db__power-note">单次最多 {row.most} 点</li>}
-              {row.sources.map((s) => {
+              {row.sources.map((s, i) => {
                 const amount = `${s.amount}${s.variable ? "+" : ""}`;
                 const play = s.use === PLAY;
                 return (
-                  <li key={`${s.name}|${s.use}|${s.amount}|${s.text ?? ""}`} className="db__power-row" title={s.text?.replace(/\{\{|\}\}/g, "")} onMouseEnter={() => onPeek(s.cardNo)} onMouseLeave={() => onPeek(null)}>
+                  <li key={`${s.cardNo}|${i}`} className="db__power-row" title={play ? undefined : cardInfo(s.cardNo)?.effect?.replace(/\{\{|\}\}/g, "")} onMouseEnter={() => onPeek(s.cardNo)} onMouseLeave={() => onPeek(null)}>
                     <span>
                       {s.name}
                       {s.copies > 1 && <span className="muted"> ×{s.copies}</span>}
