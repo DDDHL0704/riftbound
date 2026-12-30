@@ -34,6 +34,7 @@ public sealed record DeathObserverContext(string CardNo, string Kind, long Sourc
 internal sealed record CapturedDeathObserver(string ObjectId, string ControllerId, DeathObserverContext Context);
 internal sealed record CapturedUnitDeath(string Id, string ChoiceId, int Batch, int TurnNumber, DestroyedUnitFact Unit, IReadOnlyList<CapturedDeathObserver> Observers)
 {
+    internal bool InCleanup { get; init; }
     public IReadOnlyList<LastBreathUnitCreationContext> UnitCreations { get; init; } = [];
     public IReadOnlyList<LastBreathRuneCallContext> RuneCalls { get; init; } = [];
     public IReadOnlyList<LastBreathDrawContext> Draws { get; init; } = [];
@@ -223,6 +224,7 @@ public sealed partial class CoreRuleEngine
                     SourceLocation = sourceLocation, DestroyedLocation = battlefieldDeathLocation }));
         var (deathId, choiceId) = frame.NextDeath();
         return new(deathId, choiceId, frame.CurrentDestructionBatch ?? frame.DestructionBatchSequence++, state.TurnNumber, fact, observers) {
+            InCleanup = frame.InCleanup,
             StartPhaseUnitEvents = CaptureStartPhaseDeathUnitEvents(state, zones, cards, fact, deathId),
             StartPhaseTurnPlayerId = state.Phase == MatchPhases.TurnStart && controller == state.TurnPlayerId
                 ? state.TurnPlayerId : null,
@@ -296,6 +298,7 @@ public sealed partial class CoreRuleEngine
             var prior=counts.GetValueOrDefault(death.Unit.ControllerId);
             counts[death.Unit.ControllerId]=prior+1;
             if (state.Status!=MatchStatuses.InProgress) continue;
+            var firstTrigger = queue.Count;
             QueueLastBreathUnitEvents(state, death, queue, events);
             QueueDamageInstructionReflexives(state, death, queue, events);
             foreach (var captured in death.UnitCreations)
@@ -373,6 +376,9 @@ public sealed partial class CoreRuleEngine
                     DeathObserverEffect,TriggerTimings.UnitDestroyed) { DeathObserver=observer.Context,SourceCardNo=observer.Context.CardNo };
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
+            // 绝念和旁观者都跟随这次死亡，不能拿旁观者自己的离场时刻代替。
+            if (death.InCleanup)
+                RuleChoices.Value!.CleanupTriggers.UnionWith(queue.Skip(firstTrigger).Select(t => t.TriggerId));
         }
         QueueFirstStartPhaseDeathUnitEvents(before, state, ledger, deaths, queue, events);
         state=state with { DeathLedger=new(state.TurnNumber,counts) { PermanentControllers = permanentControllers,
