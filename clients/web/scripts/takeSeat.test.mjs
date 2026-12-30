@@ -8,13 +8,15 @@ const store = () => {
   const items = new Map();
   return { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => void items.set(k, String(v)), removeItem: (k) => void items.delete(k) };
 };
+/** What runs as a page is closed or reloaded. */
+const closing = [];
 Object.assign(globalThis, {
   window: globalThis,
   document: { addEventListener() {}, documentElement: { dataset: {}, style: { setProperty() {} } }, querySelector: () => null },
   localStorage: store(),
   sessionStorage: store(),
   location: new URL("http://127.0.0.1/"),
-  addEventListener() {},
+  addEventListener: (type, fn) => type === "pagehide" && closing.push(fn),
   removeEventListener() {},
 });
 const { GameClient } = (await runnerImport("./src/net/client.ts", { configFile: false })).module;
@@ -35,16 +37,37 @@ function tab(handle = "ann") {
 }
 
 const sits = (client, roomId) => (client.sitDown({ roomId, payload: { reconnectToken: "new" } }), client);
+const seats = () => JSON.parse(localStorage.getItem(SEATED));
+/** What another tab does, whose own seat is in its own session storage. */
+const elsewhere = async (does) => {
+  const own = sessionStorage.getItem("riftbound.web.session");
+  await does();
+  sessionStorage.setItem("riftbound.web.session", own);
+};
+
+const PLAYING = ["IN_PROGRESS", 2];
+const OVER = ["FINISHED", 2];
+const ALONE = ["SEATING", 1];
+/** Players who are both there: before the match, or between two of its games. */
+const SEATING = ["SEATING", 2];
+let ticks = 0;
+const sees = (client, [roomStatus, count]) => {
+  const players = Object.fromEntries(["ann", "bob"].slice(0, count).map((name) => [name, {}]));
+  client.takeSnapshot({ roomId: ROOM, playerId: "ann", payload: { tick: ++ticks, timing: { roomStatus }, players } });
+};
 
 /**
  * Has a page take its seat back while the server answers each way of asking like this; gives what it asked and where it
- * ended. The account sat down there last, but for what its other tabs did `meanwhile`.
+ * ended. The account sat down there last, but for what its other tabs did `meanwhile`; the page last saw the match `at`
+ * that point, and has been loaded anew if `reloaded`.
  */
-async function back(answers, { cup, detail, meanwhile } = {}) {
+async function back(answers, { cup, detail, meanwhile, at = PLAYING, reloaded } = {}) {
   sessionStorage.setItem("riftbound.web.tournamentRooms", JSON.stringify(cup ? { [ROOM]: cup } : {}));
   localStorage.removeItem(SEATED);
-  const client = sits(tab(), ROOM);
-  meanwhile?.();
+  let client = sits(tab(), ROOM);
+  sees(client, at);
+  if (meanwhile) await elsewhere(meanwhile);
+  if (reloaded) (client = tab()).set({ phase: "room", roomId: ROOM });
   const asked = [];
   let filled = 0;
   client.askSeat = async (roomId, method, ...args) => {
@@ -116,21 +139,79 @@ test("a page does not call the account back from where another tab has gone sinc
   const lobby = { asked: [RECONNECT], phase: "lobby", toast: "没能自动接回这局，可以在大厅的未完成对局里回去。", filled: 0, page: null };
   const other = () => sits(tab(), ROOM);
   const opens = () => { const client = other(); client.leaveRoom(); sits(client, "RB-NEW"); };
-  const seats = () => JSON.parse(localStorage.getItem(SEATED));
   // It left, and waits for someone in a new room.
   assert.deepEqual(await back(STALE, { meanwhile: opens }), lobby);
   assert.deepEqual(seats(), { [ANN]: "RB-NEW" }, "which this page's way out leaves alone");
   // It left, and searches for a match; or it searches from a tab that was in no room.
-  assert.deepEqual(await back(STALE, { meanwhile: () => (other().leaveRoom(), void tab().quickMatch({})) }), lobby);
-  assert.deepEqual(await back(STALE, { meanwhile: () => void tab().rankedMatch({}) }), lobby);
-  assert.deepEqual(seats(), {});
+  assert.deepEqual(await back(STALE, { meanwhile: () => (other().leaveRoom(), tab().quickMatch({})) }), lobby);
+  assert.deepEqual(await back(STALE, { meanwhile: () => tab().rankedMatch({}) }), lobby);
+  assert.deepEqual(seats(), { [ANN]: "searching" });
   // It only left.
   assert.deepEqual(await back(STALE, { meanwhile: () => other().leaveRoom() }), lobby);
   // A tournament's seat goes by the same rule.
   assert.deepEqual((await back(STALE, { cup: "cup", detail: { myMatch: TABLE }, meanwhile: opens })).asked, [RECONNECT]);
   // Another account's tab is no matter.
-  const bob = () => (sits(tab("bob"), ROOM).leaveRoom(), void tab("bob").quickMatch({}));
+  const bob = () => (sits(tab("bob"), ROOM).leaveRoom(), tab("bob").quickMatch({}));
   assert.deepEqual(await back(STALE, { meanwhile: bob }), { asked: [RECONNECT, JOIN], ...kept });
+});
+
+test("nor does a page whose own token still holds, once no match is on in its room", async () => {
+  const lobby = { asked: [], phase: "lobby", toast: "没能自动接回这局，可以在大厅的未完成对局里回去。", filled: 0, page: null };
+  const opens = () => { const client = sits(tab(), ROOM); client.leaveRoom(); sits(client, "RB-NEW"); };
+  const searches = () => { const client = sits(tab(), ROOM); client.leaveRoom(); return client.quickMatch({}); };
+  for (const reloaded of [false, true]) {
+    for (const at of [OVER, ALONE]) {
+      assert.deepEqual(await back({}, { at, reloaded, meanwhile: opens }), lobby, "the account waits in a new room");
+      assert.deepEqual(await back({}, { at, reloaded, meanwhile: searches }), lobby, "the account searches");
+      assert.deepEqual(seats(), { [ANN]: "searching" });
+    }
+    const cup = await back({}, { at: OVER, reloaded, meanwhile: opens, cup: "cup", detail: { myMatch: null } });
+    assert.deepEqual(cup, { ...lobby, toast: "这一桌已经判完了，结果看比赛页。", page: "cup" });
+  }
+});
+
+test("every page that got back to its table before still does", async () => {
+  const same = { asked: [RECONNECT], ...kept };
+  const opens = () => sits(tab(), "RB-NEW");
+  for (const reloaded of [false, true]) {
+    for (const at of [PLAYING, SEATING, OVER, ALONE]) {
+      // The only page of the account, or one of two in the room.
+      assert.deepEqual(await back({}, { at, reloaded }), same, `${at} ${reloaded}`);
+      assert.deepEqual(await back({}, { at, reloaded, meanwhile: () => sits(tab(), ROOM) }), same);
+      // The other one only left, or is another account's.
+      assert.deepEqual(await back({}, { at, reloaded, meanwhile: () => sits(tab(), ROOM).leaveRoom() }), same);
+      assert.deepEqual(await back({}, { at, reloaded, meanwhile: () => (sits(tab("bob"), "RB-NEW"), tab("bob").quickMatch({})) }), same);
+      // Loaded before this was kept, or in a browser that keeps nothing.
+      assert.deepEqual(await back({}, { at, reloaded, meanwhile: () => localStorage.removeItem(SEATED) }), same);
+    }
+    // A match that is on calls its player back from anywhere, a tournament's above all: being away loses it.
+    for (const at of [PLAYING, SEATING]) {
+      assert.deepEqual(await back({}, { at, reloaded, meanwhile: opens }), same);
+      assert.deepEqual(await back({}, { at, reloaded, meanwhile: opens, cup: "cup", detail: { myMatch: TABLE } }), same);
+    }
+  }
+});
+
+test("a search that is over keeps no page from its table", async () => {
+  /** Another tab searches, and `ends` it. */
+  const searched = async (ends) => {
+    const other = tab();
+    localStorage.removeItem(SEATED);
+    await other.quickMatch({});
+    assert.deepEqual(seats(), { [ANN]: "searching" });
+    await ends(other);
+    return seats();
+  };
+  const cancelled = (other) => ((other.connection = { invoke: async () => ({ state: "CANCELLED" }) }), other.cancelMatch());
+  assert.deepEqual(await searched(cancelled), {});
+  assert.deepEqual(await searched(() => closing.forEach((fn) => fn())), {}, "its page was closed");
+  assert.deepEqual(await searched((other) => sits(other, "RB-NEW")), { [ANN]: "RB-NEW" }, "it found a match");
+  // The account has sat down in another tab since, which ended the search.
+  assert.deepEqual(await searched((other) => (sits(tab(), "RB-NEW"), cancelled(other))), { [ANN]: "RB-NEW" });
+  // One the server turned down never was.
+  const refuses = () => { const other = tab(); other.connection = { invoke: async () => ({ state: "REJECTED" }) }; return other.quickMatch({}); };
+  assert.deepEqual(await back({}, { at: OVER, meanwhile: refuses }), { asked: [RECONNECT], ...kept });
+  assert.deepEqual(seats(), { [ANN]: ROOM });
 });
 
 test("a connection lost while the tournament is read leaves the page at its table for the next one", async () => {

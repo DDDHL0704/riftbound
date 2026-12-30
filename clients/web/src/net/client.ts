@@ -4,7 +4,7 @@ import { accountKey } from "./accountKey";
 import { askPrivacy, privacyArrived, type Privacy } from "./privacy";
 import { goesIn, inviteOut, inviteOver, lapsed, stillOut, takingBack, type SentInvite } from "./sentInvite";
 import { EMPTY_ROOM, enterRoom, isCurrent, sameRoom } from "./views";
-import { recordLine } from "../game/endReason";
+import { gameOver, recordLine } from "../game/endReason";
 import { logFacts, type LogFacts } from "../game/logFacts";
 import { saveMatchDeck, saveRegisteredDeck } from "../game/matchDeck";
 import { movePracticeSetup } from "../game/practiceRooms";
@@ -174,8 +174,10 @@ const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, adm
 // The tournament each account last joined on this device, by account and server, so the lobby can find the room
 // it has to enter after a reload: the server sends TournamentMatchReady only once (GetTournament has it again).
 const TOURNAMENT_KEY = "riftbound.web.tournament";
-// The room each account last sat down in on this device, in whichever tab, until it leaves there or searches for a match.
+// The room each account last sat down in on this device, in whichever tab, until it leaves there; SEARCHING while it is
+// in a queue.
 const SEATED_KEY = "riftbound.web.seated";
+const SEARCHING = "searching";
 // The tournament rooms this tab entered, room id → tournament id, so the result screen can lead back to the page.
 const TOURNAMENT_ROOMS_KEY = "riftbound.web.tournamentRooms";
 
@@ -248,7 +250,15 @@ const storageKeys = (ns: string) => {
   return { session: `${base}session`, last: `${base}last`, keys: `${base}keys` };
 };
 
-type Saved = { server: string; handle: string; key: string; roomId?: string; reconnectToken?: string };
+type Saved = {
+  server: string;
+  handle: string;
+  key: string;
+  roomId?: string;
+  reconnectToken?: string;
+  /** No match is on in that room: it is over, or nobody else has come. */
+  idle?: boolean;
+};
 
 function readJson<T>(storage: () => Storage, key: string): T | null {
   try {
@@ -595,7 +605,10 @@ export class GameClient {
   };
 
   private set(patch: Partial<ClientState>) {
+    const { queued } = this.state;
     this.state = { ...this.state, ...patch };
+    if (this.state.queued && !queued) keepFor(SEATED_KEY, this.owner(), SEARCHING);
+    else if (queued && !this.state.queued && ownedBy(SEATED_KEY, this.owner()) === SEARCHING) keepFor(SEATED_KEY, this.owner(), null);
     this.listeners.forEach((fn) => fn());
   }
 
@@ -872,13 +885,7 @@ export class GameClient {
       if (now && sameRoom(now.roomId, m.roomId) && m.revision <= now.revision) return;
       this.set({ spectators: m });
     });
-    connection.on("Snapshot", (m: ServerMessage<Snapshot>) => {
-      const { handle, roomId, snapshot } = this.state;
-      if (m.playerId !== handle || !isCurrent(m.roomId, m.payload.tick, { roomId, snapshot })) return;
-      const own = m.payload.openingSetup?.ownDeck;
-      if (own && m.roomId) saveRegisteredDeck(m.roomId, this.state.handle, own, m.payload.series?.gameNumber);
-      this.set({ snapshot: m.payload, plays: settlePlays(this.state.plays, m.payload) });
-    });
+    connection.on("Snapshot", (m: ServerMessage<Snapshot>) => this.takeSnapshot(m));
     connection.on("Prompt", (m: ServerMessage<Prompt>) => {
       if (m.playerId !== this.state.handle || !isCurrent(m.roomId, m.payload.snapshotTick, this.state)) return;
       this.set({ prompt: m.payload });
@@ -979,7 +986,7 @@ export class GameClient {
       this.leaveRoom();
       this.toast(m.reason || "这局已经结束了。", "info");
     });
-    connection.onreconnecting(() => this.set({ connectionNote: "连接中断，正在重连…" }));
+    connection.onreconnecting(() => this.set({ connectionNote: "连接中断，正在重连…", queued: false }));
     connection.onreconnected(async () => {
       // A restarted server counts revisions from zero again; the count is sent anew once the seat is back.
       this.set({ connectionNote: "", spectators: null });
@@ -1066,6 +1073,18 @@ export class GameClient {
     const { server, handle } = this.state;
     save(this.ns, { server, handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
     keepFor(SEATED_KEY, this.owner(), m.roomId);
+  }
+
+  private takeSnapshot(m: ServerMessage<Snapshot>) {
+    const { handle, roomId, snapshot } = this.state;
+    if (m.playerId !== handle || !isCurrent(m.roomId, m.payload.tick, { roomId, snapshot })) return;
+    const own = m.payload.openingSetup?.ownDeck;
+    if (own && m.roomId) saveRegisteredDeck(m.roomId, this.state.handle, own, m.payload.series?.gameNumber);
+    this.set({ snapshot: m.payload, plays: settlePlays(this.state.plays, m.payload) });
+    // Kept with the seat, for after a reload there is no snapshot to tell.
+    const saved = loadSaved(this.ns);
+    const idle = gameOver(m.payload) || (m.payload.timing.roomStatus === "SEATING" && Object.keys(m.payload.players).length < 2);
+    if (saved?.roomId && Boolean(saved.idle) !== idle) writeJson(() => sessionStorage, storageKeys(this.ns).session, { ...saved, idle });
   }
 
   private async authenticate(method: SignInMethod, reconnecting = false): Promise<Entry> {
@@ -1218,7 +1237,13 @@ export class GameClient {
     // taken back only where that comes to nothing.
     await this.seatAsked;
     if (!here()) return;
-    let refusal = await this.askSeat(roomId, "Reconnect", roomId, this.state.handle, token);
+    // A seat taken here ends the account's search, and closes a room where it waits for someone. So with no match on in
+    // this one, an account that has gone elsewhere since is not called back, as if another tab had used up the token.
+    const at = ownedBy(SEATED_KEY, this.owner());
+    let refusal =
+      at && at !== roomId && loadSaved(this.ns)?.idle
+        ? { code: "INVALID_RECONNECT_TOKEN", text: "", dropped: false }
+        : await this.askSeat(roomId, "Reconnect", roomId, this.state.handle, token);
     // A player who left meanwhile knows.
     if (!here()) return;
     const stale = refusal?.code === "INVALID_RECONNECT_TOKEN";
@@ -1232,7 +1257,7 @@ export class GameClient {
     if (stale && (table || !cup) && ownedBy(SEATED_KEY, this.owner()) === roomId) {
       // Another page of this account was back first and has the new token, or the answer with it got lost. The seat is
       // still the account's, so it is asked for once without one: this page then gets the token the other one has. Not
-      // if the account has gone elsewhere since: a seat here ends its search, and closes a room where it waits for someone.
+      // if the account has gone elsewhere since.
       refusal = await (table ? this.askTable(table) : this.askSeat(roomId, "JoinRoom", roomId, this.state.handle, null));
       if (!here()) return;
     }
@@ -1585,13 +1610,16 @@ export class GameClient {
     return this.enqueue("ranked", deck);
   }
 
+  /** A search ends with its page. */
+  private readonly pageGone = () => this.set({ queued: false });
+
   /**
    * Queues with the deck chosen in the lobby (#1096): the server checks it on entry and seats the matched room with
    * it, so the room only asks to ready. A refusal arrives as an Error event, which already says why.
    */
   private async enqueue(queue: "quick" | "ranked", deck: PreconstructedDeck) {
-    keepFor(SEATED_KEY, this.owner(), null);
     this.set({ phase: "matchmaking", queue, queued: false });
+    addEventListener("pagehide", this.pageGone);
     let refused: number | null = null;
     const status = await this.connection!
       .invoke<{ state: string }>(queue === "ranked" ? "EnqueueRankedMatchmaking" : "EnqueueMatchmaking", this.state.handle, {
