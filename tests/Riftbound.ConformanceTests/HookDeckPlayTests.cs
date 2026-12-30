@@ -181,6 +181,64 @@ public sealed class HookDeckPlayTests
     }
 
     [Fact]
+    public async Task EchoInsightConfirmsRecycleBeforeDrawBeforeTheObservedPlay()
+    {
+        var initial = RadGearTestPosition.Put(RadGearTestPosition.Create(), "KARMA", "OGN·235/298", "P2", "BATTLEFIELD", "OTHER");
+        initial = RadGearTestPosition.Put(initial, "TAKE", "OGN·203/298", "P1", "HAND");
+        initial = RadGearTestPosition.Put(initial, "GATE", "SFD·078/221", "P1", "BASE");
+        initial = RadGearTestPosition.Put(initial, "GEM", "UNL-074/219", "P1", "BASE");
+        initial = RadGearTestPosition.Put(initial, "SPELL", "VEN·056", "P1", "HAND");
+        for (var i = 6; i < 12; i++)
+            initial = RadGearTestPosition.Put(initial, "P1-D" + i,
+                i == 7 ? DeckObservationPlayTests.Nocturne : "OGN·219/298", "P1", "MAIN_DECK");
+        var game = Driver(initial, "echo-recycle-draw-observe");
+        await game.Act("P1", new PlayCardCommand("TAKE", "OGN·203/298", ["KARMA"]));
+        await game.Top();
+        await game.Act("P1", new ActivateAbilityCommand("GATE", P4ActivatedAbilityCatalog.NextSpellEchoAbilityId, []));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("SPELL", "VEN·056", [], OptionalCosts: ["ECHO"]));
+        await game.Top();
+        await DeckPlaySequenceTests.Select(game, "P1-D0", "P1-D1", "P1-D2", "P1-D3", "P1-D4");
+        await DeckObservationPlayTests.Decide(game, true);
+        await DeckPlaySequenceTests.Select(game);
+        await DeckPlaySequenceTests.Select(game, "P1-D8", "P1-D9", "P1-D10", "P1-D11");
+        Assert.Empty(game.State.TriggerQueue);
+        foreach (var source in new[] { "KARMA", "GEM" })
+        {
+            Assert.Equal(source, Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice).SourceObjectId);
+            await DeckPlaySequenceTests.Select(game, "ALLY");
+        }
+        await game.Act("P1", new PlayCardCommand("P1-D7", DeckObservationPlayTests.Nocturne, []));
+        Assert.Equal(["KARMA", "GEM"], game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.Top();
+        Assert.Equal(0, game.State.CardObjects["ALLY"].BoonCount);
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["ALLY"].BoonCount);
+        await RideTheWindCurrentMovementTests.Replay(initial, game);
+    }
+
+    [Fact]
+    public async Task TheLaterReflexiveEmpowerResolvesBeforeTheRecycleBoon()
+    {
+        const string unit = "OGN·219/298";
+        var initial = RecycledCardBoonTests.AddKarma(Ven089PhysicalPaidPeekConsumerTests.Position(unit), "OGN·235/298");
+        var game = new VenBasicFlowSpellTests.Driver(initial);
+        await Ven089PhysicalPaidPeekConsumerTests.Open(game);
+        await Ven089PhysicalPaidPeekConsumerTests.Select(game, "PEEK-0", true);
+        await game.Act("P1", new PlayCardCommand("PEEK-0", unit, []));
+        var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("KARMA", target.SourceObjectId);
+        await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["PEEK-0"]));
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.True(game.State.CardObjects["PEEK-0"].IsEmpowered);
+        Assert.Equal(0, game.State.CardObjects["PEEK-0"].BoonCount);
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["PEEK-0"].BoonCount);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task EchoInsightConfirmsTheFirstDrawTriggerBeforeTheSecondLookCanPlayAUnit()
     {
         var initial = DeckObservationPlayTests.WithNocturne(RadGearTestPosition.Put(

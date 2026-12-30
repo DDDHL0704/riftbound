@@ -79,6 +79,72 @@ public sealed class BattlefieldDefenseRoleTests
         await game.ColdCheckpoint();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RavenbloomRestoresBothTheSeedlingLookAndTheDefensiveReveal(bool banishDuringLook)
+    {
+        var state = ZedLegendBanishTests.Legend(RadGearTestPosition.Create("SFD·215/221"));
+        state = RadUnitEffectTestFixture.Place(state, "ALLY", "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.Put(state, "KARMA", "OGN·235/298", "P2", "BATTLEFIELD", "OTHER");
+        state = RadGearTestPosition.Put(state, "TAKE", "OGN·203/298", "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "SEED", BeforeDeckRevealTests.Seedling, "P1", "BASE");
+        var game = new Driver(DeckObservationPlayTests.WithNocturne(state, "P1-D0", "P1"));
+        await game.Act("P1", new PlayCardCommand("TAKE", "OGN·203/298", ["KARMA"]));
+        await game.Top();
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
+        Assert.Equal("BF", Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.Top();
+        var visible = CoreRuleEngine.VisibleRuleChoiceState(game.State, null);
+        var look = visible.DeckObservationView!.BeforeReveal!;
+        var parent = look.Parent;
+        var field = parent.FieldContext!;
+        Assert.True(CoreRuleEngine.ValidBeforeDeckRevealLook(visible, look));
+        foreach (var invalid in new[] {
+            parent with { EffectKind = TriggerKinds.BattlefieldConquerRevealRecycle },
+            parent with { SourceObjectId = "OTHER" },
+            parent with { FieldContext = field with { SourceGeneration = field.SourceGeneration + 1 } }
+        })
+            Assert.False(CoreRuleEngine.ValidBeforeDeckRevealLook(visible, look with { Parent = invalid }));
+
+        if (!banishDuringLook)
+        {
+            await Answer("KEEP"); // 私看时不放逐，也不回收，学院随后公开展示同一张牌。
+            await Answer("KEEP");
+            Assert.True(game.State.PendingRuleChoice!.Request.Preview!.DeckObservationView!.Public);
+        }
+        await Answer("BANISH");
+        var play = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        await game.Act("P1", new ChooseCardsCommand(play.ChoiceId, "EFFECT_PLAY", []));
+        Assert.Contains("P1-D0", game.State.PlayerZones["P1"].Banished);
+        Assert.Empty(game.State.TriggerQueue);
+        if (!banishDuringLook)
+        {
+            Assert.Equal("P1-D1", game.State.PlayerZones["P1"].MainDeck[0]);
+            Assert.Equal("LEGEND", Assert.Single(game.State.StackItems).SourceObjectId);
+            await game.Top();
+            await game.Replay();
+            return;
+        }
+        Assert.Equal("P1-D1", game.State.PlayerZones["P1"].MainDeck[^1]);
+        Assert.Equal(["LEGEND", "KARMA"], game.State.StackItems.Select(item => item.SourceObjectId));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["ALLY"].BoonCount);
+        Assert.False(game.State.CardObjects["LEGEND"].IsEmpowered);
+        await game.Top();
+        Assert.True(game.State.CardObjects["LEGEND"].IsEmpowered);
+        await game.Replay();
+
+        async Task Answer(string answer)
+        {
+            var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+            await game.Act("P1", new PayCostCommand(request.Id, CoreRuleEngine.RuleChoiceWindow, [answer]));
+        }
+    }
+
     [Fact]
     public async Task FortifiedPositionUsesTheDefenderWhoControlsAnOpponentsBattlefield()
     {

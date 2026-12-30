@@ -1093,6 +1093,11 @@ public sealed partial class GameHub(
                     presencePlayers = joinedRoom?.Players ?? (AccountHandle is { } handle ? [handle] : []);
                 foreach (var previousRoom in previousRooms)
                 {
+                    // Returning to results only vacates a waiting room if this was its last connection.
+                    if (joinedRoom?.Status == MatchStatuses.Finished
+                        && playerConnections?.ConnectionIdsInRoom(previousRoom).Any(id => id != Context.ConnectionId) == true)
+                        continue;
+
                     // Once a new seat has committed, cleanup cannot turn it into a rejected entry.
                     try { await LeavePreviousRoomAsync(previousRoom, playerId, sends); }
                     catch (Exception ex) when (joinedRoom is not null
@@ -1727,7 +1732,7 @@ public sealed partial class GameHub(
                                 throw new MatchSessionException(ErrorCodes.AccountRequired, "需要注册账号。");
                             tournamentRoom = await tournamentHub.RequireReconnectAsync(tournamentMatch, normalizedPlayerId, token);
                         }
-                        await leavePreviousRooms();
+                        await leavePreviousRooms(match.Status == MatchStatuses.Finished ? match : null);
                     });
                 if (await ApplyRoomEntryAsync(normalizedPlayerId, destination)
                     && tournamentRoom is not null && destination is MatchSession entered)

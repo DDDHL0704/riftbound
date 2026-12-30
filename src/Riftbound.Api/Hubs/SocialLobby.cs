@@ -185,7 +185,7 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
     {
         if (!accounts.TryGetValue(handle, out var account) || !account.Rooms.ContainsKey(connection)) return;
         account.Rooms[connection] = session;
-        if (session is not null) account.AssignedRoom = null;
+        if (session is { Status: not MatchStatuses.Finished }) account.AssignedRoom = null;
     }
 
     internal bool ClearRoomIfMatches(string handle, string connection, string roomId)

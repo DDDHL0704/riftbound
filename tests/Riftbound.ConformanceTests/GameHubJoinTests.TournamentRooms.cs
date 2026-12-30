@@ -423,9 +423,14 @@ public sealed partial class GameHubJoinTests
         var interrupted = (await run.Store.FindAsync(state.Id, default))!.Rooms.Single(room => room.RoomId == reconnectMatch.RoomId);
         Assert.NotNull(interrupted.FirstDisconnectDeadline);
         tournament.Clock.Advance(TimeSpan.FromMinutes(1));
+        const string waiting = "RB-TOURNAMENT-WAIT";
+        await run.Registry.GetOrCreatePlayerRoomAsync(waiting, default);
+        await tournament.Hub(rejoining, "-other-page").JoinRoom(waiting, rejoining);
+        Assert.True(tournament.Connections.IsInRoom(rejoining, waiting));
         hubs[rejoining] = tournament.Hub(rejoining, "-reconnected");
         await hubs[rejoining].Reconnect(reconnectMatch.RoomId, rejoining, seat.ReconnectToken);
         Assert.True(tournament.Connections.IsInRoom(rejoining, reconnectMatch.RoomId));
+        Assert.Null(await run.Registry.FindAsync(waiting, default));
 
         async Task Play(TournamentState current, TournamentPairing pairing)
         {
@@ -443,6 +448,16 @@ public sealed partial class GameHubJoinTests
         }
 
         await Play(state, state.Pairings[1]);
+        var resultSeat = FirstSeat(hubs[rejoining]);
+        await hubs[rejoining].OnDisconnectedAsync(null);
+        const string afterMatch = "RB-WAIT-AFTER-MATCH";
+        await run.Registry.GetOrCreatePlayerRoomAsync(afterMatch, default);
+        await tournament.Hub(rejoining, "-phone").JoinRoom(afterMatch, rejoining);
+        hubs[rejoining] = tournament.Hub(rejoining, "-results");
+        await hubs[rejoining].Reconnect(reconnectMatch.RoomId, rejoining, resultSeat.ReconnectToken);
+        Assert.True(tournament.Connections.IsConnectionInRoom(rejoining + "-results", reconnectMatch.RoomId));
+        Assert.True(tournament.Connections.IsConnectionInRoom(rejoining + "-phone", afterMatch));
+
         tournament.Clock.Advance(TimeSpan.FromMinutes(9));
         await tournament.Service.SweepAsync(default);
         state = (await run.Store.FindAsync(state.Id, default))!;
