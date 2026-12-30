@@ -36,6 +36,135 @@ public sealed class PlayTriggerOrderTests
         return game;
     }
 
+    [Fact]
+    public async Task TeemoRecyclesBeforeTheLethalDamageCleanupEarnsTheSentinelsLastBreath()
+    {
+        var state = Turn(Create("OGN·278/298"), "P2");
+        state = Put(state, "TEEMO", "OGN·121/298", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "SENTINEL", Sentinel, "P2", "BASE");
+        state = Change(state, "P1-D0", _ => OfficialGarenConquestBattlefieldCountTests.Printed("P1-D0", "OGN·121/298", "P1"));
+        var game = new Driver(RecycledCardBoonTests.AddKarma(state, "OGN·235/298"));
+        await game.Act("P2", new MoveUnitCommand("SENTINEL", "BASE", "BATTLEFIELD:BF", []));
+        await Confirm(game, "TEEMO", "SENTINEL");
+        await game.Top();
+        Assert.Contains("SENTINEL", game.State.PlayerZones["P2"].Graveyard);
+        Assert.Equal(["KARMA", "SENTINEL"], Chain(game));
+        await Confirm(game, "KARMA", "ALLY");
+        await game.Top();
+        Assert.Contains("P2-D0", game.State.PlayerZones["P2"].Hand);
+        Assert.Equal(0, game.State.CardObjects["ALLY"].BoonCount);
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["ALLY"].BoonCount);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task InsightRecyclePrecedesTheDrawEvenWithAPlayTrigger()
+    {
+        var state = Put(Create(), "SPELL", "VEN·056", "P1", "HAND");
+        state = Put(state, "GEM", "UNL-074/219", "P1", "BASE");
+        state = RecycledCardBoonTests.AddKarma(state, "OGN·235/298");
+        state = Put(state, "STUDENT", Student, "P1", "BASE");
+        var game = new Driver(Turn(state, "P1"));
+        await game.Act("P1", new PlayCardCommand("SPELL", "VEN·056", []));
+        await game.Top();
+        var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("INSIGHT", look.ChoiceWindow);
+        await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, look.LegalObjectIds));
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.Equal(["KARMA", "GEM", "STUDENT"], Chain(game));
+        await Confirm(game, "KARMA", "ALLY");
+        await Confirm(game, "GEM", "ALLY");
+        await game.Top();
+        await game.Top();
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["ALLY"].BoonCount);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task LaterMightyTriggerDoesNotUndoTheBlossomsRecycleBeforeDraw()
+    {
+        var state = Put(Create(), "DRAW", "UNL-061/219", "P1", "HAND");
+        state = Put(state, "BLOSSOM", "UNL-136/219", "P1", "BASE");
+        state = Put(state, "GEM", "UNL-074/219", "P1", "BASE");
+        state = Put(state, "SALAMANDER", "UNL-108/219", "P1", "BASE");
+        state = Change(state, "SALAMANDER", unit => unit with { IsExhausted = true });
+        state = Put(state, "FIORA", Fiora, "P1", "BASE");
+        var game = new Driver(RecycledCardBoonTests.AddKarma(Turn(state, "P1"), "OGN·235/298"));
+        await game.Act("P1", new PlayCardCommand("DRAW", "UNL-061/219", []));
+        await game.Top();
+        await game.Act("P1", new ActivateAbilityCommand("BLOSSOM", P4ActivatedAbilityCatalog.ScryingBlossomAbilityId, []));
+        await game.Top();
+        var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, look.LegalObjectIds));
+
+        var queue = game.State.TriggerQueue;
+        var karma = Assert.Single(queue, t => t.SourceObjectId == "KARMA");
+        var gem = Assert.Single(queue, t => t.SourceObjectId == "GEM");
+        var fiora = Assert.Single(queue, t => t.SourceObjectId == "FIORA");
+        Assert.Equal("SALAMANDER", fiora.MightySkill!.Unit.ObjectId);
+        await Reject(game.State, "P1", new OrderTriggersCommand(OrderedTriggerIds:
+            [fiora.TriggerId, karma.TriggerId, gem.TriggerId]));
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds:
+            [fiora.TriggerId, gem.TriggerId, karma.TriggerId]));
+        Assert.Equal(["KARMA", "GEM", "FIORA"], Chain(game));
+        // 蝾螈已经强力，宝石和增益不会再触发一次菲奥娜。
+        await Confirm(game, "KARMA", "SALAMANDER");
+        await Confirm(game, "GEM", "SALAMANDER");
+        var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
+        await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["DECLINE"]));
+        await game.Top();
+        Assert.Equal(["KARMA"], Chain(game));
+        await game.Top();
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(1, game.State.CardObjects["SALAMANDER"].BoonCount);
+        await game.Replay();
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task DiscardAndBurnoutLeaveTheWholeBatchToThePlayer(bool reverse)
+    {
+        var state = Put(Create(), "KARMA", "OGN·235/298", "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "TAKE", "OGN·203/298", "P1", "HAND");
+        state = Put(state, "DRAW", "UNL-061/219", "P1", "HAND");
+        state = Put(state, "LURKER", "UNL-123/219", "P1", "HAND");
+        state = Put(state, "GEM", "UNL-074/219", "P1", "BASE");
+        state = Put(state, "JINX", "OGN·202/298", "P1", "BASE");
+        for (var i = 1; i < 6; i++)
+            state = RadUnitEffectTestFixture.Place(state, "P1-D" + i, "P1", "GRAVEYARD");
+        var game = new Driver(Turn(state, "P1"));
+        await game.Act("P1", new PlayCardCommand("TAKE", "OGN·203/298", ["KARMA"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("DRAW", "UNL-061/219", []));
+        await game.Top();
+        Assert.Empty(game.State.PlayerZones["P1"].MainDeck);
+        await game.PlayQuoted("P1", new("LURKER", "UNL-123/219", []));
+        await game.Top();
+        await PlayDiscardEffectTests.ChooseDiscards(game);
+        Assert.Single(game.Events(), e => e.Event.Kind == "BURNOUT_APPLIED");
+        Assert.All(game.State.TriggerQueue, t => Assert.Null(t.InstructionOrder));
+        string[] chain = ["JINX", "KARMA", "GEM"];
+        if (reverse) Array.Reverse(chain);
+        var ids = chain.Reverse().Select(id => game.State.TriggerQueue.Single(t => t.SourceObjectId == id).TriggerId).ToArray();
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: ids));
+        Assert.Equal(chain, Chain(game));
+        foreach (var id in chain.Where(id => id != "JINX")) await Confirm(game, id, "ALLY");
+        foreach (var id in chain.Reverse())
+        {
+            Assert.Equal(id, game.State.StackItems[^1].SourceObjectId);
+            await game.Top();
+        }
+        await game.Replay();
+    }
+
+    private static async Task Confirm(Driver game, string source, string target)
+    {
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(source, choice.SourceObjectId);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target]));
+    }
+
     [Theory]
     [InlineData("BF")] // The explorer dies as well.
     [InlineData(null)]

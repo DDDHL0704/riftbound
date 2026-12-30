@@ -70,6 +70,28 @@ public sealed class ReversalShardStartDeathTests
         Assert.Equal(0, Earned(game)); Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Base); await game.Replay();
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task TheShardAndTheLastBreathFromTheSameFrostguardDeathCanResolveInEitherOrder(bool shardFirst)
+    {
+        var state = CommonTriggerTimingTests.Change(Position("UNL-212/219"), "ALLY",
+            _ => OfficialGarenConquestBattlefieldCountTests.Printed("ALLY", "OGN·096/298", "P1"));
+        var game = new Driver(state);
+        await game.Act("P1", new PassPriorityCommand());
+        await game.Top();
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        var shard = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "SHARD");
+        var breath = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "ALLY");
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: shardFirst
+            ? [shard.TriggerId, breath.TriggerId] : [breath.TriggerId, shard.TriggerId]));
+        await UntilDestructionChoice(game);
+        Assert.Equal(!shardFirst, game.State.PlayerZones["P1"].Hand.Contains("P1-D0"));
+        await HousecleaningChoiceTests.Choose(game, "P2", "ENEMY");
+        await Drain(game);
+        Assert.Contains("P1-D0", game.State.PlayerZones["P1"].Hand);
+        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Graveyard);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task AnEnemyDeathDuringYourStartPhaseDoesNotQualify()
     {
