@@ -78,11 +78,12 @@ public sealed partial class GameHub
         if (publicMatches is not null && session is MatchSession { Status: MatchStatuses.Seating } room)
             await publicMatches.RestoreWaitingAsync(room, playerId, CancellationToken.None);
 
-        ForgetQueues(playerId, matchmakingQueue, rankedQueue);
+        var resultsOnly = session.Status == MatchStatuses.Finished;
+        if (!resultsOnly) ForgetQueues(playerId, matchmakingQueue, rankedQueue);
         if (socialLobby is not null && AccountHandle is { } handle)
         {
             using var entry = await EnterSocialLobbyAsync(CancellationToken.None);
-            socialLobby.ClearMatchmaking(handle);
+            if (!resultsOnly) socialLobby.ClearMatchmaking(handle);
             socialLobby.SetRoom(handle, Context.ConnectionId, session);
         }
         return true;
