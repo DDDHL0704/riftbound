@@ -109,6 +109,42 @@ public sealed class PlayTriggerOrderTests
         await game.Replay();
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task DiscardAndBurnoutLeaveTheWholeBatchToThePlayer(bool reverse)
+    {
+        var state = Put(Create(), "KARMA", "OGN·235/298", "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "TAKE", "OGN·203/298", "P1", "HAND");
+        state = Put(state, "DRAW", "UNL-061/219", "P1", "HAND");
+        state = Put(state, "LURKER", "UNL-123/219", "P1", "HAND");
+        state = Put(state, "GEM", "UNL-074/219", "P1", "BASE");
+        state = Put(state, "JINX", "OGN·202/298", "P1", "BASE");
+        for (var i = 1; i < 6; i++)
+            state = RadUnitEffectTestFixture.Place(state, "P1-D" + i, "P1", "GRAVEYARD");
+        var game = new Driver(Turn(state, "P1"));
+        await game.Act("P1", new PlayCardCommand("TAKE", "OGN·203/298", ["KARMA"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("DRAW", "UNL-061/219", []));
+        await game.Top();
+        Assert.Empty(game.State.PlayerZones["P1"].MainDeck);
+        await game.PlayQuoted("P1", new("LURKER", "UNL-123/219", []));
+        await game.Top();
+        await PlayDiscardEffectTests.ChooseDiscards(game);
+        Assert.Single(game.Events(), e => e.Event.Kind == "BURNOUT_APPLIED");
+        Assert.All(game.State.TriggerQueue, t => Assert.Null(t.InstructionOrder));
+        string[] chain = ["JINX", "KARMA", "GEM"];
+        if (reverse) Array.Reverse(chain);
+        var ids = chain.Reverse().Select(id => game.State.TriggerQueue.Single(t => t.SourceObjectId == id).TriggerId).ToArray();
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: ids));
+        Assert.Equal(chain, Chain(game));
+        foreach (var id in chain.Where(id => id != "JINX")) await Confirm(game, id, "ALLY");
+        foreach (var id in chain.Reverse())
+        {
+            Assert.Equal(id, game.State.StackItems[^1].SourceObjectId);
+            await game.Top();
+        }
+        await game.Replay();
+    }
+
     private static async Task Confirm(Driver game, string source, string target)
     {
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);

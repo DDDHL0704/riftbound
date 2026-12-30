@@ -45,14 +45,27 @@ public sealed partial class CoreRuleEngine
         // when both observations are published by the same accepted command.
         var standardMove = RuleChoices.Value?.CommandType == CommandTypes.MoveUnit;
         var spellFinished = OnlyFinishedASpell(before.CardPlays, result.State.CardPlays);
-        // CN 321：技能和法术一样，清理在指令完成后才发生。只认实际结算的技能，不把移出链的项当作已结算。
-        var abilityFinished = !spellFinished && result.State.TriggerQueue.Count > 1
+        bool NewHere(TriggerQueueItemState t) => !prior.Contains(t.TriggerId) && (t.EnqueuedAtTick ?? tick) == tick;
+        var batch = result.State.TriggerQueue.Where(t => NewHere(t) && IsImmediateTrigger(t)).ToArray();
+        // 抽牌观察之后还会收集其他触发。整批收齐后再确认一次，不能只给其中几项排先后。
+        var frame = RuleChoices.Value!;
+        var keepDeckOrder = batch.All(t => frame.LocatedDeckTriggers.Contains(t.TriggerId) || spellFinished && IsPlayCompletion(t));
+        // CN 321：只区分已知的指令和清理。未标出的死亡、伤害等不能一概当成指令。
+        var abilityCleanup = !spellFinished && batch.Length > 1 && frame.CleanupTriggers.Count > 0
+            && batch.All(t => frame.CleanupTriggers.Contains(t.TriggerId) || frame.LocatedDeckTriggers.Contains(t.TriggerId))
             && result.Events.Any(e => e.Kind == "STACK_ITEM_RESOLVED"
                 && e.Payload.GetValueOrDefault("stackItemId") is string id
                 && before.StackItems.Any(item => item.StackItemId == id && StackObjectRules.IsAbility(item)));
-        // A skill that already carries its time, as Draven's death does, was earned at one of these moments all the same.
-        var queue = result.State.TriggerQueue.Select(t => (spellFinished || abilityFinished) && !prior.Contains(t.TriggerId)
-                && (t.EnqueuedAtTick ?? tick) == tick ? t with { InstructionOrder = ResolutionMoment(t, spellFinished) ?? t.InstructionOrder } : t)
+
+        TriggerQueueItemState Order(TriggerQueueItemState t)
+        {
+            if (!NewHere(t)) return t;
+            if (spellFinished && SpellMoment(t) is { } moment) return t with { InstructionOrder = moment };
+            if (abilityCleanup && frame.CleanupTriggers.Contains(t.TriggerId))
+                return t with { InstructionOrder = SpellCleanupMoment };
+            return !keepDeckOrder && t.InstructionOrder < 0 ? t with { InstructionOrder = null } : t;
+        }
+        var queue = result.State.TriggerQueue.Select(Order)
             .Select(t => added.Contains(t.TriggerId)
                 ? t with { EnqueuedAtTick = tick,
                     TriggeredByEventKind = standardMove && t.TriggeredByEventKind == "UNIT_EXHAUSTED"
@@ -89,9 +102,9 @@ public sealed partial class CoreRuleEngine
         List<TriggerQueueItemState> queue, Dictionary<string, (int Index, int Step)>? positions)
     {
         if (queue.Count < 2) return;
-        var pending = queue.Where(t => IsDeckInstructionTrigger(t) && IsImmediateTrigger(t)
+        var pending = queue.Where(t => IsImmediateTrigger(t) && !IsPlayCompletion(t)
             && !before.TriggerQueue.Any(b => b.TriggerId == t.TriggerId)).ToArray();
-        if (pending.Length < 2) return;
+        if (pending.Length < 2 || !pending.Any(IsDeckInstructionTrigger)) return;
         positions ??= new(StringComparer.Ordinal);
 
         for (var index = 0; index < events.Count; index++)
@@ -104,9 +117,11 @@ public sealed partial class CoreRuleEngine
                 if (Equals(events[i].Payload.GetValueOrDefault("triggeredByEventKind"), cause)
                     && events[i].Payload.GetValueOrDefault("triggerId") is string id) positions[id] = (index, 0);
         }
-        // 不按事件条数分组。只有能确认开始了另一条指令时才拆开，否则仍让玩家排序。
-        var groups = pending.Where(t => positions.ContainsKey(t.TriggerId))
-            .GroupBy(t => positions[t.TriggerId]).OrderBy(g => g.Key).ToArray();
+        // 先记下能定位的指令，供清理时刻核对。整批都有位置时才按指令分组。
+        var located = pending.Where(t => IsDeckInstructionTrigger(t) && positions.ContainsKey(t.TriggerId)).ToArray();
+        RuleChoices.Value!.LocatedDeckTriggers.UnionWith(located.Select(t => t.TriggerId));
+        if (located.Length != pending.Length) return;
+        var groups = pending.GroupBy(t => positions[t.TriggerId]).OrderBy(g => g.Key).ToArray();
         var order = 0;
         // 最后一条指令沿用默认的 0，之后仍是已打出和清理（1、2）。
         for (var i = groups.Length - 2; i >= 0; i--)
@@ -127,9 +142,12 @@ public sealed partial class CoreRuleEngine
 
     // Resolving a spell has three moments: its instructions, then its play is complete (CN 420.4.a), and only then the
     // cleanup, which never runs during a resolution (CN 321). Only skills of the same moment are simultaneous (CN 383.3.d).
-    private static int? ResolutionMoment(TriggerQueueItemState trigger, bool spellFinished)
-        => spellFinished && trigger.TriggeredByEventKind is "SPELL_PLAY_COMPLETED" or "CARD_PLAY_COMPLETED" or "FIRST_CARD_PLAYED"
-                or "CARD_PLAYED" or "CARD_PLAYED_FROM_FACE_DOWN" ? SpellPlayedMoment
+    private static bool IsPlayCompletion(TriggerQueueItemState trigger)
+        => trigger.TriggeredByEventKind is "SPELL_PLAY_COMPLETED" or "CARD_PLAY_COMPLETED" or "FIRST_CARD_PLAYED"
+            or "CARD_PLAYED" or "CARD_PLAYED_FROM_FACE_DOWN";
+
+    private static int? SpellMoment(TriggerQueueItemState trigger)
+        => IsPlayCompletion(trigger) ? SpellPlayedMoment
             : RuleChoices.Value is { } frame && (frame.CleanupTriggers.Contains(trigger.TriggerId)
                 || trigger.TriggeredByEventKind is "UNIT_DESTROYED" or "EQUIPMENT_DESTROYED" or "CARD_BANISHED"
                     && frame.CleanedUpObjects.Contains(RemovedObjectId(trigger))) ? SpellCleanupMoment
