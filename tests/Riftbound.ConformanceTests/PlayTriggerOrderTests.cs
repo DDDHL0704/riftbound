@@ -109,13 +109,16 @@ public sealed class PlayTriggerOrderTests
         await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds:
             [fiora.TriggerId, gem.TriggerId, karma.TriggerId]));
         Assert.Equal(["KARMA", "GEM", "FIORA"], Chain(game));
-        await Confirm(game, "KARMA", "ALLY");
-        await Confirm(game, "GEM", "ALLY");
+        // 蝾螈已经强力，宝石和增益不会再触发一次菲奥娜。
+        await Confirm(game, "KARMA", "SALAMANDER");
+        await Confirm(game, "GEM", "SALAMANDER");
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["DECLINE"]));
         await game.Top();
+        Assert.Equal(["KARMA"], Chain(game));
         await game.Top();
-        Assert.Equal(1, game.State.CardObjects["ALLY"].BoonCount);
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(1, game.State.CardObjects["SALAMANDER"].BoonCount);
         await game.Replay();
     }
 
