@@ -85,13 +85,13 @@ public sealed partial class CoreRuleEngine
                 var stele = ability.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId;
                 if (!ResourceQuantityRules.TryConversionMaximum(pool, ability.AbilityId, out var maximum, state)) continue;
                 var prefix = ResourceQuantityRules.ConversionPrefix(ability.AbilityId)!;
-                if (!stele && ResourceQuantityRules.CanChooseTraits(pool, maximum))
-                    Add([prefix + ResourceQuantityRules.ByTrait], "横置：" + ResourceQuantityRules.ByTraitLabel);
                 if ((long)maximum + 1 > ResourceQuantityRules.DirectChoiceLimit)
                     Add([prefix + ResourceQuantityRules.ChooseAmountSuffix], $"横置：选择 0–{maximum} 的转换数量");
                 else
                     for (var amount = 0; amount <= maximum; amount++)
                         Add([prefix + amount], stele ? $"横置：将 {amount} 法力转为符能" : $"横置：将 {amount} 符能转为法力", restricted: amount == 0);
+                if (!stele && ResourceQuantityRules.CanChooseTraits(pool, maximum))
+                    Add([prefix + ResourceQuantityRules.ByTrait], "横置：" + ResourceQuantityRules.ByTraitLabel);
             }
             else
             {
