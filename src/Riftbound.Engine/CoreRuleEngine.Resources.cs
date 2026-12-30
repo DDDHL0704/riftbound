@@ -36,7 +36,7 @@ public sealed partial class CoreRuleEngine
         long released = options.Select(option => option.Kind == "SETT"
                 && !option.Payment.StartsWith("RUNE:", StringComparison.Ordinal) ? 1 : option.GenericPowerCost)
             .DefaultIfEmpty().Max();
-        if (optionalAvailable
+        if (optionalAvailable.CanOpen
             && ReplacementResourceActions(ReplacementResourceContext(state, zones, cards, pools, player), player)
                 .Any(action => action.Ability?.AbilityId == P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId))
         {
@@ -197,7 +197,17 @@ public sealed partial class CoreRuleEngine
         }
         else if (P4ActivatedAbilityCatalog.IsResourceConversionEquipmentAbility(ability.AbilityId))
         {
-            if (!TryReadResourceConversionAmount(ability.AbilityId, choices, out var amount))
+            FixedPowerAllocation? allocation = null;
+            int amount;
+            if (ability.AbilityId == P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId
+                && choices.SequenceEqual([P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + ResourceQuantityRules.ByTrait])
+                && ResourceQuantityRules.TryConversionMaximum(pool, ability.AbilityId, out var limit, state)
+                && ResourceQuantityRules.CanChooseTraits(pool, limit))
+            {
+                allocation = ChooseConversionPower(state, intent.PlayerId, source.ObjectId, ability.AbilityId, pool, limit);
+                amount = allocation.Wildcard + allocation.PowerByTrait.Values.Sum();
+            }
+            else if (!TryReadResourceConversionAmount(ability.AbilityId, choices, out amount))
                 return RejectWithCorePrompts(state, "请选择合法的资源转换数量。", ErrorCodes.InvalidTarget);
             if (ability.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId)
             {
@@ -211,7 +221,8 @@ public sealed partial class CoreRuleEngine
                 var plan = new PaymentCostRules.PaymentPlan(
                     PaymentCostRules.BuildPaymentId(state.Tick + 1, "RESOURCE_CONVERSION", intent.PlayerId,
                         command.SourceObjectId, ability.AbilityId),
-                    "RESOURCE_CONVERSION", intent.PlayerId, genericPowerCost: amount, totalPowerCost: amount,
+                    "RESOURCE_CONVERSION", intent.PlayerId, genericPowerCost: allocation?.Wildcard ?? amount,
+                    powerCostByTrait: allocation?.PowerByTrait, totalPowerCost: amount,
                     sourceObjectId: command.SourceObjectId, abilityId: ability.AbilityId,
                     powerPurpose: PowerPaymentPurpose.Other);
                 var paid = PaymentCostRules.TryCommitPayment(plan, state.RunePools, state: state);

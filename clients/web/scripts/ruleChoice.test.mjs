@@ -585,6 +585,8 @@ test("paying by colour asks for plain numbers, and every step can go back", () =
   assert.deepEqual(quantityWords("选择此次支付的符能总量；确认分配前不扣除资源。"), { title: "按颜色分配，共支付几点" });
   assert.deepEqual(quantityWords("此次共支付 3 点符能：选择其中使用的红色符能数量；确认分配前不扣除资源。"), { title: "其中几点用红色符能", note: "共支付 3 点" });
   assert.deepEqual(quantityWords("此次固定支付 2 点符能：选择其中使用的通用符能数量；确认前不扣除资源。"), { title: "其中几点用通用符能", note: "共支付 2 点" });
+  // Power turned into mana by colour (海克斯异常体): the button 0 says by itself that none of it goes.
+  assert.deepEqual(quantityWords("选择转为法力的通用符能数量（0 表示保留）。"), { title: "几点通用符能转为法力" });
   assert.deepEqual(quantityWords("为 冷面摆渡人 分配伤害；剩余 5 点，每名目标至少 1 点。"), { title: "为 冷面摆渡人 分配伤害", note: "剩余 5 点，每名目标至少 1 点。" });
 
   const words = (reason) => ruleChoiceTitle(BARRAGE, reason, objects, []);

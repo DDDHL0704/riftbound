@@ -1176,6 +1176,15 @@ internal static partial class ActionPromptBuilder
         return false;
     }
 
+    // 356.4：须先留出填平法力缺口的份数，只有余额可用于减少符能。
+    private static int ReservedTargetReduction(MatchState state, string player, CardBehaviorDefinition behavior,
+        string? source, CoreRuleEngine.PlayManaCost mana)
+    {
+        var beforeTarget = mana.Total + mana.TargetedManaReduction;
+        var available = PromptAvailableManaWithLuxSpellOnlyResource(state, player, behavior, source, requiredMana: beforeTarget);
+        return Math.Max(0, beforeTarget - available);
+    }
+
     private static bool CanCoverPlayCostSplit(MatchState state, string playerId, CardBehaviorDefinition behavior,
         string? source, int extraMana, int extraPower, string trait, EchoCostRules.Cost? echo, int reducePower, int ward,
         string? destination)
@@ -1190,11 +1199,8 @@ internal static partial class ActionPromptBuilder
         var reserved = 0;
         if (state.PendingEffectPlay is null || legends.Count > 0 || CoreRuleEngine.IsQueuedEffectPlay(state.PendingEffectPlay))
         {
-            // 目标减费可二选一。先留出填平法力缺口的份数，其余才能减符能。
-            var beforeTarget = mana.Total + mana.TargetedManaReduction;
-            var available = PromptAvailableManaWithLuxSpellOnlyResource(state, playerId, behavior, source, requiredMana: beforeTarget);
-            if (available < mana.Total) return false;
-            reserved = Math.Max(0, beforeTarget - available);
+            reserved = ReservedTargetReduction(state, playerId, behavior, source, mana);
+            if (reserved > mana.TargetedManaReduction) return false;
         }
 
         var pool = state.RunePools.GetValueOrDefault(playerId, RunePool.Empty);
