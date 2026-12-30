@@ -96,13 +96,6 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
 
     internal string Status(string handle) => accounts.TryGetValue(handle, out var account) ? account.Presence.Status : Offline;
 
-    internal string? WaitingRoomId(string handle) =>
-        accounts.TryGetValue(handle, out var account) && account.Presence is { Status: Waiting } presence
-            ? presence.RoomId : null;
-
-    internal static bool AvailableForInvite(string status, bool rematch) =>
-        status == Lobby || rematch && status is Waiting or Matchmaking;
-
     internal string FriendStatus(string handle, List<(string Friend, MatchSession Room)>? candidates)
     {
         if (!accounts.TryGetValue(handle, out var account)) return Offline;
@@ -188,13 +181,11 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         EndInvites(handle, "OFFLINE", clients, sends);
     }
 
-    internal void SetRoom(string handle, string connection, IMatchSession? session, bool resultsOnly = false)
+    internal void SetRoom(string handle, string connection, IMatchSession? session)
     {
         if (!accounts.TryGetValue(handle, out var account) || !account.Rooms.ContainsKey(connection)) return;
         account.Rooms[connection] = session;
-        if (session is null || resultsOnly) return;
-        account.AssignedRoom = null;
-        ClearMatchmaking(handle);
+        if (session is { Status: not MatchStatuses.Finished }) account.AssignedRoom = null;
     }
 
     internal bool ClearRoomIfMatches(string handle, string connection, string roomId)
@@ -264,6 +255,8 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
             account.FriendPresence = (status, roomId);
             NotifyFriends([handle], clients, sends);
         }
+        // Leaving the result screen keeps LOBBY status. Only the last tab at that table ends a rematch.
+        if (status == Lobby && invites.Count != 0) EndInvites(handle, "CANCELLED", clients, sends, leftRoomOnly: true);
         // Withdraw a previously visible row once. Hidden accounts still leave invitations when busy.
         var visible = account.Privacy.ShowInOnlineList ? publicStatus : null;
         if (visible != account.PublishedStatus)
@@ -275,7 +268,7 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
                 logger?.LogInformation("Lobby presence {Status} in room {RoomId} for {PlayerId}", visible, roomId, handle);
             sends.Start(() => clients.Group(AllAccounts).Presence(new(handle, visible ?? Offline)));
         }
-        if (invites.Count != 0) EndInvites(handle, "CANCELLED", clients, sends, status);
+        if (status != Lobby && invites.Count != 0) EndInvites(handle, "CANCELLED", clients, sends);
     }
 
     internal PendingInvite AddInvite(string from, string to, InviteOptionsDto options, RematchDto? rematch = null)
@@ -303,14 +296,12 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
             FinishInvite(invite, "EXPIRED", clients, sends);
     }
 
-    private void EndInvites(string handle, string outcome, IHubClients<IGameClient> clients, ClientSends sends, string status = Offline)
+    private void EndInvites(string handle, string outcome, IHubClients<IGameClient> clients, ClientSends sends, bool leftRoomOnly = false)
     {
         var now = clock.GetUtcNow();
         foreach (var invite in invites.Values.Where(invite => !invite.Accepting && (invite.Message.From == handle || invite.To == handle)).ToArray())
         {
-            var source = invite.Message.Rematch;
-            if (AvailableForInvite(status, source is not null) && (source is null || AtFinishedRoom(handle, source.RoomId)))
-                continue;
+            if (leftRoomOnly && (invite.Message.Rematch is not { } source || AtFinishedRoom(handle, source.RoomId))) continue;
             FinishInvite(invite, invite.Message.ExpiresAtUtc <= now ? "EXPIRED" : outcome, clients, sends);
         }
     }

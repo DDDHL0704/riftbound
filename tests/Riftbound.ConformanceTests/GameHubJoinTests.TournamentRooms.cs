@@ -448,6 +448,16 @@ public sealed partial class GameHubJoinTests
         }
 
         await Play(state, state.Pairings[1]);
+        var resultSeat = FirstSeat(hubs[rejoining]);
+        await hubs[rejoining].OnDisconnectedAsync(null);
+        const string afterMatch = "RB-WAIT-AFTER-MATCH";
+        await run.Registry.GetOrCreatePlayerRoomAsync(afterMatch, default);
+        await tournament.Hub(rejoining, "-phone").JoinRoom(afterMatch, rejoining);
+        hubs[rejoining] = tournament.Hub(rejoining, "-results");
+        await hubs[rejoining].Reconnect(reconnectMatch.RoomId, rejoining, resultSeat.ReconnectToken);
+        Assert.True(tournament.Connections.IsConnectionInRoom(rejoining + "-results", reconnectMatch.RoomId));
+        Assert.True(tournament.Connections.IsConnectionInRoom(rejoining + "-phone", afterMatch));
+
         tournament.Clock.Advance(TimeSpan.FromMinutes(9));
         await tournament.Service.SweepAsync(default);
         state = (await run.Store.FindAsync(state.Id, default))!;

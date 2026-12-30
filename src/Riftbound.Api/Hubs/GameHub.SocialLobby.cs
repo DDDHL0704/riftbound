@@ -92,7 +92,7 @@ public sealed partial class GameHub
                 || players.Count != 2 || !players.Contains(from))
                 return InviteRejected(ErrorCodes.RematchUnavailable);
             var target = players.Single(player => player != from);
-            if (CheckInvite(from, target, sends, rematch: true) is { } error) return InviteRejected(error);
+            if (CheckInvite(from, target, sends) is { } error) return InviteRejected(error);
             if (!AtResultScreen(target, roomId)) return InviteRejected(ErrorCodes.RematchUnavailable);
 
             if (socialLobby.IncomingRematch(target, from, roomId) is not { } reverse)
@@ -115,11 +115,11 @@ public sealed partial class GameHub
     private bool AtResultScreen(string handle, string roomId) =>
         socialLobby!.AtFinishedRoom(handle, roomId) && playerConnections?.IsInRoom(handle, roomId) != false;
 
-    private string? CheckInvite(string from, string target, ClientSends sends, bool rematch = false)
+    private string? CheckInvite(string from, string target, ClientSends sends)
     {
         var status = socialLobby!.Status(target);
         if (status == "OFFLINE") return ErrorCodes.PlayerOffline;
-        if (!SocialLobby.AvailableForInvite(status, rematch) || !SocialLobby.AvailableForInvite(socialLobby.Status(from), rematch))
+        if (status != SocialLobby.Lobby || socialLobby.Status(from) != SocialLobby.Lobby)
             return ErrorCodes.PlayerBusy;
         socialLobby.ExpireInvites(Clients, sends);
         return socialLobby.HasOutgoingInvite(from) ? ErrorCodes.InvitePending : null;
@@ -140,8 +140,7 @@ public sealed partial class GameHub
         ResolveInviteAsync(inviteId, respond: false, accept: false);
 
     private bool CanAcceptInvite(SocialLobby.PendingInvite invite) =>
-        SocialLobby.AvailableForInvite(socialLobby!.Status(invite.Message.From), invite.Message.Rematch is not null)
-        && SocialLobby.AvailableForInvite(socialLobby.Status(invite.To), invite.Message.Rematch is not null)
+        socialLobby!.Status(invite.Message.From) == SocialLobby.Lobby && socialLobby.Status(invite.To) == SocialLobby.Lobby
         && (invite.Message.Rematch is not { } source
             || AtResultScreen(invite.Message.From, source.RoomId) && AtResultScreen(invite.To, source.RoomId));
 
@@ -153,8 +152,6 @@ public sealed partial class GameHub
         SocialLobby.PendingInvite invite;
         IDisposable? operation;
         bool allowSpectators;
-        string[] participants;
-        var waitingRooms = new List<(string Player, string Room)>();
         string handle;
         using (await EnterSocialLobbyAsync())
         {
@@ -178,20 +175,16 @@ public sealed partial class GameHub
                 return new(inviteId, null, ErrorCode: ErrorCodes.PlayerBusy);
             }
             invite = pending;
-            participants = [invite.Message.From, invite.To];
             allowSpectators = invite.Message.Options.AllowSpectators;
             // Either player can turn off matching spectators while a rematch invitation is pending.
             if (invite.Message.Rematch is { } source)
-            {
                 allowSpectators &= lobby.FinishedRoom(handle, source.RoomId) is { } original
                     && lobby.RematchAllowsSpectators(original, invite.Message.From, invite.To);
-                foreach (var player in participants)
-                    if (lobby.WaitingRoomId(player) is { } waiting) waitingRooms.Add((player, waiting));
-            }
             invite.Accepting = true;
         }
 
         var roomId = RoomCodeGenerator.NewRoomId();
+        string[] participants = [invite.Message.From, invite.To];
         IMatchSession? session = null;
         try
         {
@@ -199,21 +192,12 @@ public sealed partial class GameHub
             {
                 RewindAllowed = true, PrivatePlayerIds = participants, AllowSpectators = allowSpectators
             };
-            using var roomOperation = await sessions.RoomOperations.BeginAsync(CancellationToken.None,
-                waitingRooms.Select(waiting => waiting.Room).Append(roomId).ToArray());
-            if (waitingRooms.Count != 0)
-            {
-                // A third player may have taken the open seat before we got the room locks.
-                using var check = await EnterSocialLobbyAsync(CancellationToken.None);
-                if (!CanAcceptInvite(invite)) return new(inviteId, null, ErrorCode: ErrorCodes.PlayerBusy);
-            }
+            using var roomOperation = await sessions.RoomOperations.BeginAsync(CancellationToken.None, roomId);
             var room = await sessions.CreatePairAsync(roomId, options, invite.Message.From, invite.To, CancellationToken.None);
             session = room.Session;
             if (invite.Message.Options.TwoPlayerDraft)
                 logger?.LogInformation("Created invited draft {RoomId} from {SourceRoomId} for {FirstPlayer} and {SecondPlayer}",
                     roomId, invite.Message.Rematch?.RoomId, invite.Message.From, invite.To);
-            foreach (var (player, waiting) in waitingRooms)
-                await LeaveAfterEntryAsync(waiting, player, sends, roomId);
             foreach (var participant in participants)
                 ForgetQueues(participant, matchmakingQueue, rankedQueue);
             using var lobbyEntry = await EnterSocialLobbyAsync(CancellationToken.None);

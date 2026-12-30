@@ -49,6 +49,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(waiting is null ? "BUSY" : "WAITING",
             Assert.Single((await bob.ListOnlinePlayers()).Players, p => p.Handle == "alice").Status);
 
+        Assert.Equal(ErrorCodes.PlayerBusy, (await bob.InviteRematch(source)).ErrorCode);
         if (waiting is not null)
         {
             Assert.Equal(waiting, Assert.Single(await bob.ListPublicMatches()).RoomId);
@@ -68,53 +69,40 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(ErrorCodes.PlayerBusy, (await page.InviteRematch(source)).ErrorCode);
     }
 
-    [Fact]
-    public async Task OnlyAnAcceptedRematchClosesTheOtherWaitingRoomAndLeavesTheQueue()
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ReturningFromWaitingRoomOnlyClosesItWhenTheLastConnectionLeaves(bool reconnect, bool shared)
     {
         var (fixture, alice, bob, source, _) = await FinishForRematch(new());
-        var phone = await SignInOnDevice(fixture, "alice", "phone");
-        var waiting = Assert.IsType<CreatePublicMatchResultDto>(await phone.CreatePublicMatch("alice")).Match.RoomId;
-        var tablet = await SignInOnDevice(fixture, "bob", "tablet");
-        var deck = await QueueDeckAsync();
-        Assert.Equal(MatchmakingStates.Queued, (await tablet.EnqueueMatchmaking("bob", deck)).State);
-        var (carol, _) = await fixture.Register("carol");
-        Assert.Equal(ErrorCodes.PlayerBusy, (await carol.InvitePlayer("alice", new())).ErrorCode);
+        var seat = FirstSeat(alice);
+        var waiting = Assert.IsType<CreatePublicMatchResultDto>(await alice.CreatePublicMatch("alice")).Match.RoomId;
+        if (shared)
+        {
+            var phone = await SignInOnDevice(fixture, "alice", "phone");
+            await phone.JoinRoom(waiting, "alice");
+            Assert.True(fixture.Connections.IsConnectionInRoom("phone", waiting));
+        }
 
-        await alice.JoinRoom(source, "alice");
-        var first = await alice.InviteRematch(source);
-        Assert.True(first.Accepted);
-        Assert.Equal("DECLINED", (await bob.RespondInvite(first.InviteId!, false)).Outcome);
-        var second = await alice.InviteRematch(source);
-        Assert.True(second.Accepted);
-        Assert.Equal(waiting, Assert.Single(await carol.ListPublicMatches()).RoomId);
-        Assert.Equal("BUSY", Assert.Single((await carol.ListOnlinePlayers()).Players, p => p.Handle == "bob").Status);
-
-        var result = await bob.RespondInvite(second.InviteId!, true);
-        Assert.Equal("ACCEPTED", result.Outcome);
-        Assert.Null(await fixture.Sessions.FindAsync(waiting, default));
-        Assert.False(fixture.Connections.IsInRoom("alice", waiting));
-        Assert.Empty(await carol.ListPublicMatches());
-        Assert.Equal(MatchmakingStates.Queued, (await carol.EnqueueMatchmaking("carol", deck)).State);
-        var next = Assert.IsType<string>(result.RoomId);
-        await alice.JoinRoom(next, "alice");
-        await bob.JoinRoom(next, "bob");
-        Assert.True(fixture.Connections.IsInRoom("alice", next));
-        Assert.True(fixture.Connections.IsInRoom("bob", next));
-    }
-
-    [Fact]
-    public async Task AWaitingRoomThatFillsBeforeRematchAcceptanceKeepsBothPlayers()
-    {
-        var (fixture, alice, bob, source, _) = await FinishForRematch(new());
-        var phone = await SignInOnDevice(fixture, "alice", "phone");
-        var waiting = Assert.IsType<CreatePublicMatchResultDto>(await phone.CreatePublicMatch("alice")).Match.RoomId;
-        var (carol, _) = await fixture.Register("carol");
-        var invite = await bob.InviteRematch(source);
-        Assert.True(invite.Accepted);
-        await carol.JoinRoom(waiting, "carol");
-        Assert.Equal(ErrorCodes.InviteNotFound, (await alice.RespondInvite(invite.InviteId!, true)).ErrorCode);
-        Assert.True(fixture.Connections.IsInRoom("alice", waiting));
-        Assert.True(fixture.Connections.IsInRoom("carol", waiting));
+        if (reconnect)
+            await alice.Reconnect(source, "alice", seat.ReconnectToken);
+        else
+            await alice.JoinRoom(source, "alice");
+        Assert.True(fixture.Connections.IsConnectionInRoom("alice", source));
+        if (shared)
+        {
+            Assert.Equal(waiting, Assert.Single(await bob.ListPublicMatches()).RoomId);
+            Assert.True(fixture.Connections.IsConnectionInRoom("phone", waiting));
+            await bob.JoinRoom(waiting, "bob");
+            Assert.True(fixture.Connections.IsInRoom("bob", waiting));
+        }
+        else
+        {
+            Assert.Null(await fixture.Sessions.FindAsync(waiting, default));
+            Assert.Equal(MatchmakingStates.Queued, (await alice.EnqueueMatchmaking("alice", await QueueDeckAsync())).State);
+        }
     }
 
     [Fact]
