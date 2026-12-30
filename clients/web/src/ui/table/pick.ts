@@ -498,8 +498,9 @@ function sharedPlaces(perTarget: Record<string, Choice[]>, ids: string[]) {
 /**
  * A step's choices that go with the places of the targets chosen so far, where the server lists each target's
  * places: where moving targets can all go (#478), or the battlefield all targets must share (灼热焦土). A target
- * must still share a place with the earlier ones, and the place chosen must suit them all. Targets that each go their
- * own way (虚空来袭) share nothing: a move takes the places of the unit chosen right before it.
+ * must still share a place with the earlier ones, and the place chosen must suit them all. Where the server names the one
+ * target that moves (升龙踢 stuns the other), only that one counts. Targets that each go their own way (虚空来袭) share
+ * nothing: a move takes the places of the unit chosen right before it.
  */
 export function placeFiltered(pick: Chosen, step: ActionStep | undefined, choices: Choice[]): Choice[] {
   const { action, sel } = chosenFor(pick, step);
@@ -509,11 +510,14 @@ export function placeFiltered(pick: Chosen, step: ActionStep | undefined, choice
   }
   const perTarget: Record<string, Choice[]> | null = action.requirement?.destinationChoicesByTargetObjectId ?? null;
   if (!perTarget || (step?.role !== "target" && step?.role !== "destination")) return choices;
-  const placed = sel.targets.filter((id) => perTarget[id]);
+  const only: number | null = action.requirement?.movementTargetIndex ?? null;
+  const counts = (index: number) => only === null || index === only;
+  const placed = sel.targets.filter((id, i) => counts(i) && perTarget[id]);
   if (step.role === "destination") {
     const shared = sharedPlaces(perTarget, placed);
     return shared ? choices.filter((c) => shared.has(c.id)) : choices;
   }
+  if (!counts(sel.targets.length)) return choices;
   return choices.filter((c) => !perTarget[c.id] || (sharedPlaces(perTarget, [...placed, c.id])?.size ?? 0) > 0);
 }
 
