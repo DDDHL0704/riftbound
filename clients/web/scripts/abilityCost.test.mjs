@@ -177,3 +177,19 @@ test("mana turned into power beyond what the pool has is made up from runes, and
   // Power into mana (海克斯异常体) costs no mana, and no rune is listed for it.
   assert.deepEqual(sent(convert(3, 0, [], { availablePower: 3 }), 3), [amount(3)]);
 });
+
+test("the colours to turn into mana are one more choice beside the amounts, never along with one", () => {
+  // 海克斯异常体 itself, and 黑默丁格 with its skill, while the pool has power of more than one kind.
+  for (const [prefix, words] of [["CONVERT_GENERIC_POWER_TO_MANA:", "转换任意特性符能为法力"], ["BORROWED_CONVERSION:", "选择资源转换数量"]]) {
+    const byColour = { id: `${prefix}BY_TRAIT`, label: "自选转为法力的符能颜色和数量" };
+    const pick = ability({ availableMana: 0, availablePower: 2, requiredOptionalCostChoiceCount: 1, optionalCostChoices: [...[0, 1, 2].map((n) => ({ id: prefix + n, label: `${words}：${n}` })), byColour] });
+    const [step] = pick.action.steps;
+    // The step is still named after the amounts.
+    assert.deepEqual([pick.action.steps.length, step.label, step.choices.at(-1)], [1, words, byColour]);
+    const sent = (from, id) => { const { action, sel } = aim(from, id); return buildCommand(action, sel).optionalCosts; };
+    assert.deepEqual([sent(pick, byColour.id), sent(pick, `${prefix}2`)], [[byColour.id], [`${prefix}2`]]);
+    // Taken back for the other, only the later choice is sent.
+    assert.deepEqual([sent(rewind(aim(pick, `${prefix}2`), 0), byColour.id), sent(rewind(aim(pick, byColour.id), 0), `${prefix}1`)], [[byColour.id], [`${prefix}1`]]);
+    assert.deepEqual(conversionTaps(pick.action, byColour.id), []);
+  }
+});
