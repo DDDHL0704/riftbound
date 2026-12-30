@@ -215,12 +215,12 @@ public sealed partial class CoreRuleEngine
                 .Select(rule => new CapturedLocalRecallSource(new(source.ObjectId, source.ObjectGeneration), rule)))
             .ToArray();
 
-    // 479.3.c、719.1：单位装备换面后仍可能由贴附文字提供替换，摧毁的依然是宿主。
-    private static string? EquipmentRecallText(IReadOnlyDictionary<string, PlayerZones> zones,
-        IReadOnlyDictionary<string, CardObjectState> cards, CardObjectState gear)
-        => AttachedRuleTextRules.Instances(zones, cards, gear).FirstOrDefault(rule =>
+    // 479.3.c、719.1：只要仍贴附，宿主失去装备类型也保留文字。370.2 限制的是每一份替换效果。
+    private static IEnumerable<RuleTextInstance> EquipmentRecallTexts(IReadOnlyDictionary<string, PlayerZones> zones,
+        IReadOnlyDictionary<string, CardObjectState> cards, CardObjectState host)
+        => AttachedRuleTextRules.Instances(zones, cards, host).Where(rule =>
             CardReplacementSpecRules.TryGetReplacement(rule.CardNo,
-                CardReplacementSpecRules.IsFriendlyUnitDestroyedDestroySourceRecallExhaustedReplacement, out _))?.CardNo;
+                CardReplacementSpecRules.IsFriendlyUnitDestroyedDestroySourceRecallExhaustedReplacement, out _));
 
     // 357.1–2：在副本中先付资源，再判断摧毁替换。只看能否留下目标，不展开玩家的选择树。
     internal static bool CanKeepAssemblyTarget(MatchState state, string player, string source,
@@ -230,8 +230,7 @@ public sealed partial class CoreRuleEngine
         var host = state.CardObjects[target];
         var releasesHost = host.EquipmentControl?.Grants.Any(g => g.Source.ObjectId == cost) == true;
         if (!releasesHost && target != cost && host.AttachedToObjectId != cost
-            && (!host.Tags.Contains(CardObjectTags.EquipmentCard)
-                || EquipmentRecallText(state.PlayerZones, state.CardObjects, host) is null)) return true;
+            && !EquipmentRecallTexts(state.PlayerZones, state.CardObjects, host).Any()) return true;
         var amounts = EquipmentCosts(state, profile, state.CardObjects[target]);
         var pool = state.RunePools.GetValueOrDefault(player, RunePool.Empty);
         var missing = PaymentCostRules.PowerDeficit(PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.Equipment),
@@ -404,11 +403,10 @@ public sealed partial class CoreRuleEngine
         optionalPowerRecall = default;
         var label = CardBehaviorRegistry.TryGetByCardNo(unit.CardNo ?? "", out var behavior) ? behavior.DisplayName : unit.CardNo ?? target;
         string Key(string kind, string source) => $"{kind}:{source}:{cards[source].ObjectGeneration}";
-        void Add(string kind, string source, string text, bool optional = false, string payment = "", int genericPowerCost = 0,
-            string? ruleCardNo = null)
+        void Add(string kind, string source, string text, bool optional = false, string payment = "", int genericPowerCost = 0)
             => options.Add(new(new($"{kind}:{target}" + (source == target && kind is "BANISH" or "RECALL" ? "" : $":{source}")
                 + (payment.Length > 0 ? ":" + payment : ""), $"{label}（{target}）：{text}", [target, source]),
-                target, source, kind, Key(kind, source), ruleCardNo ?? cards[source].CardNo ?? "", optional, payment, genericPowerCost));
+                target, source, kind, Key(kind, source), cards[source].CardNo ?? "", optional, payment, genericPowerCost));
         if (unit.UntilEndOfTurnEffects.Contains(RecallToBaseExhaustedIfDestroyedThisTurnEffectId))
             Add("RECALL", target, "应用本回合效果，移除伤害并休眠召回");
         if (unit.UntilEndOfTurnEffects.Contains(BanishIfDestroyedThisTurnEffectId))
@@ -430,10 +428,18 @@ public sealed partial class CoreRuleEngine
                 target, gear.ObjectId, "ATTACHED_GEAR", $"ATTACHED_GEAR:{target}:{unit.ObjectGeneration}:{gear.ObjectId}:{gear.ObjectGeneration}:{gear.AttachmentRevision}", gear.CardNo!));
         }
         foreach (var source in zones[player].Base.Concat(zones[player].Battlefields).Distinct().Order(StringComparer.Ordinal)) {
-            if (!cards.TryGetValue(source, out var gear) || gear.IsFaceDown
-                || !gear.Tags.Contains(CardObjectTags.EquipmentCard) || EffectiveFieldControllerId(zones, source, gear) != player
-                || EquipmentRecallText(zones, cards, gear) is not { } ruleCardNo) continue;
-            Add("GEAR", source, $"由中娅沙漏（{source}）替换，摧毁沙漏并休眠召回", ruleCardNo: ruleCardNo);
+            if (!cards.TryGetValue(source, out var host) || host.IsFaceDown
+                || !(host.Tags.Contains(CardObjectTags.EquipmentCard) || host.Tags.Contains(CardObjectTags.UnitCard))
+                || EffectiveFieldControllerId(zones, source, host) != player) continue;
+            var index = 0;
+            foreach (var rule in EquipmentRecallTexts(zones, cards, host))
+            {
+                index++;
+                var id = $"GEAR:{target}:{source}" + (index == 1 ? "" : $":{index}");
+                var copy = index == 1 ? "" : $"第 {index} 份";
+                options.Add(new(new(id, $"{label}（{target}）：由中娅沙漏（{source}）{copy}替换，摧毁沙漏并休眠召回", [target, source]),
+                    target, source, "GEAR", $"{Key("GEAR", source)}:{rule.Id}", rule.CardNo));
+            }
         }
         AddPaidRecallOptions(state, zones, cards, pools, target, player, declinedOptional, options, ref optionalAvailable);
         optionalPowerRecall.Red = optionalAvailable;

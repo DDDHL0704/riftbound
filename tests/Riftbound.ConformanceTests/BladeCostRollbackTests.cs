@@ -34,9 +34,10 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         => Assert.IsAssignableFrom<IReadOnlyDictionary<string, string[]>>(BladeRequirement(game)["additionalCostChoiceIdsByTargetObjectId"]);
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ChangedEquipmentReplacesDestructionOnlyWithTheRetainedText(bool retain)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ChangedEquipmentReplacesDestructionOnlyWithTheRetainedText(bool retain, bool reassign)
     {
         var state = Put(OriannaLegendEquipmentUnitTests.Position(), "GLASS", "OGN·077/298", "P1", "BASE");
         state = Put(Put(state, "BLADE", "SFD·178/221", "P1", "BASE"), "SPECTACLES", "VEN·137", "P1", "BASE");
@@ -58,6 +59,16 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await game.Top();
         await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["COPY:ALLY"]));
         Assert.Equal("OGN·219/298", game.State.CardObjects["GLASS"].CardNo);
+        if (reassign)
+        {
+            await OriannaLegendEquipmentUnitTests.NextOwnMain(game);
+            await OriannaLegendEquipmentUnitTests.Select(game, "SECOND");
+            await OriannaLegendEquipmentUnitTests.Pay(game);
+            await game.Top();
+            Assert.DoesNotContain(CardObjectTags.EquipmentCard, game.State.CardObjects["GLASS"].Tags);
+            Assert.Equal("GLASS", game.State.CardObjects["SONG"].AttachedToObjectId);
+            await game.ColdCheckpoint();
+        }
 
         const string cost = "DESTROY_FRIENDLY_UNIT:ALLY";
         var survivor = retain ? "ALLY" : "GLASS";

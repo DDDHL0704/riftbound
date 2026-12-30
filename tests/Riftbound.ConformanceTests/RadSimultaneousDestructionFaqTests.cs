@@ -17,6 +17,36 @@ public sealed class RadSimultaneousDestructionFaqTests
         RuneTrait.Red, RuneTrait.Green, RuneTrait.Blue, RuneTrait.Yellow, RuneTrait.Orange, RuneTrait.Purple];
 
     [Theory]
+    [InlineData("GEAR:ALLY:H1")]
+    [InlineData("GEAR:ALLY:H1:2")]
+    public async Task EachHourglassTextCanReplaceOnceInTheSameChain(string first)
+    {
+        var game = await Position(includeSecondHourglass: true, withSong: true);
+        await AnimateWithTwoLegendIncarnations(game, "H1", "H2");
+        await EnsureMana(game, 1);
+        await game.Act("P1", new AssembleEquipmentCommand("SONG", "H1", ["ASSEMBLE_GREEN", "RECYCLE_RUNE:GREEN"]));
+        await game.Top();
+        await PlayWithPrintedResources(game, "DESTROY_ONE", ["ALLY"]);
+        await game.Top();
+        var choices = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request.Options;
+        Assert.Equal(["GEAR:ALLY:H1", "GEAR:ALLY:H1:2", "GEAR:ALLY:H2"], choices.Select(c => c.Id));
+        await game.ColdCheckpoint();
+        await ChooseReplacement(game, first);
+        await game.ColdCheckpoint();
+        await ChooseReplacement(game, "GEAR:H1:H2");
+
+        // H1 的另一份文字自动救下 H2，三份文字各用一次后只有 H1 被摧毁。
+        Assert.Null(game.State.PendingRuleChoice);
+        Assert.Contains("H1", game.State.PlayerZones["P1"].Graveyard);
+        Assert.All(new[] { "H2", "ALLY" }, id => {
+            Assert.Contains(id, game.State.PlayerZones["P1"].Base);
+            Assert.True(game.State.CardObjects[id].IsExhausted);
+        });
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task TwoActuallyAnimatedHourglassesFollowTheControllerChosenReplacementOrder(bool destroyBoth)
@@ -251,7 +281,7 @@ public sealed class RadSimultaneousDestructionFaqTests
     }
 
     private static async Task<Driver> Position(
-        bool includeSecondHourglass = false, bool includeSoraka = false, bool includeInventor = false)
+        bool includeSecondHourglass = false, bool includeSoraka = false, bool includeInventor = false, bool withSong = false)
     {
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
         var deck = PreconstructedDeckCatalog.Build(catalog).Single(item => item.Id == "jhin-lowcurve").Decklist;
@@ -268,12 +298,18 @@ public sealed class RadSimultaneousDestructionFaqTests
         state = Put(state, "RETURN2", "OGN·104/298", "P1", "HAND");
         state = Put(state, "H1", Hourglass, "P1", "BASE");
         if (includeSecondHourglass) state = Put(state, "H2", Hourglass, "P1", "BASE");
+        if (withSong)
+        {
+            state = Put(state, "ALLY", "OGN·219/298", "P1", "BASE");
+            state = Put(state, "SONG", "SFD·059/221", "P1", "BASE");
+        }
         if (includeSoraka) state = Put(state, "S", "SFD·173/221", "P1", "HAND");
         if (includeInventor) state = Put(state, "INVENTOR", "RAD·105/167", "P1", "BASE");
         state = Put(state, "DESTROY", "UNL-180/219", "P1", "HAND");
         state = Put(state, "DESTROY_ONE", "OGN·229/298", "P1", "HAND");
         for (var i = 0; i < 16; i++)
             state = Put(state, "RUNE-" + i, i < 6 ? "UNL-R06" : i < 11 ? "UNL-R02" : "UNL-R03", "P1", "BASE");
+        if (withSong) state = Put(state, "GREEN", "UNL-R02", "P1", "BASE");
         return new Driver(state with
         {
             PlayerDecklists = new Dictionary<string, OfficialDecklist> { ["P1"] = deck },
