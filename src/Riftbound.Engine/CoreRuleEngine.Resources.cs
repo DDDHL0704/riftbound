@@ -36,7 +36,7 @@ public sealed partial class CoreRuleEngine
         long released = options.Select(option => option.Kind == "SETT"
                 && !option.Payment.StartsWith("RUNE:", StringComparison.Ordinal) ? 1 : option.GenericPowerCost)
             .DefaultIfEmpty().Max();
-        if (optionalAvailable
+        if (optionalAvailable.CanOpen
             && ReplacementResourceActions(ReplacementResourceContext(state, zones, cards, pools, player), player)
                 .Any(action => action.Ability?.AbilityId == P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId))
         {
