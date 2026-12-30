@@ -60,6 +60,8 @@ const CARDS = {
   卡牌骗术: spell(1, "{{迅捷}}（可在你的回合或法术对决中打出。）\n查看你主牌堆顶部的三张牌。选择其中一张加入手牌，并回收其余的卡牌。"),
   月神恩赐: spell(3, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n弃置一张手牌，然后抽两张牌。"),
   强制征召: spell(5, "你可以选择消耗5经验，作为打出此牌的额外费用。\n选择战场上一名不高于3{{S}}的敌方单位。如果你支付了该额外费用，则改为选择战场上的任意一名敌方单位。你获得其控制权、将其变为休眠状态、并将其召回。"),
+  恶意收购: { category: "专属法术", cost: 5, effect: "{{待命}}（支付{{A}}正面朝下放置此牌，之后可支付{{0}}将其当作反应牌打出。）\n获得战场上一名敌方单位的控制权。让其变为活跃状态。（如果该战场上存在其他敌方单位，则开始战斗。否则征服此战场。）\n回合结束时，失去该单位的控制权，然后将它召回。（把它送回基地，此行动不算作移动。）" },
+  据为己有: spell(8, "{{迅捷}}（可在你的回合或法术对决中打出。）\n选择战场上的一名敌方单位，获得它的控制权并将其召回。（将其送到你的基地。此动作不被视为移动。）"),
   择日再战: spell(1, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n让一名友方单位返回其所属的手牌，然后让其拥有者召出一枚休眠的符文。"),
   强买强卖: spell(2, "{{反应}}（可在任意时机打出，甚至先于其他法术和技能的结算。）\n{{回响2}}（你可以选择支付此额外费用，以重复此法术效果。）\n选择一个法术，除非其控制者选择支付{{2}}，否则无效化该法术。"),
 };
@@ -116,6 +118,8 @@ test("the place chosen is one every target can move to", () => {
   assert.deepEqual(plays({ ...move, minTargetCount: 2, maxTargetCount: 2, targetChoicesByIndex: { 0: list("U1"), 1: list("U3") } }), [["U1", "U3", far]]);
   // U3 cannot go where U2 goes, so U1 goes with it.
   assert.deepEqual(plays({ ...move, minTargetCount: 2, maxTargetCount: 2, targetChoicesByIndex: { 0: list("U2"), 1: list("U3", "U1") } }), [["U2", "U1", near]]);
+  // Where only the first of them moves (升龙踢), the second has no say.
+  assert.deepEqual(plays({ ...move, movementTargetIndex: 0, minTargetCount: 2, maxTargetCount: 2, targetChoicesByIndex: { 0: list("U2"), 1: list("U3") } }), [["U2", "U3", near]]);
 });
 
 test("asked for a unit, the computer loses its weakest and sends the other player's strongest back to hand", () => {
@@ -697,7 +701,7 @@ test("its own unit is not hurt to bring the price of a spell down", () => {
 });
 
 test("a target that takes an extra cost has it paid, and any other goes without", () => {
-  // Only 乙's V is above the 3 might 强制征召 takes at no more than its price. The easy computer is the one that plays it.
+  // Only 乙's V is above the 3 might 强制征召 takes at no more than its price. The easy computer takes either.
   const drafts = (byTarget, ...ids) => {
     const [cmd] = casts("强制征召", { ...upTo(1, ...ids), minTargetCount: 1, optionalCostChoices: list("SPEND_EXPERIENCE:5"), targetPayment: byTarget && { requiredOptionalCostsByTargetObjectId: byTarget } }, "easy");
     return [...cmd.targetObjectIds, ...cmd.optionalCosts].join();
@@ -705,6 +709,13 @@ test("a target that takes an extra cost has it paid, and any other goes without"
   const above = { V: ["SPEND_EXPERIENCE:5"] };
   assert.deepEqual([drafts(above, "V"), drafts(above, "W"), drafts(undefined, "V")], ["V,SPEND_EXPERIENCE:5", "W", "V"]);
   assert.deepEqual([...new Set(Array.from({ length: 60 }, () => drafts(above, "V", "W")))].sort(), ["V,SPEND_EXPERIENCE:5", "W"]);
+});
+
+test("a spell that takes control of a unit goes at the other player's strongest", () => {
+  for (const name of ["强制征召", "恶意收购", "据为己有"]) {
+    assert.deepEqual(targets(casts(name, { ...upTo(1, "U3", "V", "W"), minTargetCount: 1 })), [["W"]], name);
+    assert.deepEqual(casts(name, { ...upTo(1, "U3"), minTargetCount: 1 }), [], name);
+  }
 });
 
 test("a second target a spell can do without is still left out", () => {

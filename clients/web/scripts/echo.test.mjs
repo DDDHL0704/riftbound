@@ -234,6 +234,36 @@ test("an echo that moves two units asks where each of its own goes", () => {
   assert.deepEqual(repeats(answer(other, F2)).map((r) => [r.targetObjectIds, r.movementDestinations]), [[["U2", "V"], [HOME, F2]]]);
 });
 
+/* 升龙踢 with 6 experience: an enemy unit to move, then one to stun. V is at F1, W at F2 and X in 乙's base. */
+const kick = {
+  cardNo: "UNL-038/219",
+  minTargetCount: 2,
+  maxTargetCount: 2,
+  targetScopeLabel: "敌方单位",
+  allowsRepeatedTargets: true,
+  targetChoicesByIndex: { 0: list("V", "W", "X"), 1: list("V", "W", "X") },
+  destinationLabel: "移动目的地",
+  destinationChoices: list(AWAY, F1, F2),
+  destinationChoicesByTargetObjectId: { V: list(F2), W: list(AWAY, F1), X: list(F1, F2) },
+  movementTargetIndex: 0,
+  ...echo("ECHO"),
+};
+
+test("only the target that moves says where to, in the play and in its echo", () => {
+  const moved = answer(play([kick]), "V");
+  // W and V can go to no place in common, and the unit moved may be the one stunned.
+  assert.deepEqual(offered(moved), ["V", "W", "X"]);
+  const aimed = answer(moved, "W");
+  assert.deepEqual([now(aimed).role, offered(aimed)], ["destination", [F2]]);
+  const asked = answer(tick(answer(aimed, F2), "ECHO"), "W", "V");
+  assert.deepEqual([now(asked).role, offered(asked)], ["destination", [AWAY, F1]]);
+  const command = sent(answer(asked, F1));
+  assert.deepEqual([command.targetObjectIds, command.destination], [["V", "W"], F2]);
+  assert.deepEqual(command.repeatChoices.map((r) => [r.targetObjectIds, r.destination]), [[["W", "V"], F1]]);
+  // Where the server names no such target, all of them move.
+  assert.deepEqual(offered(answer(play([{ ...kick, movementTargetIndex: null }]), "V")), ["V", "X"]);
+});
+
 /* 炫音返场 with an echo from 预时之门: two effects, which may take the same unit. */
 const GRANTED = "ECHO:GRANTED:1";
 const encore = (...units) => ({
