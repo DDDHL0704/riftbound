@@ -224,7 +224,8 @@ public sealed partial class CoreRuleEngine
 
     // 357.1–2：在副本中先付资源，再判断摧毁替换。只看能否留下目标，不展开玩家的选择树。
     internal static bool CanKeepAssemblyTarget(MatchState state, string player, string source,
-        AssembleEquipmentProfile profile, string target, string cost, out bool needsTap)
+        AssembleEquipmentProfile profile, string target, string cost, out bool needsTap,
+        RenektonPaymentChoice? legend = null)
     {
         needsTap = false;
         var host = state.CardObjects[target];
@@ -232,12 +233,17 @@ public sealed partial class CoreRuleEngine
         if (!releasesHost && target != cost && host.AttachedToObjectId != cost
             && (!host.Tags.Contains(CardObjectTags.EquipmentCard)
                 || EquipmentRecallText(state.PlayerZones, state.CardObjects, host) is null)) return true;
-        var amounts = EquipmentCosts(state, profile, state.CardObjects[target]);
-        var pool = state.RunePools.GetValueOrDefault(player, RunePool.Empty);
+        var amounts = EquipmentCosts(state, profile, host);
+        var pool = legend?.RemainingPool ?? state.RunePools.GetValueOrDefault(player, RunePool.Empty);
+        // 357.1.a：传奇先付掉的符能会改变战力，用过的符文不能再付装配。
+        var legendRunes = legend is null ? Array.Empty<string>() : legend.RequiredRunePower.SelectMany(pair =>
+            state.PlayerZones[player].Base.Where(id => CanRecycleRuneForPayment(state, player, id)
+                && TryGetRuneTrait(state.CardObjects[id], out var color) && color == pair.Key).Take(pair.Value)).ToArray();
         var missing = PaymentCostRules.PowerDeficit(PaymentCostRules.PowerPoolForPurpose(pool, PowerPaymentPurpose.Equipment),
             amounts.GenericPower, amounts.PowerByTrait);
         var runes = RecycleRunePaymentResourceActionIds(state, player)
             .Select(id => id[RecycleRunePaymentOptionalCostPrefix.Length..])
+            .Except(legendRunes)
             .OrderByDescending(id => TryGetRuneTrait(state.CardObjects[id], out var trait) && trait == profile.PowerTrait)
             .Take(int.MaxValue - pool.TotalStoredPower).ToArray();
         var recalls = LocalRecallSources(state.PlayerZones, state.CardObjects);
@@ -265,6 +271,8 @@ public sealed partial class CoreRuleEngine
             const string window = "ASSEMBLE_EQUIPMENT";
             var id = PaymentCostRules.BuildPaymentId(state.Tick + 1, window, player, source);
             var resources = taps.Concat(recycled.Select(r => RecycleRunePaymentOptionalCostPrefix + r)).ToArray();
+            if (legend is not null)
+                resources = [.. legendRunes.Select(r => RecycleRunePaymentOptionalCostPrefix + r), legend.Id, .. resources];
             var pools = state.RunePools.ToDictionary();
             if (!TryApplyOrderedPaymentResources(state, player, resources, zones, ref cards, locations,
                     ref pools, [], window, id)) return false;

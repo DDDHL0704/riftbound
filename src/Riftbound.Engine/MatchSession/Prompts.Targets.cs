@@ -1241,6 +1241,7 @@ internal static partial class ActionPromptBuilder
         var profile = AssembleEquipmentProfileForObject(state, row.SourceObjectId)!;
         var legal = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var includeTaps = false;
+        var legends = new HashSet<CoreRuleEngine.RenektonPaymentChoice>();
         foreach (var (target, choices) in costs)
         {
             var kept = choices.Where(choice =>
@@ -1248,13 +1249,23 @@ internal static partial class ActionPromptBuilder
                 var cost = choice[DestroyFriendlyUnitAdditionalCostPrefix.Length..];
                 var valid = CoreRuleEngine.CanKeepAssemblyTarget(state, player, row.SourceObjectId, profile, target, cost, out var tap);
                 includeTaps |= tap;
+                if (valid || profile.PowerCost == 0) return valid;
+                // 即使装配本身不用法力，也可以在付款时发动传奇，让替换效果满足战力条件。
+                foreach (var legend in PromptRenektonPaymentChoices(state, player))
+                {
+                    if (!CoreRuleEngine.CanKeepAssemblyTarget(state, player, row.SourceObjectId, profile, target, cost, out tap, legend)) continue;
+                    includeTaps |= tap;
+                    legends.Add(legend);
+                    valid = true;
+                }
                 return valid;
             }).ToArray();
             if (kept.Length > 0) legal.Add(target, kept);
         }
-        if (includeTaps)
+        if (includeTaps || legends.Count > 0)
         {
-            var choices = row.PaymentResourceChoices.Concat(AbilityTapRunePaymentChoices(state, player))
+            var choices = row.PaymentResourceChoices.Concat(includeTaps ? AbilityTapRunePaymentChoices(state, player) : [])
+                .Concat(LegendPaymentOptions(legends.ToArray(), PowerPaymentPurpose.Equipment, 0, row.PowerCostByTrait))
                 .DistinctBy(c => c.Id).ToArray();
             row = row with { PaymentResourceChoices = choices,
                 PaymentResourcePowerByChoice = ActivateAbilityPaymentResourcePowerByChoice(state, player, choices) };

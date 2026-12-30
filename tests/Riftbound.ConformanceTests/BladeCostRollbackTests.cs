@@ -636,15 +636,12 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await game.Replay();
     }
 
-    [Fact]
-    public async Task CopiedSivirCanUseTheCapturedSorakaTextAfterTheBladePaysTheSecondPower()
+    private static async Task<Driver> CopySivirForAssembly(MatchState state)
     {
-        var state = Put(Boon(Blade(), "ALLY"), "HOST", "SFD·173/221", "P1", "BASE");
+        state = Put(Boon(state, "ALLY"), "HOST", "SFD·173/221", "P1", "BASE");
         state = Put(state, "SIVIR", "SFD·143/221", "P1", "BASE");
         state = Put(state, "SONG", "SFD·059/221", "P1", "BASE");
         state = Put(state, "GLASSES", "VEN·137", "P1", "BASE");
-        state = Put(state, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyCardNo, "P1", "BASE");
-        for (var i = 1; i <= 2; i++) state = Put(state, "YELLOW-" + i, "UNL-R06", "P1", "BASE");
         var game = new Driver(state);
         await game.Act("P1", new AssembleEquipmentCommand("SONG", "HOST", ["ASSEMBLE_GREEN"]));
         await game.Top();
@@ -653,6 +650,15 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await Choose(game, "COPY:SIVIR");
         await game.Act("P1", new EndTurnCommand());
         await game.Act("P2", new EndTurnCommand());
+        return game;
+    }
+
+    [Fact]
+    public async Task CopiedSivirCanUseTheCapturedSorakaTextAfterTheBladePaysTheSecondPower()
+    {
+        var state = Put(Blade(), "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyCardNo, "P1", "BASE");
+        for (var i = 1; i <= 2; i++) state = Put(state, "YELLOW-" + i, "UNL-R06", "P1", "BASE");
+        var game = await CopySivirForAssembly(state);
         await game.Act("P1", new RecycleRuneCommand("YELLOW-1"));
         await game.Act("P1", new ActivateAbilityCommand("ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId,
             [], [P4ActivatedAbilityCatalog.HextechAnomalyConversionOptionalCostPrefix + "1"]));
@@ -661,6 +667,30 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         const string self = "DESTROY_FRIENDLY_UNIT:ALLY";
         Assert.Contains(self, BladePairs(game)["ALLY"]);
         await game.Act("P1", new AssembleEquipmentCommand("BLADE", "ALLY", ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW-2", self]));
+        Assert.Equal(6, ArmamentMightTests.Might(game.State));
+        Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task RenektonPaysBeforeTheBladeSoCopiedSivirCanRecallItsWearer()
+    {
+        var state = Put(Blade(), "LEGEND", "VEN·141", "P1", "LEGEND");
+        for (var i = 1; i <= 3; i++) state = Put(state, "YELLOW-" + i, "UNL-R06", "P1", "BASE");
+        var game = await CopySivirForAssembly(state);
+        Assert.Equal(0, game.State.RunePools["P1"].PaidPowerThisTurn);
+        Assert.Equal(4, ArmamentMightTests.Might(game.State));
+        const string self = "DESTROY_FRIENDLY_UNIT:ALLY";
+        Assert.Contains(self, BladePairs(game)["ALLY"]);
+        var choices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(BladeRequirement(game)["paymentResourceChoices"]);
+        var legend = Assert.Single(choices, c => c.Id.StartsWith("LEGEND_RESOURCE:LEGEND:")).Id;
+        await game.Act("P1", new AssembleEquipmentCommand("BLADE", "ALLY",
+            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:YELLOW-1", "RECYCLE_RUNE:YELLOW-2", legend, "RECYCLE_RUNE:YELLOW-3", self]));
+        Assert.True(game.State.CardObjects["LEGEND"].IsExhausted);
+        Assert.Equal(3, game.State.RunePools["P1"].PaidPowerThisTurn);
+        await game.ColdCheckpoint();
         Assert.Equal(6, ArmamentMightTests.Might(game.State));
         Assert.True(game.State.CardObjects["ALLY"].IsExhausted);
         await game.Top();
