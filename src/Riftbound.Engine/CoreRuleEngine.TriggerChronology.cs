@@ -47,12 +47,12 @@ public sealed partial class CoreRuleEngine
         var spellFinished = OnlyFinishedASpell(before.CardPlays, result.State.CardPlays);
         bool NewHere(TriggerQueueItemState t) => !prior.Contains(t.TriggerId) && (t.EnqueuedAtTick ?? tick) == tick;
         var batch = result.State.TriggerQueue.Where(t => NewHere(t) && IsImmediateTrigger(t)).ToArray();
-        // 抽牌观察之后还会收集其他触发。整批收齐后再确认一次，不能只给其中几项排先后。
         var frame = RuleChoices.Value!;
-        var keepDeckOrder = batch.All(t => frame.LocatedDeckTriggers.Contains(t.TriggerId) || spellFinished && IsPlayCompletion(t));
+        // 只复核因打出完成而暂存的次序。原先已排好的指令不受后来入队的触发影响。
+        var allowMixedOrder = spellFinished && batch.All(t => frame.DeckInstructionOrders.ContainsKey(t.TriggerId) || IsPlayCompletion(t));
         // CN 321：只区分已知的指令和清理。未标出的死亡、伤害等不能一概当成指令。
         var abilityCleanup = !spellFinished && batch.Length > 1 && frame.CleanupTriggers.Count > 0
-            && batch.All(t => frame.CleanupTriggers.Contains(t.TriggerId) || frame.LocatedDeckTriggers.Contains(t.TriggerId))
+            && batch.All(t => frame.CleanupTriggers.Contains(t.TriggerId) || frame.DeckInstructionOrders.ContainsKey(t.TriggerId))
             && result.Events.Any(e => e.Kind == "STACK_ITEM_RESOLVED"
                 && e.Payload.GetValueOrDefault("stackItemId") is string id
                 && before.StackItems.Any(item => item.StackItemId == id && StackObjectRules.IsAbility(item)));
@@ -63,7 +63,8 @@ public sealed partial class CoreRuleEngine
             if (spellFinished && SpellMoment(t) is { } moment) return t with { InstructionOrder = moment };
             if (abilityCleanup && frame.CleanupTriggers.Contains(t.TriggerId))
                 return t with { InstructionOrder = SpellCleanupMoment };
-            return !keepDeckOrder && t.InstructionOrder < 0 ? t with { InstructionOrder = null } : t;
+            return allowMixedOrder && frame.DeckInstructionOrders.TryGetValue(t.TriggerId, out var order) && order < 0
+                ? t with { InstructionOrder = order } : t;
         }
         var queue = result.State.TriggerQueue.Select(Order)
             .Select(t => added.Contains(t.TriggerId)
@@ -99,44 +100,45 @@ public sealed partial class CoreRuleEngine
 
     // CN 383.3.d：放逐和回收的触发紧跟原事件，抽牌触发在最后补发，须用实际抽牌位置。
     private static void OrderDeckInstructions(MatchState before, IReadOnlyList<GameEvent> events,
-        List<TriggerQueueItemState> queue, Dictionary<string, (int Index, int Step)>? positions)
+        List<TriggerQueueItemState> queue, Dictionary<string, int>? positions)
     {
         if (queue.Count < 2) return;
-        var pending = queue.Where(t => IsImmediateTrigger(t) && !IsPlayCompletion(t)
-            && !before.TriggerQueue.Any(b => b.TriggerId == t.TriggerId)).ToArray();
+        var batch = queue.Where(t => IsImmediateTrigger(t) && !before.TriggerQueue.Any(b => b.TriggerId == t.TriggerId)).ToArray();
+        var pending = batch.Where(t => !IsPlayCompletion(t)).ToArray();
         if (pending.Length < 2 || !pending.Any(IsDeckInstructionTrigger)) return;
         positions ??= new(StringComparer.Ordinal);
 
         for (var index = 0; index < events.Count; index++)
         {
             var ev = events[index];
-            // 燃尽把废牌堆回收，跟在它后面的增益仍以 CARDS_RECYCLED 入队。
-            var cause = ev.Kind == "BURNOUT_APPLIED" ? "CARDS_RECYCLED" : ev.Kind;
-            if (cause != "CARDS_RECYCLED" && !(cause == "CARD_BANISHED" && ev.Payload.ContainsKey("observationHash"))) continue;
+            if (ev.Kind != "CARDS_RECYCLED" && !(ev.Kind == "CARD_BANISHED" && ev.Payload.ContainsKey("observationHash"))) continue;
             for (var i = index + 1; i < events.Count && events[i].Kind == "TRIGGER_QUEUED"; i++)
-                if (Equals(events[i].Payload.GetValueOrDefault("triggeredByEventKind"), cause)
-                    && events[i].Payload.GetValueOrDefault("triggerId") is string id) positions[id] = (index, 0);
+                if (Equals(events[i].Payload.GetValueOrDefault("triggeredByEventKind"), ev.Kind)
+                    && events[i].Payload.GetValueOrDefault("triggerId") is string id) positions[id] = index;
         }
-        // 先记下能定位的指令，供清理时刻核对。整批都有位置时才按指令分组。
+        // 不按事件条数分组。只有能确认开始了另一条指令时才拆开，否则仍让玩家排序。
+        var orders = RuleChoices.Value!.DeckInstructionOrders;
         var located = pending.Where(t => IsDeckInstructionTrigger(t) && positions.ContainsKey(t.TriggerId)).ToArray();
-        RuleChoices.Value!.LocatedDeckTriggers.UnionWith(located.Select(t => t.TriggerId));
+        foreach (var t in located) orders[t.TriggerId] = 0;
         if (located.Length != pending.Length) return;
         var groups = pending.GroupBy(t => positions[t.TriggerId]).OrderBy(g => g.Key).ToArray();
         var order = 0;
         // 最后一条指令沿用默认的 0，之后仍是已打出和清理（1、2）。
         for (var i = groups.Length - 2; i >= 0; i--)
         {
-            var start = groups[i].Key.Index;
-            var end = groups[i + 1].Key.Index;
+            var start = groups[i].Key;
+            var end = groups[i + 1].Key;
             var drawThenRecycle = events[start].Kind == "CARD_DRAWN" && events[end].Kind == "CARDS_RECYCLED"
                 && events[start].Payload.GetValueOrDefault("sourceObjectId") is string source
                 && Equals(events[end].Payload.GetValueOrDefault("sourceObjectId"), source);
-            // 同一位置的不同步骤只出现在燃尽，回收把抽牌分为前后两段。
-            if (start == end || drawThenRecycle || events.Skip(start + 1).Take(end - start - 1).Any(e =>
+            if (drawThenRecycle || events.Skip(start + 1).Take(end - start - 1).Any(e =>
                 e.Kind is BeforeDeckRevealLookEvent or "INSIGHT_COMPLETED" or "MAIN_DECK_CARDS_REVEALED" or "CARDS_REVEALED")) order--;
             if (order == 0) continue;
             foreach (var trigger in groups[i])
-                queue[queue.IndexOf(trigger)] = trigger with { InstructionOrder = order };
+            {
+                if (pending.Length == batch.Length) queue[queue.IndexOf(trigger)] = trigger with { InstructionOrder = order };
+                else orders[trigger.TriggerId] = order;
+            }
         }
     }
 

@@ -115,7 +115,7 @@ public sealed partial class CoreRuleEngine
         public bool InCleanup { get; set; }
         public HashSet<string> CleanedUpObjects { get; } = new(StringComparer.Ordinal);
         public HashSet<string> CleanupTriggers { get; } = new(StringComparer.Ordinal);
-        public HashSet<string> LocatedDeckTriggers { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, int> DeckInstructionOrders { get; } = new(StringComparer.Ordinal);
         public List<FieldTriggerContext> BattlefieldUnitReturns { get; } = [];
         public int UnitEventOrdinal { get; set; }
         public List<TriggerQueueItemState> NestedTriggers { get; } = [];

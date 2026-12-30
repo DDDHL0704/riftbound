@@ -7,17 +7,12 @@ namespace Riftbound.Engine;
 internal sealed record CapturedDrawInstruction(string PlayerId, int DrawnCount, int OtherHandCount,
     IReadOnlyList<CapturedDrawSource> Sources)
 {
-    internal int? DrawnBeforeBurnout { get; init; }
     internal IReadOnlyList<DrawHandThresholdContext> ThresholdSources { get; init; } = [];
 }
 
 public sealed partial class CoreRuleEngine
 {
     private const string DrawInstructionCaptureKey = "drawInstructionCapture";
-
-    private static CapturedDrawInstruction CaptureDrawInstruction(MatchState state, string player, DrawResult draw)
-        => CaptureDrawInstruction(state, player, draw.DrawnCards.Count, draw.OtherHandCount)
-            with { DrawnBeforeBurnout = draw.DrawnBeforeBurnout };
 
     private static CapturedDrawInstruction CaptureDrawInstruction(MatchState state, string player,
         int drawnCount, int otherHandCount)
