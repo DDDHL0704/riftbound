@@ -379,6 +379,30 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task RisingDragonKickCanMoveAnEnemyToTheBattlefieldOfItsStunTarget()
+    {
+        var state = Put(Create(), Hand, "UNL-038/219", "P1", "HAND");
+        state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "BF");
+        state = Put(state, "SECOND", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
+        var game = new Driver(state with { PlayerExperience = new Dictionary<string, int> { ["P1"] = 6, ["P2"] = 0 } });
+        var prompt = game.PromptFor("P1");
+        var play = Assert.Single(prompt.Candidates!, c => c.Enabled && c.Action == CommandTypes.PlayCard);
+        var row = Assert.Single(Assert.IsAssignableFrom<IEnumerable<IReadOnlyDictionary<string, object?>>>(
+            play.Metadata!["sourceRequirements"]));
+        Assert.Equal(0, row["movementTargetIndex"]);
+
+        var kick = Assert.Single(Listed(prompt, game.State).OfType<PlayCardCommand>(), p =>
+            p.TargetObjectIds.SequenceEqual(["ENEMY", "SECOND"]) && p.Destination == "BATTLEFIELD:OTHER");
+        await game.Act("P1", kick);
+        await game.Top();
+        Assert.Equal("OTHER", game.State.ObjectLocations["ENEMY"].BattlefieldObjectId);
+        Assert.DoesNotContain("STUNNED", game.State.CardObjects["ENEMY"].UntilEndOfTurnEffects);
+        Assert.Equal(0, game.State.CardObjects["SECOND"].MovementCountThisTurn);
+        Assert.Contains("STUNNED", game.State.CardObjects["SECOND"].UntilEndOfTurnEffects);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task ATargetAboveTheMightLimitRequiresTheOfferedExperienceChoice()
     {
         var s = Put(Create(), Hand, "UNL-140/219", "P1", "HAND");

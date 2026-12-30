@@ -5713,6 +5713,9 @@ internal static partial class ActionPromptBuilder
             ["composable"] = true,
             ["unsupportedReason"] = string.Empty
         };
+        // 同一单位可能出现在多个目标位，只有每次执行中指定的那一位限制移动去处。
+        if (behavior.ChosenMovementTargetIndex is { } movementTargetIndex)
+            requirement["movementTargetIndex"] = movementTargetIndex;
         if (targets.TargetPayment is not null) requirement["targetPayment"] = targets.TargetPayment;
         if (manaCostByDestination is not null)
             requirement["manaCostByDestination"] = manaCostByDestination;

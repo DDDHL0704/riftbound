@@ -36,8 +36,10 @@ export type Option = {
 const TEMPO = ["END_TURN", "PASS_PRIORITY", "PASS_FOCUS", "PASS"];
 const HARMFUL = /伤害|摧毁|击晕|眩晕|返回.{0,6}手|放逐|弃置|−\d|-\d|战力减|不能/;
 const HELPFUL = /\+\d|增益|强化|治疗|活跃|获得|抽|抵挡/;
+/** Control is taken of the other player's cards, though the text says 获得 (强制征召). */
+const TAKES = /获得[^。\n]*控制权/;
 /** Whether a text does harm. Damage it wards off (反击风暴, 忍法！气合盾) is none, nor is what the reminder adds to that. */
-const harms = (text: string) => HARMFUL.test(text.replace(/抵挡[^。]*伤害。(（[^）]*）)?/g, ""));
+const harms = (text: string) => TAKES.test(text) || HARMFUL.test(text.replace(/抵挡[^。]*伤害。(（[^）]*）)?/g, ""));
 
 type Ctx = {
   prompt: Prompt;
@@ -82,7 +84,7 @@ function preferChoice(ctx: Ctx, choices: Choice[], sourceText: string, taken: st
   const open = again ? choices : choices.filter((c) => !taken.includes(c.id));
   if (!open.length) return undefined;
   // Cards drawn on top say nothing of the target: 虚空索敌 damages it, then draws.
-  const harmful = HARMFUL.test(sourceText) && !HELPFUL.test(sourceText.replace(HARMFUL, "").replace(/抽.{1,2}张牌/g, ""));
+  const harmful = TAKES.test(sourceText) || (HARMFUL.test(sourceText) && !HELPFUL.test(sourceText.replace(HARMFUL, "").replace(/抽.{1,2}张牌/g, "")));
   const helpful = !harmful && HELPFUL.test(sourceText);
   const score = (c: Choice) => {
     const o = ctx.objects[c.id] ?? ctx.objects[c.id.split(":").pop() ?? ""];
