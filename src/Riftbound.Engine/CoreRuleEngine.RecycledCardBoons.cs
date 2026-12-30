@@ -64,14 +64,10 @@ public sealed partial class CoreRuleEngine
             events.Add(ev with { Payload = ev.Payload.Where(p => p.Key != "recycledCardBoonSources").ToDictionary(p => p.Key, p => p.Value) });
             if (ev.Payload.GetValueOrDefault("recycledCardBoonSources") is not CapturedRecycleBoon[] sources) continue;
             if (ev.Kind == "BURNOUT_APPLIED" && result.State.Status == MatchStatuses.Finished) continue;
-            // CN 383.3.d：先回收再抽牌是两条指令。同一次回收的所有来源仍同时触发。
-            var beforeDraw = ev.Kind == "CARDS_RECYCLED" && result.Events.Skip(index + 1).Any(e => e.Kind == "CARD_DRAWN"
-                && e.Payload.GetValueOrDefault("count") is int count && count > 0);
             foreach (var (source, ordinal) in sources.Select((s, i) => (s, i)))
             {
                 var trigger = new TriggerQueueItemState($"recycle-boon-{result.State.Tick}-{index}-{ordinal}",
                     source.Controller, source.SourceId, FieldTriggerEffect, "CARDS_RECYCLED") {
-                    InstructionOrder = beforeDraw ? BeforeDrawMoment : null,
                     FieldContext = source.Context with { RecycledBoon = source.Context.RecycledBoon! with { CapturedTick = result.State.Tick } } };
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }

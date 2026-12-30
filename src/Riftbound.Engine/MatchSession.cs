@@ -526,7 +526,7 @@ public sealed partial record TriggerQueueItemState
     public long? EnqueuedAtTick { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? BeforeDeckSlotId { get; init; }
-    // Which moment of a spell's resolution earned this skill, when one command holds several (SpellMoment).
+    // 同一步中先执行的指令依次排在 0 之前。旧存档未编号的触发以及已打出、清理时刻（1、2）保持原义。
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? InstructionOrder { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

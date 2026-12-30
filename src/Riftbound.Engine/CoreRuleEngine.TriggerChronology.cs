@@ -73,7 +73,48 @@ public sealed partial class CoreRuleEngine
         => trigger.InstructionOrder ?? (trigger.TriggeredByEventKind == StandardMovementExhaustionCostEvent ? -1
             : trigger.TriggeredByEventKind == "BATTLE_RESULT_DETERMINED" ? 1 : 0);
 
-    internal const int BeforeDrawMoment = -1, SpellPlayedMoment = 1, SpellCleanupMoment = 2;
+    internal const int SpellPlayedMoment = 1, SpellCleanupMoment = 2;
+
+    internal static bool IsDeckInstructionTrigger(TriggerQueueItemState trigger)
+        => trigger.FieldContext?.RecycledBoon is not null || trigger.FieldContext?.Kind == "SECOND_DRAW"
+            || trigger.DrawHandThreshold is not null || trigger.EffectKind == OwnedBanishEmpowerEffect;
+
+    // CN 383.3.d：放逐和回收的触发紧跟原事件，抽牌触发在最后补发，须用实际抽牌位置。
+    private static void OrderDeckInstructions(MatchState before, IReadOnlyList<GameEvent> events,
+        List<TriggerQueueItemState> queue, Dictionary<string, int>? positions)
+    {
+        if (queue.Count < 2) return;
+        var pending = queue.Where(t => IsImmediateTrigger(t) && !before.TriggerQueue.Any(b => b.TriggerId == t.TriggerId)).ToArray();
+        if (pending.Length < 2 || !pending.All(IsDeckInstructionTrigger)) return;
+        positions ??= new(StringComparer.Ordinal);
+
+        for (var index = 0; index < events.Count; index++)
+        {
+            var ev = events[index];
+            if (ev.Kind != "CARDS_RECYCLED" && !(ev.Kind == "CARD_BANISHED" && ev.Payload.ContainsKey("observationHash"))) continue;
+            for (var i = index + 1; i < events.Count && events[i].Kind == "TRIGGER_QUEUED"; i++)
+                if (Equals(events[i].Payload.GetValueOrDefault("triggeredByEventKind"), ev.Kind)
+                    && events[i].Payload.GetValueOrDefault("triggerId") is string id) positions[id] = index;
+        }
+        // 不按事件条数分组。只有能确认开始了另一条指令时才拆开，否则仍让玩家排序。
+        if (pending.Any(t => !positions.ContainsKey(t.TriggerId))) return;
+        var groups = pending.GroupBy(t => positions[t.TriggerId]).OrderBy(g => g.Key).ToArray();
+        var order = 0;
+        // 最后一条指令沿用默认的 0，之后仍是已打出和清理（1、2）。
+        for (var i = groups.Length - 2; i >= 0; i--)
+        {
+            var start = groups[i].Key;
+            var end = groups[i + 1].Key;
+            var drawThenRecycle = events[start].Kind == "CARD_DRAWN" && events[end].Kind == "CARDS_RECYCLED"
+                && events[start].Payload.GetValueOrDefault("sourceObjectId") is string source
+                && Equals(events[end].Payload.GetValueOrDefault("sourceObjectId"), source);
+            if (drawThenRecycle || events.Skip(start + 1).Take(end - start - 1).Any(e =>
+                e.Kind is BeforeDeckRevealLookEvent or "INSIGHT_COMPLETED" or "MAIN_DECK_CARDS_REVEALED")) order--;
+            if (order == 0) continue;
+            foreach (var trigger in groups[i])
+                queue[queue.IndexOf(trigger)] = trigger with { InstructionOrder = order };
+        }
+    }
 
     // Resolving a spell has three moments: its instructions, then its play is complete (CN 420.4.a), and only then the
     // cleanup, which never runs during a resolution (CN 321). Only skills of the same moment are simultaneous (CN 383.3.d).

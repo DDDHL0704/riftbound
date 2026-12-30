@@ -154,6 +154,7 @@ public sealed partial class CoreRuleEngine
         var counts = (state.DrawLedger.TurnNumber == state.TurnNumber ? state.DrawLedger.Counts : new Dictionary<string, int>())
             .ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
         var queue = state.TriggerQueue.ToList();
+        Dictionary<string, int>? drawPositions = null;
         for (var index = 0; index < result.Events.Count; index++)
         {
             var ev = result.Events[index];
@@ -175,6 +176,7 @@ public sealed partial class CoreRuleEngine
                     var threshold = new TriggerQueueItemState(DrawHandThresholdTriggerId(context), context.ControllerId,
                         context.Source.ObjectId, DrawHandThresholdEffect, "CARD_DRAWN")
                         { DrawHandThreshold = context, SourceCardNo = context.CardNo, EnqueuedAtTick = state.Tick, BeforeDeckSlotId = FollowingPlay() };
+                    (drawPositions ??= new(StringComparer.Ordinal))[threshold.TriggerId] = index;
                     queue.Add(threshold); events.Add(BuildTriggerQueuedEvent(threshold));
                 }
             }
@@ -187,9 +189,11 @@ public sealed partial class CoreRuleEngine
                     source.SourceId, FieldTriggerEffect, "SECOND_CARD_DRAWN",
                     before.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : before.BattleState.IsActive ? TimingStates.NeutralClosed : null)
                     { FieldContext = source.Context with { ReturnFocusPlayerId = state.FocusPlayerId }, BeforeDeckSlotId = FollowingPlay() };
+                (drawPositions ??= new(StringComparer.Ordinal))[trigger.TriggerId] = index;
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
         }
+        OrderDeckInstructions(before, result.Events, queue, drawPositions);
         state = state with { DrawLedger = new(state.TurnNumber, counts), TriggerQueue = queue };
         return result with { State = state, Events = events, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
     }
