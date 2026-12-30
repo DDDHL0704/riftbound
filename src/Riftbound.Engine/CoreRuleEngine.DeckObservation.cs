@@ -305,6 +305,10 @@ public sealed partial class CoreRuleEngine
             : parent.DestroyDeckPlay is not null ? ValidDestroyDeckPlayContext(state,parent)
             : IsMovementRevealObservation(parent)
                 ? ValidMovementObserver(state,parent.MovementObserver!,parent.EffectKind,parent.ControllerId,parent.SourceObjectId,parent.CardNo)
+            // 防守展示记的是具体指令，来源仍须通过入链时的战场触发校验。
+            : parent.FieldContext is { Kind: BattleLimitedMarkers.RevealSpellDefend } defense
+                ? parent.EffectKind == defense.Kind && parent.CardNo == defense.CardNo
+                    && ValidFieldContextState(state, defense, parent.SourceObjectId, parent.ControllerId, FieldTriggerEffect, parent.CardNo)
             : parent.FieldContext is { } field ? ValidFieldContextState(state,field,parent.SourceObjectId,parent.ControllerId,parent.EffectKind,parent.CardNo)
             : parent.UnitEvent is { } unitEvent ? TryGetDeckChoiceBehavior(state, parent, out _)
                 && ValidUnitEvent(state, unitEvent, parent.EffectKind, parent.SourceObjectId, parent.CardNo, parent.ControllerId)
