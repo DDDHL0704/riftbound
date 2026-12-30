@@ -883,8 +883,11 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await game.Top();
         await game.Act("P1", new AssembleEquipmentCommand("BLADE", "ALLY", ["ASSEMBLE_YELLOW", "DESTROY_FRIENDLY_UNIT:ALLY"]));
         var source = borrowed ? "HEIMER" : "ANOMALY";
-        await Choose(game, Assert.Single(game.State.PendingRuleChoice!.Request.Options,
-            o => o.Id.StartsWith($"RESOURCE:{source}:") && o.Id.EndsWith(":BY_TRAIT")).Id);
+        var pay = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Enabled && c.Action == CommandTypes.PayCost);
+        var choices = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(pay.Metadata!["paymentChoices"]);
+        var conversions = choices.Where(o => o.Id.StartsWith($"RESOURCE:{source}:", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(["0", "1", "2", "BY_TRAIT"], conversions.Select(o => o.Id.Split(':')[^1]));
+        await Choose(game, conversions[^1].Id);
         await game.ColdCheckpoint();
         await Choose(game, game.State.PendingRuleChoice!.Request.Options.First().Id); // 保留通用符能
         await Choose(game, game.State.PendingRuleChoice!.Request.Options.Last().Id); // 转换蓝色
