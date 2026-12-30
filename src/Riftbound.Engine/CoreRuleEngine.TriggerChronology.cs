@@ -109,7 +109,7 @@ public sealed partial class CoreRuleEngine
                 && events[start].Payload.GetValueOrDefault("sourceObjectId") is string source
                 && Equals(events[end].Payload.GetValueOrDefault("sourceObjectId"), source);
             if (drawThenRecycle || events.Skip(start + 1).Take(end - start - 1).Any(e =>
-                e.Kind is BeforeDeckRevealLookEvent or "INSIGHT_COMPLETED" or "MAIN_DECK_CARDS_REVEALED")) order--;
+                e.Kind is BeforeDeckRevealLookEvent or "INSIGHT_COMPLETED" or "MAIN_DECK_CARDS_REVEALED" or "CARDS_REVEALED")) order--;
             if (order == 0) continue;
             foreach (var trigger in groups[i])
                 queue[queue.IndexOf(trigger)] = trigger with { InstructionOrder = order };
