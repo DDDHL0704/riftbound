@@ -2,6 +2,11 @@ namespace Riftbound.Engine;
 
 internal static class ResourceQuantityRules
 {
+    internal const string ByTrait = "BY_TRAIT";
+    internal const string ByTraitLabel = "自选转为法力的符能颜色和数量";
+    internal static bool CanChooseTraits(RunePool pool, int maximum) =>
+        maximum > 0 && pool.PowerByTrait.Values.Count(n => n > 0) + (pool.Power > 0 ? 1 : 0) > 1;
+
     internal const int DirectChoiceLimit = 64;
     internal const string ChooseAmountSuffix = "CHOOSE_AMOUNT";
     internal static string? ConversionPrefix(string ability) => ability switch {

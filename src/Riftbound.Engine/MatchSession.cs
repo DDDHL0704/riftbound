@@ -3326,6 +3326,9 @@ internal static partial class ActionPromptBuilder
                 conversion = (manaToPower, maximum, maximum);
                 conversionOptionalCostChoices = ResourceConversionChoices(prefix, maximum,
                     manaToPower ? "转换法力为费用符能" : "转换任意特性符能为法力");
+                if (!manaToPower && ResourceQuantityRules.CanChooseTraits(runePool, maximum))
+                    conversionOptionalCostChoices = [.. conversionOptionalCostChoices,
+                        new(prefix + ResourceQuantityRules.ByTrait, ResourceQuantityRules.ByTraitLabel)];
             }
 
             var powerCostByTrait = P4ActivatedAbilityCatalog.PowerCostByTraitForAbility(ability);
@@ -5583,9 +5586,12 @@ internal static partial class ActionPromptBuilder
             sourceObjectId,
             minimumManaCost);
 
+        var flexible = CoreRuleEngine.AvailableTargetedSpellReduction(state, playerId, behavior);
+        var reserved = flexible == 0 ? 0 : ReservedTargetReduction(state, playerId, behavior, sourceObjectId, manaCost);
         CoreRuleEngine.TrySelectPlayPowerCost(state, playerId, behavior, null, runePool, CoreRuleEngine.SourceReplayPowerCost(state, playerId), new Dictionary<string, int>(),
             out var printedGenericCost, out var printedTypedCost,
-            optionalPlayReduction: CoreRuleEngine.AvailableOptionalPlayPowerReduction(state, playerId, behavior));
+            optionalPlayReduction: CoreRuleEngine.AvailableOptionalPlayPowerReduction(state, playerId, behavior)
+                + Math.Max(0, flexible - reserved));
         if (sacrifice is not null)
         {
             printedGenericCost = sacrifice.GenericPower;
