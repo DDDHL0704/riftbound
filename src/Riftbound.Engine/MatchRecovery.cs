@@ -1308,8 +1308,16 @@ public static partial class MatchRecoveryValidator
     // Object references, prompts and snapshots all consume the captured executions and their source bindings.
     internal static IEnumerable<string> ValidateStackForProjection(MatchState state)
     {
+        // Both the queue and the stack project individual Might values before other continuation checks run.
+        foreach (var trigger in state.TriggerQueue)
+            if (trigger.BattlefieldConquestMight is { } captured ? !CoreRuleEngine.ValidBattlefieldConquestMightContext(state,
+                captured, trigger.EffectKind, trigger.SourceObjectId, trigger.ControllerId)
+                : CoreRuleEngine.IsCapturedConquestDrawKind(trigger.EffectKind)) yield return "invalid captured conquest Might";
         foreach (var item in state.StackItems)
         {
+            if (item.BattlefieldConquestMight is { } captured ? !CoreRuleEngine.ValidBattlefieldConquestMightContext(state,
+                captured, item.EffectKind, item.SourceObjectId, item.ControllerId)
+                : CoreRuleEngine.IsCapturedConquestDrawKind(item.EffectKind)) yield return "invalid captured conquest Might stack";
             if (!CoreRuleEngine.ValidSpellModeExecutions(state, item)) yield return "invalid spell mode execution plan";
             if (!CoreRuleEngine.ValidAzirMovement(state, item)) yield return "invalid captured Azir movement";
         }
@@ -1807,7 +1815,14 @@ public static partial class MatchRecoveryValidator
                 triggeredEventKind,
                 errors);
             ValidateLastBreathMightPayload(triggerPayload, effectKind, errors);
-            ValidateBattlefieldConquestMightPayload(triggerPayload, effectKind, errors);
+            if (CoreRuleEngine.IsCapturedConquestDrawKind(effectKind) || TryReadObjectValue(triggerPayload, "battlefieldConquestMight", out _))
+            {
+                var valid = authoritativeState is null
+                    ? ValidStandaloneConquestMightView(triggerPayload, effectKind)
+                    : MatchesConquestMightView(triggerPayload, effectKind,
+                        authoritativeState.TriggerQueue.FirstOrDefault(t => t.TriggerId == triggerId)?.BattlefieldConquestMight);
+                if (!valid) errors.Add("invalid public captured conquest Might");
+            }
             ValidateBattlefieldConquestMillPayload(triggerPayload, effectKind, errors);
             ValidateMightySkillPayload(triggerPayload, effectKind, errors);
             ValidateTriggerQueueStandardLastBreathSourceObjectIdContext(
@@ -3399,7 +3414,8 @@ public static partial class MatchRecoveryValidator
                 authoritativeState,
                 authoritativeTrigger.SourceObjectId);
             if (MatchStateHasher.HashValue(ReadMightySkillView(spectatorTrigger)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicMightySkill(authoritativeTrigger.MightySkill))) errors.Add("spectator captured Mighty transition differs from authoritative state");
-            if (MatchStateHasher.HashValue(ReadBattlefieldConquestMightView(spectatorTrigger)) != MatchStateHasher.HashValue(authoritativeTrigger.BattlefieldConquestMight)) errors.Add("spectator captured conquest Might differs from authoritative state");
+            if (!MatchesConquestMightView(spectatorTrigger, authoritativeTrigger.EffectKind, authoritativeTrigger.BattlefieldConquestMight))
+                errors.Add("spectator captured conquest Might differs from authoritative state");
             if (MatchStateHasher.HashValue(ReadBattlefieldConquestMillView(spectatorTrigger)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicBattlefieldConquestMill(authoritativeTrigger.BattlefieldConquestMill))) errors.Add("conquest mill trigger view differs from authoritative state");
             if (!MatchesLastBreathMightView(spectatorTrigger, authoritativeTrigger.LastBreathMight)) errors.Add("spectator captured last-breath Might differs from authoritative state");
             if (MatchStateHasher.HashValue(ReadCapturedInsightView(spectatorTrigger)) != MatchStateHasher.HashValue(CapturedInsight(authoritativeTrigger.InsightContext))) errors.Add($"spectator {CapturedInsightLabel(authoritativeTrigger.InsightContext)} differs from authoritative state");
@@ -3544,7 +3560,8 @@ public static partial class MatchRecoveryValidator
                 authoritativeState,
                 authoritativeTrigger.SourceObjectId);
             if (MatchStateHasher.HashValue(ReadMightySkillView(triggerPayload)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicMightySkill(authoritativeTrigger.MightySkill))) errors.Add("snapshot captured Mighty transition differs from authoritative state");
-            if (MatchStateHasher.HashValue(ReadBattlefieldConquestMightView(triggerPayload)) != MatchStateHasher.HashValue(authoritativeTrigger.BattlefieldConquestMight)) errors.Add("snapshot captured conquest Might differs from authoritative state");
+            if (!MatchesConquestMightView(triggerPayload, authoritativeTrigger.EffectKind, authoritativeTrigger.BattlefieldConquestMight))
+                errors.Add("snapshot captured conquest Might differs from authoritative state");
             if (MatchStateHasher.HashValue(ReadBattlefieldConquestMillView(triggerPayload)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicBattlefieldConquestMill(authoritativeTrigger.BattlefieldConquestMill))) errors.Add("conquest mill trigger view differs from authoritative state");
             if (!MatchesLastBreathMightView(triggerPayload, authoritativeTrigger.LastBreathMight)) errors.Add("snapshot captured last-breath Might differs from authoritative state");
             if (MatchStateHasher.HashValue(ReadCapturedInsightView(triggerPayload)) != MatchStateHasher.HashValue(CapturedInsight(authoritativeTrigger.InsightContext))) errors.Add($"snapshot {CapturedInsightLabel(authoritativeTrigger.InsightContext)} differs from authoritative state");
@@ -4117,7 +4134,6 @@ public static partial class MatchRecoveryValidator
             ValidateDeckPlayPendingCardViews(view.Snapshot.Stack, authoritativeState, errors);
             ValidateFlowPlayViews(view.Snapshot.Stack, authoritativeState, errors);
             ValidateDelayedSkillViews(view.Snapshot, authoritativeState, errors, view.PlayerId);
-            ValidateBattlefieldConquestMightStackViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateBattlefieldConquestMillStackViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateBattlefieldConquestChoiceStackViews(view.Snapshot.Stack, authoritativeState, $"snapshot for {view.PlayerId}", errors);
             ValidateMightySkillStackViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
@@ -4386,16 +4402,6 @@ public static partial class MatchRecoveryValidator
         }
     }
 
-    private static BattlefieldConquestMightContext? ReadBattlefieldConquestMightView(object? payload)
-    {
-        try {
-            var json = JsonSerializer.SerializeToElement(payload);
-            return json.ValueKind == JsonValueKind.Object && json.TryGetProperty("battlefieldConquestMight", out var raw)
-                && raw.ValueKind != JsonValueKind.Null
-                ? raw.Deserialize<BattlefieldConquestMightContext>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) : null;
-        } catch (JsonException) { return null; }
-    }
-
     private static bool ValidMovementPlayers(MatchState state, MovementObserverContext context)
         => (context.MovementBatch ?? [context.Unit]).All(unit => state.Seats.ContainsKey(unit.ControllerId)
             && state.Seats.ContainsKey(unit.MovingPlayerId) && state.Seats.ContainsKey(unit.Origin.PlayerId)
@@ -4449,14 +4455,6 @@ public static partial class MatchRecoveryValidator
                         timingContext: item.TimingContext) { BattlefieldConquestMill = mill })
                 : item.EffectKind == TriggerKinds.BattlefieldConquerMill)
                 errors.Add("invalid captured battlefield conquest mill stack");
-        foreach (var trigger in state.TriggerQueue)
-            if (trigger.BattlefieldConquestMight is { } captured ? !CoreRuleEngine.ValidBattlefieldConquestMightContext(state,
-                captured, trigger.EffectKind, trigger.SourceObjectId, trigger.ControllerId)
-                : CoreRuleEngine.IsCapturedConquestDrawKind(trigger.EffectKind)) errors.Add("invalid captured conquest Might");
-        foreach (var item in state.StackItems)
-            if (item.BattlefieldConquestMight is { } captured ? !CoreRuleEngine.ValidBattlefieldConquestMightContext(state,
-                captured, item.EffectKind, item.SourceObjectId, item.ControllerId)
-                : CoreRuleEngine.IsCapturedConquestDrawKind(item.EffectKind)) errors.Add("invalid captured conquest Might stack");
         foreach (var trigger in state.TriggerQueue)
             if (trigger.LastBreathMight is { } captured ? !CoreRuleEngine.ValidLastBreathMightContext(state, captured,
                 trigger.EffectKind, trigger.SourceObjectId, trigger.ControllerId)

@@ -281,6 +281,7 @@ public sealed class LegacyLuxRepeatTests
         var game = new Driver(state);
         await LegacyUnitedTests.Open(game);
         Assert.True(OffersSkillRepeat(game));
+        Assert.Equal(1, SignRequirement(game).GetProperty("availablePowerWithPaymentResources").GetInt32());
         var choices = SignRequirement(game).GetProperty("paymentResourceChoices").EnumerateArray()
             .Select(choice => choice.GetProperty("Id").GetString()).ToArray();
         Assert.Contains(TapRune, choices);

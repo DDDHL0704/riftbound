@@ -123,6 +123,18 @@ internal static partial class ActionPromptBuilder
         var choices = requirement.PaymentResourceChoices.Concat(resources).DistinctBy(c => c.Id).ToArray();
         var balances = funded.Select(c => RemainingPower(c, powerPurpose)).ToList();
         if (normal) balances.Add(new(powerPool, CandidatePowerByTrait(payment.PaymentResourcePowerByChoice)));
+        // 809.1.c：最低法盾费只能证明技能可发动，单目标还要用同一份余额核对每档法盾费。
+        if (taxed && requirement is { MinTargetCount: 1, MaxTargetCount: 1, SpellshieldTaxPowerByTargetObjectId: { } taxes })
+        {
+            var unpaid = taxes.Values.Distinct().Where(tax => tax > 0
+                && !balances.Any(b => b.CanPay(requirement.PowerCost + tax, typed))).ToHashSet();
+            if (unpaid.Count > 0)
+                requirement = requirement with {
+                    TargetChoicesByIndex = new Dictionary<string, IReadOnlyList<ActionPromptChoiceDto>> {
+                        ["0"] = requirement.TargetChoicesByIndex["0"].Where(c => !unpaid.Contains(taxes.GetValueOrDefault(c.Id))).ToArray() },
+                    SpellshieldTaxPowerByTargetObjectId = taxes.Where(t => !unpaid.Contains(t.Value)).ToDictionary()
+                };
+        }
         return requirement with {
             OptionalCostChoices = options.Concat(resources).DistinctBy(c => c.Id).ToArray(),
             PaymentResourceChoices = choices,

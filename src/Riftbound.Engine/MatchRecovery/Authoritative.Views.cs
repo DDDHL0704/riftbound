@@ -251,24 +251,55 @@ public static partial class MatchRecoveryValidator
             errors.Add($"{label} captured movement observer differs from authoritative state");
     }
 
-    private static void ValidateBattlefieldConquestMightPayload(object? payload, string? effect, List<string> errors)
+    private static bool ValidStandaloneConquestMightView(object? payload, string? effect)
     {
-        var context = ReadBattlefieldConquestMightView(payload);
-        if (CoreRuleEngine.IsCapturedConquestDrawKind(effect) || context is not null)
-            if (context is null || !CoreRuleEngine.ValidCapturedConquestDrawKind(context, effect)
-                || !CoreRuleEngine.ValidBattlefieldConquestMightFrame(context)) errors.Add("invalid public captured conquest Might");
+        if (!TryReadObjectValue(payload, "battlefieldConquestMight", out var raw))
+            return !CoreRuleEngine.IsCapturedConquestDrawKind(effect);
+
+        // A standalone snapshot has no board to check against. Only the anonymous public fields are allowed.
+        static bool IsInteger(JsonElement value) => value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out _);
+        var view = JsonSerializer.SerializeToElement(raw, JsonSerializerOptions.Web);
+        if (view.ValueKind != JsonValueKind.Object || view.EnumerateObject().Count() != 3
+            || !view.TryGetProperty("requiredPowerThreshold", out var threshold)
+            || !view.TryGetProperty("maximumControlledRunes", out var maximum)
+            || !view.TryGetProperty("powerfulUnitMights", out var mights) || mights.ValueKind != JsonValueKind.Array)
+            return false;
+        return effect switch
+        {
+            TriggerKinds.BattlefieldConquerPowerfulPayDraw => IsInteger(threshold) && maximum.ValueKind == JsonValueKind.Null
+                && mights.GetArrayLength() > 0 && mights.EnumerateArray().All(IsInteger),
+            TriggerKinds.BattlefieldConquerLowRunesPayDraw => IsInteger(maximum) && threshold.ValueKind == JsonValueKind.Null
+                && mights.GetArrayLength() == 0,
+            _ => false
+        };
+    }
+
+    private static bool MatchesConquestMightView(object? payload, string? effect, BattlefieldConquestMightContext? expected)
+    {
+        if (!TryReadObjectValue(payload, "battlefieldConquestMight", out var raw))
+            return expected is null && !CoreRuleEngine.IsCapturedConquestDrawKind(effect);
+        if (expected is null || !CoreRuleEngine.ValidCapturedConquestDrawKind(expected, effect)) return false;
+
+        // Old saves included the entire capture. Only accept an exact match and rebuild the public view on restore.
+        var actual = JsonSerializer.SerializeToElement(raw, JsonSerializerOptions.Web);
+        var summary = CoreRuleEngine.PublicBattlefieldConquestMight(expected);
+        return JsonElement.DeepEquals(actual, JsonSerializer.SerializeToElement(summary, JsonSerializerOptions.Web))
+            || JsonElement.DeepEquals(actual, JsonSerializer.SerializeToElement(expected, JsonSerializerOptions.Web));
     }
 
     private static void ValidateBattlefieldConquestMightStackViews(IReadOnlyList<object?> payloads,
-        MatchState authority, List<string> errors, string label)
+        MatchState? authority, List<string> errors, string label)
     {
         foreach (var payload in payloads) {
             TryReadObjectString(payload, "stackItemId", out var id);
             TryReadObjectString(payload, "effectKind", out var effect);
-            ValidateBattlefieldConquestMightPayload(payload, effect, errors);
+            if (authority is null)
+            {
+                if (!ValidStandaloneConquestMightView(payload, effect)) errors.Add($"{label} invalid public captured conquest Might");
+                continue;
+            }
             var expected = authority.StackItems.FirstOrDefault(i => i.StackItemId == id);
-            if (MatchStateHasher.HashValue(ReadBattlefieldConquestMightView(payload))
-                != MatchStateHasher.HashValue(expected?.BattlefieldConquestMight))
+            if (!MatchesConquestMightView(payload, effect, expected?.BattlefieldConquestMight))
                 errors.Add($"{label} captured conquest Might differs from authoritative state");
         }
     }

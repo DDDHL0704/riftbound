@@ -117,7 +117,7 @@ function effectiveText(card) {
 }
 
 // Power the card text asks its controller to pay (待命, 急速, abilities, extra and alternative costs),
-// curated from the CN text in rune-costs.json; the deck builder adds it to the printed power cost.
+// curated from the CN text in rune-costs.json (the amounts only); the deck builder adds it to the printed power cost.
 const runeCostsFile = path.resolve(here, "rune-costs.json");
 const runeCosts = fs.existsSync(runeCostsFile) ? JSON.parse(fs.readFileSync(runeCostsFile, "utf8")).cards : {};
 

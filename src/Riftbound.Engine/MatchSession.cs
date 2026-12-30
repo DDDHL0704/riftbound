@@ -2073,7 +2073,8 @@ public sealed partial record ResolutionResult(
             view["deckPlayReflexive"] = new DeckPlayReflexiveView(deckReflexive.ExecutionIndex, deckReflexive.Confirmed);
             view["abilityLabel"] = "内嵌强化";
         }
-        if (!hiddenSource && item.BattlefieldConquestMight is not null) view["battlefieldConquestMight"] = item.BattlefieldConquestMight;
+        if (!hiddenSource && item.BattlefieldConquestMight is not null)
+            view["battlefieldConquestMight"] = CoreRuleEngine.PublicBattlefieldConquestMight(item.BattlefieldConquestMight);
         if (!hiddenSource && item.BattlefieldConquest is not null)
             view["abilityLabel"] = item.EffectKind switch
             {
@@ -2321,7 +2322,8 @@ public sealed partial record ResolutionResult(
         if (!hiddenSource && item.DelayedDestruction is not null) view["delayedDestruction"] = PublicDelayedDestruction(state, item.DelayedDestruction, viewerPlayerId);
         if (!hiddenSource && item.DamageDestruction is not null) view["damageDestruction"] = PublicDamageDestruction(state, item.DamageDestruction, viewerPlayerId);
         if (!hiddenSource && item.GraveyardPlay is not null) view["graveyardPlay"] = PublicGraveyardPlay(state, item.GraveyardPlay, viewerPlayerId);
-        if (!hiddenSource && item.BattlefieldConquestMight is not null) view["battlefieldConquestMight"] = item.BattlefieldConquestMight;
+        if (!hiddenSource && item.BattlefieldConquestMight is not null)
+            view["battlefieldConquestMight"] = CoreRuleEngine.PublicBattlefieldConquestMight(item.BattlefieldConquestMight);
         if (!hiddenSource && item.BattlefieldConquest is not null)
             view["abilityLabel"] = item.EffectKind switch
             {

@@ -269,8 +269,8 @@ function select(ctx: Ctx, action: ObjectAction, bare: boolean, open: Open): Sele
   return action.steps.some((step) => step.role === "target") || changes(ctx, action, [], action.sourceObjectId) ? sel : null;
 }
 
-/** Whether a spell goes on to draw (废物利用) or to give something to all (公开行动), so that it is not thrown away at nothing. */
-const doesMore = (ctx: Ctx, action: ObjectAction, mode?: string) => /然后，?(抽|给予)/.test(textOf(ctx, action, mode));
+/** Whether a spell also draws, in a sentence of its own (废物利用), or goes on to give something to all (公开行动), so that it is not thrown away at nothing. */
+const doesMore = (ctx: Ctx, action: ObjectAction, mode?: string) => /(^|[。\n])(抽|然后，给予)/.test(textOf(ctx, action, mode));
 
 /** Ranks one board action; 0 or less means "don't". */
 function actionValue(ctx: Ctx, action: ObjectAction, sel: Selection) {
