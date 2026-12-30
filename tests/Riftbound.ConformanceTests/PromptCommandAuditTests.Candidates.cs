@@ -147,10 +147,12 @@ public sealed partial class PromptCommandAuditTests
                 yield return new(mode, targets, path);
             yield break;
         }
+        var moving = Value(row, "movementTargetIndex") is { ValueKind: JsonValueKind.Number } index
+            ? targets.Skip(index.GetInt32()).Take(1) : targets;
         foreach (var d in Ids(Value(row, "destinationChoices")).DefaultIfEmpty(""))
         {
             // A spell can map targets to their common location without asking for a destination.
-            if (d.Length > 0 && targets.Any(id => Value(places,id) is { ValueKind: JsonValueKind.Array } valid && !Ids(valid).Contains(d))) continue;
+            if (d.Length > 0 && moving.Any(id => Value(places,id) is { ValueKind: JsonValueKind.Array } valid && !Ids(valid).Contains(d))) continue;
             foreach (var modes in Modes(row))
                 yield return new(mode, targets, Destination: d, ModeChoices: modes);
         }

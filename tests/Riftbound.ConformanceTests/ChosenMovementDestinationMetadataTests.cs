@@ -25,7 +25,9 @@ public sealed class ChosenMovementDestinationMetadataTests
         Assert.Contains(play.Targets ?? [], target => target.Id == "ENEMY");
         Assert.Contains(play.Targets ?? [], target => target.Id == "ENEMY-OTHER");
 
-        var destinations = Destinations(SourceRequirement(state));
+        var requirement = SourceRequirement(state);
+        Assert.DoesNotContain("movementTargetIndex", requirement.Keys);
+        var destinations = Destinations(requirement);
 
         var firstTargetDestinations = Assert.IsAssignableFrom<IEnumerable<ActionPromptChoiceDto>>(
                 destinations["ENEMY"])
@@ -93,12 +95,17 @@ public sealed class ChosenMovementDestinationMetadataTests
         Assert.Equal(["BATTLEFIELD:OPEN"], destinations["ALLY"].Select(choice => choice.Id));
     }
 
-    [Fact]
-    public void PrecisionBombDescribesOnlyTheMovingUnitAndExcludesTheBattlefieldTarget()
+    [Theory]
+    [InlineData("RAD·096/167")]
+    [InlineData("VEN·140")]
+    public void OnlyTheFirstTargetMovesWhenTheSecondIsABattlefieldOrAnEnemy(string card)
     {
-        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "SPELL", "RAD·096/167", "P1", "HAND");
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "SPELL", card, "P1", "HAND");
+        state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
 
-        var destinations = Destinations(SourceRequirement(state));
+        var requirement = SourceRequirement(state);
+        Assert.Equal(0, requirement["movementTargetIndex"]);
+        var destinations = Destinations(requirement);
 
         Assert.Equal(["ALLY"], destinations.Keys);
         Assert.Equal(["BATTLEFIELD:BF", "BATTLEFIELD:OTHER"], destinations["ALLY"].Select(choice => choice.Id));
