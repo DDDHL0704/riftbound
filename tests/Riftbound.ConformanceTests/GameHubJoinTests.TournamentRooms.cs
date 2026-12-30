@@ -423,9 +423,14 @@ public sealed partial class GameHubJoinTests
         var interrupted = (await run.Store.FindAsync(state.Id, default))!.Rooms.Single(room => room.RoomId == reconnectMatch.RoomId);
         Assert.NotNull(interrupted.FirstDisconnectDeadline);
         tournament.Clock.Advance(TimeSpan.FromMinutes(1));
+        const string waiting = "RB-TOURNAMENT-WAIT";
+        await run.Registry.GetOrCreatePlayerRoomAsync(waiting, default);
+        await tournament.Hub(rejoining, "-other-page").JoinRoom(waiting, rejoining);
+        Assert.True(tournament.Connections.IsInRoom(rejoining, waiting));
         hubs[rejoining] = tournament.Hub(rejoining, "-reconnected");
         await hubs[rejoining].Reconnect(reconnectMatch.RoomId, rejoining, seat.ReconnectToken);
         Assert.True(tournament.Connections.IsInRoom(rejoining, reconnectMatch.RoomId));
+        Assert.Null(await run.Registry.FindAsync(waiting, default));
 
         async Task Play(TournamentState current, TournamentPairing pairing)
         {

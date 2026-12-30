@@ -986,7 +986,7 @@ public sealed partial class GameHub(
                 await RemoveRoomGroups();
                 return;
             }
-            await LeavePreviousRoomAsync(room.RoomId, playerId, sends, leaving: true);
+            await LeavePreviousRoomAsync(room.RoomId, playerId, sends, Context.ConnectionAborted, leaving: true);
         }
         catch (Exception exception) when (exception is MatchSessionException or ArgumentException
             or InvalidOperationException or System.Data.Common.DbException)
@@ -995,11 +995,12 @@ public sealed partial class GameHub(
         }
     }
 
-    private async Task LeavePreviousRoomAsync(string currentRoomId, string playerId, ClientSends sends, bool leaving = false)
+    private async Task LeavePreviousRoomAsync(string currentRoomId, string playerId, ClientSends sends,
+        CancellationToken cancellationToken, bool leaving = false)
     {
         var callerIsInRoom = Context.Items.TryGetValue(JoinedRoomItemKey, out var joined)
             && joined is RoomMembership membership && membership.RoomId == currentRoomId && membership.PlayerId == playerId;
-        var session = await sessions.FindAsync(currentRoomId, Context.ConnectionAborted);
+        var session = await sessions.FindAsync(currentRoomId, cancellationToken);
         var roomConnections = playerConnections?.ConnectionIdsInRoom(currentRoomId) ?? [];
         var removed = false;
         if (session is not null && CanAbandonWaitingRoom(session, playerId))
@@ -1009,7 +1010,7 @@ public sealed partial class GameHub(
                 if (!CanAbandonWaitingRoom(session, playerId)) return false;
                 return developmentMatchStore is null
                     || await developmentMatchStore.DeleteUnfinishedAsync(currentRoomId, null, token);
-            }, Context.ConnectionAborted);
+            }, cancellationToken);
             removed = result == DevelopmentMatchRemoval.Removed;
             if (!removed && !leaving)
                 throw new MatchSessionException(ErrorCodes.ServerBusy, "无法关闭当前等待房间，请稍后重试。");
@@ -1022,14 +1023,14 @@ public sealed partial class GameHub(
                         sends.Start(() => Clients.Clients(others).RoomClosed(
                             new RoomClosedDto(currentRoomId, "你在另一个页面进了别的房间，这个房间已关闭。")));
                 }
-                if (AccountHandle is { } closedHandle && socialLobby is not null)
+                if (socialLobby is not null)
                 {
                     using var entry = await EnterSocialLobbyAsync(CancellationToken.None);
                     foreach (var connectionId in roomConnections)
-                        socialLobby.ClearRoomIfMatches(closedHandle, connectionId, currentRoomId);
+                        socialLobby.ClearRoomIfMatches(playerId, connectionId, currentRoomId);
                     if (callerIsInRoom)
-                        socialLobby.ClearRoomIfMatches(closedHandle, Context.ConnectionId, currentRoomId);
-                    if (leaving) socialLobby.Refresh(closedHandle, Clients, sends);
+                        socialLobby.ClearRoomIfMatches(playerId, Context.ConnectionId, currentRoomId);
+                    if (leaving) socialLobby.Refresh(playerId, Clients, sends);
                 }
                 if (leaving)
                     sends.Start(() => Clients.Group(RoomGroup(currentRoomId))
@@ -1059,6 +1060,17 @@ public sealed partial class GameHub(
             using var entry = await EnterSocialLobbyAsync();
             socialLobby.ClearRoomIfMatches(handle, Context.ConnectionId, currentRoomId);
             if (leaving) socialLobby.Refresh(handle, Clients, sends);
+        }
+    }
+
+    private async Task LeaveAfterEntryAsync(string previousRoom, string playerId, ClientSends sends, string roomId)
+    {
+        // Once a new seat has committed, cleanup cannot turn it into a rejected entry.
+        try { await LeavePreviousRoomAsync(previousRoom, playerId, sends, CancellationToken.None); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException)
+        {
+            logger?.LogWarning(ex, "Could not close {PreviousRoomId} after joining {RoomId} for {PlayerId}",
+                previousRoom, roomId, playerId);
         }
     }
 
@@ -1093,14 +1105,10 @@ public sealed partial class GameHub(
                     presencePlayers = joinedRoom?.Players ?? (AccountHandle is { } handle ? [handle] : []);
                 foreach (var previousRoom in previousRooms)
                 {
-                    // Once a new seat has committed, cleanup cannot turn it into a rejected entry.
-                    try { await LeavePreviousRoomAsync(previousRoom, playerId, sends); }
-                    catch (Exception ex) when (joinedRoom is not null
-                        && ex is InvalidOperationException or System.Data.Common.DbException)
-                    {
-                        logger?.LogWarning(ex, "Could not close {PreviousRoomId} after joining {RoomId} for {PlayerId}",
-                            previousRoom, roomId, playerId);
-                    }
+                    if (joinedRoom is null)
+                        await LeavePreviousRoomAsync(previousRoom, playerId, sends, Context.ConnectionAborted);
+                    else
+                        await LeaveAfterEntryAsync(previousRoom, playerId, sends, roomId);
                 }
             }
         }
@@ -1675,10 +1683,14 @@ public sealed partial class GameHub(
                 var (destination, seat) = await sessions.JoinPlayerRoomAsync(
                     roomId, normalizedPlayerId, Context.ConnectionAborted, approval, identityVerified: true);
 
-                await leavePreviousRooms(destination);
-                if (publicMatches is not null)
-                    await publicMatches.NotifyPlayerJoinedAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
-                await ApplyRoomEntryAsync(normalizedPlayerId, destination);
+                var resultsOnly = ReturnsToResults(destination);
+                if (!resultsOnly)
+                {
+                    await leavePreviousRooms(destination);
+                    if (publicMatches is not null)
+                        await publicMatches.NotifyPlayerJoinedAsync(roomId, normalizedPlayerId, Context.ConnectionAborted);
+                }
+                await ApplyRoomEntryAsync(normalizedPlayerId, destination, resultsOnly);
                 return (destination, seat);
             });
         }
@@ -1718,6 +1730,7 @@ public sealed partial class GameHub(
             {
                 using var roomEntry = playerConnections?.BeginRoomEntry(roomId);
                 TournamentRoom? tournamentRoom = null;
+                var resultsOnly = false;
                 var (destination, seat) = await sessions.ReconnectAsync(
                     roomId, normalizedPlayerId, reconnectToken, Context.ConnectionAborted, async (match, token) =>
                     {
@@ -1727,9 +1740,10 @@ public sealed partial class GameHub(
                                 throw new MatchSessionException(ErrorCodes.AccountRequired, "需要注册账号。");
                             tournamentRoom = await tournamentHub.RequireReconnectAsync(tournamentMatch, normalizedPlayerId, token);
                         }
-                        await leavePreviousRooms();
+                        resultsOnly = ReturnsToResults(match);
+                        if (!resultsOnly) await leavePreviousRooms();
                     });
-                if (await ApplyRoomEntryAsync(normalizedPlayerId, destination)
+                if (await ApplyRoomEntryAsync(normalizedPlayerId, destination, resultsOnly)
                     && tournamentRoom is not null && destination is MatchSession entered)
                     await tournamentHub!.RecordArrivalAsync(entered.TournamentProgress().TournamentId!.Value, tournamentRoom, seat.Seat == "P1");
                 return (destination, seat);

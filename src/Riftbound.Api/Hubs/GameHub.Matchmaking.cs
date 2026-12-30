@@ -67,8 +67,12 @@ public sealed partial class GameHub
     private static string MaximumCountError(string zone, int actual, int maximum) =>
         $"{zone}最多 {maximum} 张，现在 {actual} 张，多了 {actual - maximum} 张";
 
+    // A finished series only needs its result screen attached to this connection.
+    private static bool ReturnsToResults(IMatchSession session) =>
+        session is { Status: MatchStatuses.Finished, Mode: not MatchModes.Tournament };
+
     // The caller owns the account while forgetting the queues and updating room presence.
-    private async ValueTask<bool> ApplyRoomEntryAsync(string playerId, IMatchSession session)
+    private async ValueTask<bool> ApplyRoomEntryAsync(string playerId, IMatchSession session, bool resultsOnly = false)
     {
         var watchGrace = session is { Mode: MatchModes.Tournament, IsUnfinished: true }
             ? (TimeSpan?)TournamentHubService.DisconnectGrace : null;
@@ -78,12 +82,11 @@ public sealed partial class GameHub
         if (publicMatches is not null && session is MatchSession { Status: MatchStatuses.Seating } room)
             await publicMatches.RestoreWaitingAsync(room, playerId, CancellationToken.None);
 
-        ForgetQueues(playerId, matchmakingQueue, rankedQueue);
+        if (!resultsOnly) ForgetQueues(playerId, matchmakingQueue, rankedQueue);
         if (socialLobby is not null && AccountHandle is { } handle)
         {
             using var entry = await EnterSocialLobbyAsync(CancellationToken.None);
-            socialLobby.ClearMatchmaking(handle);
-            socialLobby.SetRoom(handle, Context.ConnectionId, session);
+            socialLobby.SetRoom(handle, Context.ConnectionId, session, resultsOnly);
         }
         return true;
     }
