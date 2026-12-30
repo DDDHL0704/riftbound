@@ -57,10 +57,48 @@ public sealed class RadSlotBotTests
     }
 
     [Fact]
+    public async Task TheFirstPrelookBanishPrecedesTheSecondPrelookRecycleEvenWhenTheRevealDraws()
+    {
+        var state = ZedLegendBanishTests.Legend(Put(Create("OGN·294/298"), "GEAR", Slot, "P1", "BASE"));
+        state = Put(state, "KARMA", "OGN·235/298", "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "TAKE", "OGN·203/298", "P1", "HAND");
+        foreach (var id in new[] { "A", "B" })
+            state = Put(state, id, BeforeDeckRevealTests.Seedling, "P1", "BASE");
+        var game = new Driver(DeckObservationPlayTests.WithNocturne(state, "P1-D0", "P1"));
+        await game.Act("P1", new PlayCardCommand("TAKE", "OGN·203/298", ["KARMA"]));
+        await game.Top();
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new EndTurnCommand());
+        await game.Top();
+        foreach (var answer in new[] { "SOURCE:0", "BANISH", "RECYCLE" })
+        {
+            var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+            Assert.Contains(request.Options, option => option.Id == answer);
+            await game.Act("P1", new PayCostCommand(request.Id, CoreRuleEngine.RuleChoiceWindow, [answer]));
+        }
+        Assert.Contains("P1-D2", game.State.PlayerZones["P1"].Hand);
+        var play = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new ChooseCardsCommand(play.ChoiceId, "EFFECT_PLAY", []));
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.Equal(["LEGEND", "KARMA"], game.State.StackItems.Select(s => s.SourceObjectId));
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["ALLY"].BoonCount);
+        Assert.False(game.State.CardObjects["LEGEND"].IsEmpowered);
+        await game.Top();
+        Assert.True(game.State.CardObjects["LEGEND"].IsEmpowered);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task MultipleSourcesCompareFreshTopsAfterTheChosenEarlierSkillResolves()
     {
         var game = new Driver(Put(Position("OGN·219/298", "OGN·049/298"), "SECOND", Slot, "P1", "BASE"));
         await Start(game); Assert.Equal(2, game.State.TriggerQueue.Count);
+        Assert.All(game.State.TriggerQueue, trigger => Assert.Null(trigger.InstructionOrder));
+        await game.ColdCheckpoint();
         var ids = game.State.TriggerQueue.OrderBy(t => t.SourceObjectId, StringComparer.Ordinal).Select(t => t.TriggerId).ToArray();
         await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: ids));
         await game.Top(); await game.Top();

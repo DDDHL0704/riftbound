@@ -54,6 +54,9 @@ internal static partial class ActionPromptBuilder
                     : maximum;
                 conversion = (manaToPower, maximum, funded);
                 optional = ResourceConversionChoices(BorrowedExhaustRules.ConversionChoicePrefix, funded, "选择资源转换数量");
+                if (!manaToPower && ResourceQuantityRules.CanChooseTraits(pool, maximum))
+                    optional = [.. optional, new(BorrowedExhaustRules.ConversionChoicePrefix + ResourceQuantityRules.ByTrait,
+                        ResourceQuantityRules.ByTraitLabel)];
                 // 跨过大数量选择门槛时，未横置足够符文的提交仍要求直接给出数字。
                 if (maximum < ResourceQuantityRules.DirectChoiceLimit && funded >= ResourceQuantityRules.DirectChoiceLimit)
                     optional = [.. ResourceConversionChoices(BorrowedExhaustRules.ConversionChoicePrefix,

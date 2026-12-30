@@ -73,6 +73,8 @@ public sealed class PlayTriggerOrderTests
         Assert.Empty(game.State.StackItems);
         string Skill(string source) => Assert.Single(game.State.TriggerQueue, trigger => trigger.SourceObjectId == source).TriggerId;
         string[] ids = [Skill("SEER"), Skill("SEER2"), Skill("WATCHER")];
+        Assert.Equal(new int?[] { 1, 2, 2 }, game.State.TriggerQueue.Select(t => t.InstructionOrder).Order());
+        await game.ColdCheckpoint();
         // The prompt tells which skills may trade places.
         var metadata = JsonSerializer.SerializeToElement(Assert.Single(game.PromptFor("P1").Candidates!,
             choice => choice.Action == CommandTypes.OrderTriggers).Metadata, JsonSerializerOptions.Web);

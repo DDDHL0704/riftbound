@@ -50,7 +50,14 @@ public sealed partial class CoreRuleEngine
             if (!ResourceQuantityRules.TryConversionMaximum(pool, spec.Conversion == "MANA_TO_POWER", out var maximum, context))
                 return RejectWithCorePrompts(state, "资源数量超出支持范围。", ErrorCodes.UnsupportedCardBehavior);
             var choice = extraCosts.SingleOrDefault(id => id.StartsWith(BorrowedExhaustRules.ConversionChoicePrefix, StringComparison.Ordinal)) ?? "";
-            if (choice == BorrowedExhaustRules.ConversionChoicePrefix + ResourceQuantityRules.ChooseAmountSuffix)
+            FixedPowerAllocation? allocation = null;
+            if (spec.Conversion == "POWER_TO_MANA" && choice == BorrowedExhaustRules.ConversionChoicePrefix + ResourceQuantityRules.ByTrait
+                && ResourceQuantityRules.CanChooseTraits(pool, maximum))
+            {
+                allocation = ChooseConversionPower(context, intent.PlayerId, source.ObjectId, ability.Id, pool, maximum);
+                converted = allocation.Wildcard + allocation.PowerByTrait.Values.Sum();
+            }
+            else if (choice == BorrowedExhaustRules.ConversionChoicePrefix + ResourceQuantityRules.ChooseAmountSuffix)
             {
                 if ((long)maximum + 1 <= ResourceQuantityRules.DirectChoiceLimit)
                     return RejectWithCorePrompts(state, "该数量范围应直接选择精确数字。", ErrorCodes.InvalidTarget);
@@ -70,7 +77,8 @@ public sealed partial class CoreRuleEngine
             else
             {
                 var conversionPlan = new PaymentCostRules.PaymentPlan(plan.PaymentId + ":CONVERSION", "RESOURCE_CONVERSION", intent.PlayerId,
-                    genericPowerCost: converted, totalPowerCost: converted, sourceObjectId: source.ObjectId,
+                    genericPowerCost: allocation?.Wildcard ?? converted, powerCostByTrait: allocation?.PowerByTrait,
+                    totalPowerCost: converted, sourceObjectId: source.ObjectId,
                     abilityId: ability.Id, powerPurpose: PowerPaymentPurpose.Other);
                 var paid = PaymentCostRules.TryCommitPayment(conversionPlan, payment.RunePools, state: context);
                 if (!paid.Accepted) return RejectWithCorePrompts(state, "符能不足。", ErrorCodes.InsufficientCost);

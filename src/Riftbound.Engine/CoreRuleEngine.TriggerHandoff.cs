@@ -59,10 +59,13 @@ public sealed partial class CoreRuleEngine
             && TemperedTargets(state, tempered.ControllerId).Length == 0;
     }
 
+    internal static bool IsDeckInstructionSlot(StackItemState item)
+        => item.DeckPlayPendingCard is not null || item.ObservedDeckPlay is not null || item.DeckPlayReflexive is not null;
+
     private static string? DeckSlotAtInstruction(GameEvent ev, IReadOnlyList<StackItemState> slots)
     {
         if (ev.Kind == "STACK_ITEM_PENDING" && ev.Payload.GetValueOrDefault("stackItemId") is string id
-            && slots.Any(s => s.DeckPlayPendingCard is not null && s.StackItemId == id)) return id;
+            && slots.Any(s => s.StackItemId == id && IsDeckInstructionSlot(s))) return id;
         if (ev.Kind == "CARD_BANISHED" && ev.Payload.ContainsKey("observationHash"))
             return slots.FirstOrDefault(s => s.ObservedDeckPlay is not null
                 && Equals(s.SourceObjectId, ev.Payload.GetValueOrDefault("targetObjectId")))?.StackItemId;
@@ -74,7 +77,7 @@ public sealed partial class CoreRuleEngine
     {
         var state = result.State;
         if (!result.Accepted || state.TriggerQueue.Count == 0) return result;
-        var slots = state.StackItems.Where(s => (s.DeckPlayPendingCard is not null || s.ObservedDeckPlay is not null)
+        var slots = state.StackItems.Where(s => IsDeckInstructionSlot(s)
             && !before.StackItems.Any(b => b.StackItemId == s.StackItemId)).ToArray();
         if (slots.Length == 0) return result;
 

@@ -528,7 +528,7 @@ public sealed partial record TriggerQueueItemState
     public long? EnqueuedAtTick { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? BeforeDeckSlotId { get; init; }
-    // Which moment of a spell's resolution earned this skill, when one command holds several (SpellMoment).
+    // 同一步中先执行的指令依次排在 0 之前。旧存档未编号的触发以及已打出、清理时刻（1、2）保持原义。
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? InstructionOrder { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -3335,6 +3335,9 @@ internal static partial class ActionPromptBuilder
                 conversion = (manaToPower, maximum, maximum);
                 conversionOptionalCostChoices = ResourceConversionChoices(prefix, maximum,
                     manaToPower ? "转换法力为费用符能" : "转换任意特性符能为法力");
+                if (!manaToPower && ResourceQuantityRules.CanChooseTraits(runePool, maximum))
+                    conversionOptionalCostChoices = [.. conversionOptionalCostChoices,
+                        new(prefix + ResourceQuantityRules.ByTrait, ResourceQuantityRules.ByTraitLabel)];
             }
 
             var spellshieldTaxPowerByTargetObjectId = ActivateAbilitySpellshieldTaxPowerByTargetObjectId(state, playerId, ability, targetChoicesByIndex);
@@ -5593,9 +5596,12 @@ internal static partial class ActionPromptBuilder
             sourceObjectId,
             minimumManaCost);
 
+        var flexible = CoreRuleEngine.AvailableTargetedSpellReduction(state, playerId, behavior);
+        var reserved = flexible == 0 ? 0 : ReservedTargetReduction(state, playerId, behavior, sourceObjectId, manaCost);
         CoreRuleEngine.TrySelectPlayPowerCost(state, playerId, behavior, null, runePool, CoreRuleEngine.SourceReplayPowerCost(state, playerId), new Dictionary<string, int>(),
             out var printedGenericCost, out var printedTypedCost,
-            optionalPlayReduction: CoreRuleEngine.AvailableOptionalPlayPowerReduction(state, playerId, behavior));
+            optionalPlayReduction: CoreRuleEngine.AvailableOptionalPlayPowerReduction(state, playerId, behavior)
+                + Math.Max(0, flexible - reserved));
         if (sacrifice is not null)
         {
             printedGenericCost = sacrifice.GenericPower;
