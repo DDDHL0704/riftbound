@@ -867,6 +867,38 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
             [id] = unit with { Power = unit.Power + 1, Tags = [..unit.Tags, CardObjectTags.Boon] } } };
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConvertBlueToKeepWildcardForWeaponRecall(bool borrowed)
+    {
+        var state = Put(Blade(), "WEAPON", "OGN·023/298", "P1", "BASE");
+        state = Put(state, "DISCARD", "OGN·048/298", "P1", "HAND");
+        state = Put(state, "ANOMALY", P4ActivatedAbilityCatalog.HextechAnomalyCardNo, "P1", "BASE");
+        if (borrowed) state = Put(state, "HEIMER", "OGN·111/298", "P1", "BASE");
+        var game = new Driver(state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) {
+            ["P1"] = new(0, 1, new Dictionary<string, int> { [RuneTrait.Blue] = 1, [RuneTrait.Yellow] = 1 }) } });
+        await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
+            ["ALLY"], ["DISCARD_HAND_CARD:DISCARD"]));
+        await game.Top();
+        await game.Act("P1", new AssembleEquipmentCommand("BLADE", "ALLY", ["ASSEMBLE_YELLOW", "DESTROY_FRIENDLY_UNIT:ALLY"]));
+        var source = borrowed ? "HEIMER" : "ANOMALY";
+        await Choose(game, Assert.Single(game.State.PendingRuleChoice!.Request.Options,
+            o => o.Id.StartsWith($"RESOURCE:{source}:") && o.Id.EndsWith(":BY_TRAIT")).Id);
+        await game.ColdCheckpoint();
+        await Choose(game, game.State.PendingRuleChoice!.Request.Options.First().Id); // 保留通用符能
+        await Choose(game, game.State.PendingRuleChoice!.Request.Options.Last().Id); // 转换蓝色
+        var preview = game.State.PendingRuleChoice!.Request.Preview!;
+        Assert.Equal(1, preview.RunePools["P1"].Power);
+        Assert.Equal(0, preview.RunePools["P1"].PowerByTrait.GetValueOrDefault(RuneTrait.Blue));
+        await Choose(game, Assert.Single(game.State.PendingRuleChoice.Request.Options, o => o.Id.StartsWith("PAID_RECALL:ALLY:")).Id);
+        Assert.Equal(1, game.State.RunePools["P1"].Mana);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        await game.Top();
+        Assert.Equal("ALLY", game.State.CardObjects["BLADE"].AttachedToObjectId);
+        await game.Replay();
+    }
+
     private static MatchState Blade() => Put(Create(), "BLADE", "SFD·178/221", "P1", "BASE");
 
     [Theory]

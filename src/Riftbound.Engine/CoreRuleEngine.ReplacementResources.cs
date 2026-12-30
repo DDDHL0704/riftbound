@@ -85,6 +85,8 @@ public sealed partial class CoreRuleEngine
                 var stele = ability.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId;
                 if (!ResourceQuantityRules.TryConversionMaximum(pool, ability.AbilityId, out var maximum, state)) continue;
                 var prefix = ResourceQuantityRules.ConversionPrefix(ability.AbilityId)!;
+                if (!stele && ResourceQuantityRules.CanChooseTraits(pool, maximum))
+                    Add([prefix + ResourceQuantityRules.ByTrait], "横置：" + ResourceQuantityRules.ByTraitLabel);
                 if ((long)maximum + 1 > ResourceQuantityRules.DirectChoiceLimit)
                     Add([prefix + ResourceQuantityRules.ChooseAmountSuffix], $"横置：选择 0–{maximum} 的转换数量");
                 else
@@ -130,13 +132,17 @@ public sealed partial class CoreRuleEngine
                     AddBorrowed([BorrowedExhaustRules.ConversionChoicePrefix + ResourceQuantityRules.ChooseAmountSuffix]);
                 else for (var amount = 0; amount <= maximum; amount++)
                     AddBorrowed([BorrowedExhaustRules.ConversionChoicePrefix + amount.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+                if (spec.Conversion == "POWER_TO_MANA" && ResourceQuantityRules.CanChooseTraits(pool, maximum))
+                    AddBorrowed([BorrowedExhaustRules.ConversionChoicePrefix + ResourceQuantityRules.ByTrait]);
                 continue;
             }
             AddBorrowed([]);
             void AddBorrowed(string[] choices)
             {
                 var suffix = choices.Length == 0 ? "" : ":" + string.Join(',', choices);
-                var quantity = spec.Conversion.Length == 0 ? "" : choices[0].EndsWith(ResourceQuantityRules.ChooseAmountSuffix, StringComparison.Ordinal)
+                var quantity = spec.Conversion.Length == 0 ? ""
+                    : choices[0] == BorrowedExhaustRules.ConversionChoicePrefix + ResourceQuantityRules.ByTrait
+                        ? ResourceQuantityRules.ByTraitLabel + "；" : choices[0].EndsWith(ResourceQuantityRules.ChooseAmountSuffix, StringComparison.Ordinal)
                     ? "选择资源转换数量；" : "转换 " + choices[0][BorrowedExhaustRules.ConversionChoicePrefix.Length..] + " 点资源；";
                 var costId = spec.BanishesGraveyardPermanentAsCost ? choices[0][LegendGraveyardBanishCostRules.Prefix.Length..] : null;
                 var label = costId is null ? quantity + "发动获得的资源技能" : "放逐废牌堆中的单位或装备，获得 1 点单位或装备打出专用符能";
@@ -236,6 +242,10 @@ public sealed partial class CoreRuleEngine
         if (ability.AbilityId is P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId or P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId)
         {
             var prefix = ResourceQuantityRules.ConversionPrefix(ability.AbilityId)!;
+            if (costs.SequenceEqual([prefix + ResourceQuantityRules.ByTrait]))
+                return ability.AbilityId == P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId
+                    && ResourceQuantityRules.TryConversionMaximum(pool, ability.AbilityId, out var limit, state)
+                    && ResourceQuantityRules.CanChooseTraits(pool, limit);
             if (costs.SequenceEqual([prefix + ResourceQuantityRules.ChooseAmountSuffix]))
                 return ResourceQuantityRules.TryConversionMaximum(pool, ability.AbilityId, out _, state);
             if (!TryReadResourceConversionAmount(ability.AbilityId, costs, out var amount)) return false;

@@ -32,6 +32,9 @@ public sealed class IreliaTargetedSpellCostTests
         while (game.State.StackItems.Count > 0) await game.Top();
         Assert.Equal("BASE", game.State.ObjectLocations["HOST"].Zone);
         Assert.True(game.State.CardObjects["HOST"].IsExhausted); // passive text does not require ready
+        var requirement = Assert.Single(Requirements(game.State));
+        Assert.Equal(reducePower ? 0 : 1, requirement["minimumPowerCost"]);
+        Assert.Equal(0, requirement["minimumPrintedPowerShortfall"]);
         var options = Choices(game.State);
         Assert.Equal(2, options.Length);
         var command = new PlayCardCommand("SPELL", TypedSpell, ["HOST"], OptionalCosts: explicitChoice
@@ -45,6 +48,7 @@ public sealed class IreliaTargetedSpellCostTests
         Assert.Equal(reducePower ? -1 : 0, adjustment.Power);
         await game.Act("P1", command);
         AssertPrice(game, quote);
+        await game.ColdCheckpoint();
         Assert.Equal(0, game.State.RunePools["P1"].Mana);
         Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
         await game.Top();
