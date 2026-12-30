@@ -172,9 +172,9 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         return Boon(state, "ENEMY");
     }
 
-    private static async Task<(Driver Game, string Gold)> StealAnimatedGold(bool grantBoon)
+    private static async Task<(Driver Game, string Gold)> StealAnimatedGold(MatchState initial)
     {
-        var game = new Driver(AnimatedGoldSetup(grantBoon));
+        var game = new Driver(initial);
         await game.Act("P1", new ActivateAbilityCommand("GYRO", "RAD_022_EXHAUST_CREATE_GOLD", []));
         await game.Top();
         var gold = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo is { } no
@@ -184,7 +184,7 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await OriannaLegendEquipmentUnitTests.Select(game, gold);
         await OriannaLegendEquipmentUnitTests.Pay(game);
         await game.Top();
-        if (grantBoon)
+        if (game.State.PlayerZones["P1"].Hand.Contains("COMBO"))
         {
             await game.TapRunes("P1", ["RUNE-1", "RUNE-2", "RUNE-3"]);
             await game.Act("P1", new PlayCardCommand("COMBO", "RAD·121/167", [gold, "ENEMY"]));
@@ -253,7 +253,7 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
     [InlineData(false)]
     public async Task NestedTapBelongsOnlyToTheInnerRecallWhileGoldFundsTheOuterOne(bool rescue)
     {
-        var (game, gold) = await StealAnimatedGold(true);
+        var (game, gold) = await StealAnimatedGold(AnimatedGoldSetup(true));
         var first = game.Events().Length;
         var mana = game.State.RunePools["P2"].Mana;
         await game.Act("P2", new AssembleEquipmentCommand("BLADE", "AKSHAN",
@@ -280,12 +280,44 @@ public sealed class BladeCostRollbackTests(ITestOutputHelper output)
         await game.Replay();
     }
 
+    [Fact]
+    public async Task BanishingAkshanAlsoReturnsTheStolenWearerBeforeAssembly()
+    {
+        var state = Put(AnimatedGoldSetup(false), "SPARE", "OGN·219/298", "P2", "BASE");
+        state = Put(state, "READY", "UNL-009/219", "P2", "HAND");
+        state = Put(state, "BOOST", "UNL-095/219", "P2", "HAND");
+        state = Put(state, "SMITE", "UNL-007/219", "P2", "HAND");
+        for (var i = 0; i < 3; i++) state = Put(state, "P2-RED-" + i, "UNL-R01", "P2", "BASE");
+        var (game, gold) = await StealAnimatedGold(state);
+        await game.TapRunes("P2", ["Y1", "Y2"]);
+        await game.Act("P2", new PlayCardCommand("READY", "UNL-009/219", ["AKSHAN"]));
+        await game.Top();
+        await game.Act("P2", new MoveUnitCommand("AKSHAN", "BASE", "BATTLEFIELD:OTHER"));
+        await HostileTakeoverDelayedControlTests.ToMain(game);
+        await game.TapRunes("P2", ["Y0", "P2-RED-0", "P2-RED-1", "P2-RED-2"]);
+        await game.Act("P2", new PlayCardCommand("BOOST", "UNL-095/219", ["AKSHAN"]));
+        await game.Top();
+        await game.Act("P2", new PlayCardCommand("SMITE", "UNL-007/219", ["AKSHAN"], OptionalCosts: ["RECYCLE_RUNE:P2-RED-0"]));
+        await game.Top();
+        Assert.Contains("BANISH_IF_DESTROYED_THIS_TURN", game.State.CardObjects["AKSHAN"].UntilEndOfTurnEffects);
+        var pairs = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string[]>>(
+            BladeRequirement(game, "P2")["additionalCostChoiceIdsByTargetObjectId"]);
+        Assert.DoesNotContain("DESTROY_FRIENDLY_UNIT:AKSHAN", pairs[gold]);
+        Assert.Contains("DESTROY_FRIENDLY_UNIT:SPARE", pairs[gold]);
+        await game.Act("P2", new AssembleEquipmentCommand("BLADE", gold,
+            ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:Y0", "DESTROY_FRIENDLY_UNIT:SPARE"]));
+        Assert.Contains("SPARE", game.State.PlayerZones["P2"].Graveyard);
+        await game.Top();
+        Assert.Equal(gold, game.State.CardObjects["BLADE"].AttachedToObjectId);
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task StolenGoldRemainsActiveAfterTheEntirePaymentIsUndone(bool spendGold)
     {
-        var (game, gold) = await StealAnimatedGold(false);
+        var (game, gold) = await StealAnimatedGold(AnimatedGoldSetup(false));
         await game.Act("P2", new AssembleEquipmentCommand("SHEARS", gold, ["ASSEMBLE_YELLOW", "RECYCLE_RUNE:Y0"]));
         await game.Top();
         var before = game.State;

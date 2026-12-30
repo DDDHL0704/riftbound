@@ -288,10 +288,10 @@ public sealed partial class CoreRuleEngine
             {
                 // 只有强制替换必然摧毁穿戴者时，才需继续检查它能否被另一次替换救下。
                 var replacements = Options(cost, out var canPay);
-                if (releasesHost && !canPay && replacements.Count == 0
+                if (releasesHost && !canPay && replacements.All(o => o.Kind == "BANISH")
                     && CaptureLocalDestructionRecalls(after, zones, cards, locations, [cost], recalls).Count == 0)
                 {
-                    // 406.1：控制来源必然离场时，试付也要先归还装备再检查友方目标。
+                    // 406.1：摧毁和改为放逐都会让控制来源离场，先归还装备再核对友方目标。
                     cards.Remove(cost);
                     ReturnSourceStolenEquipmentForMissingSources(zones, cards, []);
                     return cards[target].ControllerId == player;

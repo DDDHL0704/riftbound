@@ -189,6 +189,40 @@ public sealed class CommonCostTests
         Assert.Equal(1, tax["WARD"]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BorrowedRoseChecksEachTargetsSpellshieldAfterAllowingRuneRecycling(bool hasRune)
+    {
+        var state = Put(Create(), "HEIMER", "OGN·111/298", "P1", "BASE");
+        state = Put(state, "ROSE", P4ActivatedAbilityCatalog.CrimsonRoseCardNo, "P1", "BASE");
+        state = PutUnitInBase(state, "SHIELD", "OGN·013/298", "P2");
+        if (hasRune) state = Put(state, "RUNE", "UNL-R04", "P1", "BASE");
+        var game = new Driver(state with {
+            CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+                ["ALLY"] = state.CardObjects["ALLY"] with { IsExhausted = true },
+                ["SHIELD"] = state.CardObjects["SHIELD"] with { IsExhausted = true } },
+            PlayerExperience = new Dictionary<string, int>(state.PlayerExperience) { ["P1"] = 3 },
+            RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = RunePool.Empty } });
+        var row = Assert.Single(Requirements(game), r => Equals(r["sourceObjectId"], "HEIMER"));
+        Assert.Contains(Targets(row), c => c.Id == "ALLY");
+        Assert.Equal(hasRune, Targets(row).Any(c => c.Id == "SHIELD"));
+        var taxes = Assert.IsAssignableFrom<IReadOnlyDictionary<string, int>>(row["spellshieldTaxPowerByTargetObjectId"]);
+        Assert.Equal(0, taxes["ALLY"]);
+        if (hasRune) Assert.Equal(1, taxes["SHIELD"]);
+        else Assert.DoesNotContain("SHIELD", taxes.Keys);
+        var target = hasRune ? "SHIELD" : "ALLY";
+        await game.Act("P1", new ActivateAbilityCommand("HEIMER", (string)row["abilityId"]!, [target],
+            hasRune ? ["RECYCLE_RUNE:RUNE"] : []));
+        Assert.Equal(0, game.State.PlayerExperience["P1"]);
+        Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
+        if (hasRune) Assert.Contains("RUNE", game.State.PlayerZones["P1"].RuneDeck);
+        Assert.True(game.State.CardObjects["HEIMER"].IsExhausted);
+        await game.Top();
+        Assert.False(game.State.CardObjects[target].IsExhausted);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task OrnnPowerPaysTheSameSpellshieldForCrimsonRoseButNotForAUnitSkill()
     {
