@@ -154,10 +154,12 @@ public sealed partial class CoreRuleEngine
         var counts = (state.DrawLedger.TurnNumber == state.TurnNumber ? state.DrawLedger.Counts : new Dictionary<string, int>())
             .ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
         var queue = state.TriggerQueue.ToList();
-        Dictionary<string, int>? drawPositions = null;
+        Dictionary<string, (int Index, int Step)>? drawPositions = null;
+        var burnout = -1;
         for (var index = 0; index < result.Events.Count; index++)
         {
             var ev = result.Events[index];
+            if (ev.Kind == "BURNOUT_APPLIED") burnout = index;
             if (ev.Kind != "CARD_DRAWN" || !ev.Payload.TryGetValue("playerId", out var p) || p is not string player
                 || !ev.Payload.TryGetValue("count", out var n) || n is not int amount || amount <= 0) continue;
             // A later repeat may already have offered an observed card by the time we publish this draw.
@@ -165,6 +167,11 @@ public sealed partial class CoreRuleEngine
                 ? result.Events.Skip(index + 1).Select(e => DeckSlotAtInstruction(e, state.StackItems)).FirstOrDefault(id => id is not null)
                 : null;
             var instruction = CapturedDraw(ev, player, amount);
+            // CN 432.2.a–d：抽牌事件合计整次指令，第二张可能在燃尽回收之前或之后抽到。
+            var prior = counts.GetValueOrDefault(player);
+            counts[player] = checked(prior + amount);
+            var split = instruction?.DrawnBeforeBurnout;
+            var drawEnd = split.HasValue ? (burnout, 1) : (index, 0);
             if (instruction is { ThresholdSources.Count: > 0 } && state.Status == MatchStatuses.InProgress)
             {
                 var drawId = $"{state.Tick}-{index}";
@@ -176,12 +183,12 @@ public sealed partial class CoreRuleEngine
                     var threshold = new TriggerQueueItemState(DrawHandThresholdTriggerId(context), context.ControllerId,
                         context.Source.ObjectId, DrawHandThresholdEffect, "CARD_DRAWN")
                         { DrawHandThreshold = context, SourceCardNo = context.CardNo, EnqueuedAtTick = state.Tick, BeforeDeckSlotId = FollowingPlay() };
-                    (drawPositions ??= new(StringComparer.Ordinal))[threshold.TriggerId] = index;
+                    (drawPositions ??= new(StringComparer.Ordinal))[threshold.TriggerId] = drawEnd;
                     queue.Add(threshold); events.Add(BuildTriggerQueuedEvent(threshold));
                 }
             }
-            var prior = counts.GetValueOrDefault(player); counts[player] = checked(prior + amount);
             if (prior >= 2 || counts[player] < 2 || state.Status != MatchStatuses.InProgress) continue;
+            var secondDraw = split is { } drawn && prior + drawn >= 2 ? (burnout, -1) : drawEnd;
             var sources = instruction?.Sources ?? CaptureDrawTriggerSources(before, player);
             foreach (var source in sources)
             {
@@ -189,7 +196,7 @@ public sealed partial class CoreRuleEngine
                     source.SourceId, FieldTriggerEffect, "SECOND_CARD_DRAWN",
                     before.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : before.BattleState.IsActive ? TimingStates.NeutralClosed : null)
                     { FieldContext = source.Context with { ReturnFocusPlayerId = state.FocusPlayerId }, BeforeDeckSlotId = FollowingPlay() };
-                (drawPositions ??= new(StringComparer.Ordinal))[trigger.TriggerId] = index;
+                (drawPositions ??= new(StringComparer.Ordinal))[trigger.TriggerId] = secondDraw;
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
         }

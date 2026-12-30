@@ -36,6 +36,86 @@ public sealed class PlayTriggerOrderTests
         return game;
     }
 
+    [Fact]
+    public async Task TeemoRecyclesBeforeTheLethalDamageCleanupEarnsTheSentinelsLastBreath()
+    {
+        var state = Turn(Create("OGN·278/298"), "P2");
+        state = Put(state, "TEEMO", "OGN·121/298", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "SENTINEL", Sentinel, "P2", "BASE");
+        state = Change(state, "P1-D0", _ => OfficialGarenConquestBattlefieldCountTests.Printed("P1-D0", "OGN·121/298", "P1"));
+        var game = new Driver(RecycledCardBoonTests.AddKarma(state, "OGN·235/298"));
+        await game.Act("P2", new MoveUnitCommand("SENTINEL", "BASE", "BATTLEFIELD:BF", []));
+        await Confirm(game, "TEEMO", "SENTINEL");
+        await game.Top();
+        Assert.Contains("SENTINEL", game.State.PlayerZones["P2"].Graveyard);
+        Assert.Equal(["KARMA", "SENTINEL"], Chain(game));
+        await Confirm(game, "KARMA", "ALLY");
+        await game.Top();
+        Assert.Contains("P2-D0", game.State.PlayerZones["P2"].Hand);
+        Assert.Equal(0, game.State.CardObjects["ALLY"].BoonCount);
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["ALLY"].BoonCount);
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task InsightRecyclePrecedesTheDrawEvenWithAPlayTriggerOrBurnout(bool burnout, bool drewEarlier)
+    {
+        var state = Put(Create(), "SPELL", "VEN·056", "P1", "HAND");
+        state = Put(state, "GEM", "UNL-074/219", "P1", "BASE");
+        state = RecycledCardBoonTests.AddKarma(state, "OGN·235/298");
+        if (drewEarlier) state = Put(state, "DRAW", "UNL-061/219", "P1", "HAND");
+        if (burnout)
+        {
+            for (var i = drewEarlier ? 2 : 1; i < 6; i++)
+                state = RadUnitEffectTestFixture.Place(state, "P1-D" + i, "P1", "GRAVEYARD");
+        }
+        else state = Put(state, "STUDENT", Student, "P1", "BASE");
+
+        var game = new Driver(Turn(state, "P1"));
+        if (drewEarlier)
+        {
+            await game.Act("P1", new PlayCardCommand("DRAW", "UNL-061/219", []));
+            await game.Top();
+        }
+        await game.Act("P1", new PlayCardCommand("SPELL", "VEN·056", []));
+        await game.Top();
+        var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("INSIGHT", look.ChoiceWindow);
+        await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, look.LegalObjectIds));
+        Assert.Empty(game.State.TriggerQueue);
+        // 只剩一张时，先前是否抽过一张决定宝石在燃尽前还是燃尽后触发。
+        string[] expected = !burnout ? ["KARMA", "GEM", "STUDENT"]
+            : drewEarlier ? ["KARMA", "GEM", "KARMA"] : ["KARMA", "KARMA", "GEM"];
+        Assert.Equal(expected, Chain(game));
+        if (burnout)
+        {
+            Assert.Single(game.Events(), e => e.Event.Kind == "BURNOUT_APPLIED");
+            Assert.Equal([1, 5], game.State.StackItems.Where(i => i.SourceObjectId == "KARMA")
+                .Select(i => i.FieldContext!.RecycledBoon!.CardCount));
+        }
+        await Confirm(game, "KARMA", "ALLY");
+        foreach (var source in expected.Skip(1).Where(source => source != "STUDENT"))
+            await Confirm(game, source, source == "GEM" ? "ALLY" : "KARMA");
+        foreach (var source in expected.Reverse())
+        {
+            Assert.Equal(source, game.State.StackItems[^1].SourceObjectId);
+            await game.Top();
+        }
+        Assert.Equal(1, game.State.CardObjects["ALLY"].BoonCount);
+        await game.Replay();
+    }
+
+    private static async Task Confirm(Driver game, string source, string target)
+    {
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(source, choice.SourceObjectId);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target]));
+    }
+
     [Theory]
     [InlineData("BF")] // The explorer dies as well.
     [InlineData(null)]

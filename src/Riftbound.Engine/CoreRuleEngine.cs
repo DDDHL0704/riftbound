@@ -28916,6 +28916,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             DrawnCards = drawnCards.ToArray(),
             Burnouts = burnouts.ToArray(),
+            DrawnBeforeBurnout = burnouts.Count > 0 ? zones.MainDeck.Count : null,
             OtherHandCount = zones.Hand.Count,
             WinnerPlayerId = result.WinnerPlayerId
                 ?? (deferNormalVictory ? null : WinningPlayerId(result.PlayerScores, result.WinningScore))
@@ -28994,8 +28995,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 {
                     ["playerId"] = playerId,
                     ["count"] = drawResult.DrawnCards.Count,
-                    [DrawInstructionCaptureKey] = CaptureDrawInstruction(state, playerId,
-                        drawResult.DrawnCards.Count, drawResult.OtherHandCount)
+                    [DrawInstructionCaptureKey] = CaptureDrawInstruction(state, playerId, drawResult)
                 }));
         }
 
@@ -29976,8 +29976,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 new Dictionary<string, object?>
                 {
                     ["playerId"] = state.TurnPlayerId,
-                    [DrawInstructionCaptureKey] = CaptureDrawInstruction(state, state.TurnPlayerId,
-                        drawResult.DrawnCards.Count, drawResult.OtherHandCount),
+                    [DrawInstructionCaptureKey] = CaptureDrawInstruction(state, state.TurnPlayerId, drawResult),
                     ["count"] = drawResult.DrawnCards.Count
                 }));
         }
@@ -30026,7 +30025,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         IReadOnlyDictionary<string, int> PlayerScores,
         long RngCursor,
         int WinningScore,
-        int OtherHandCount = 0);
+        int OtherHandCount = 0,
+        int? DrawnBeforeBurnout = null);
 
 
     private sealed record TurnStartReadyResult(IReadOnlyList<GameEvent> Events)
