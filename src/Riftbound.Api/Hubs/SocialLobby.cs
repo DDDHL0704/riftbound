@@ -200,6 +200,15 @@ public sealed class SocialLobby(TimeProvider clock, ILogger<SocialLobby>? logger
         return true;
     }
 
+    internal void ClearClosedRoom(string handle, string roomId)
+    {
+        if (!accounts.TryGetValue(handle, out var account)) return;
+        // A tab may stay in the lobby indefinitely, or have already switched to a new table.
+        if (account.AssignedRoom?.RoomId == roomId) account.AssignedRoom = null;
+        foreach (var (connection, room) in account.Rooms)
+            if (room?.RoomId == roomId) account.Rooms[connection] = null;
+    }
+
     internal async ValueTask ApplyMatchmakingAsync(MatchmakingQueueResult result, bool ranked, IMatchSession? session)
     {
         // The queue calls this before releasing either account. A delayed push cannot change these flags.
