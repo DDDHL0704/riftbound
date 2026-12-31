@@ -55,7 +55,10 @@ class Hub {
   asked = (...methods) => this.calls.map(([method]) => method).filter((m) => methods.includes(m));
 }
 let hub;
-signalR.HubConnectionBuilder.prototype.build = () => hub;
+signalR.HubConnectionBuilder.prototype.build = function () {
+  hub.retry = this.reconnectPolicy;
+  return hub;
+};
 
 const PLAYERS = { ann: { id: "ann" }, bob: { id: "bob" } };
 const board = (roomStatus, more = {}) => ({ tick: 7, turnNumber: 3, timing: { roomStatus }, players: PLAYERS, stack: [], ...more });
@@ -440,4 +443,49 @@ test("a tournament's table says whether this player has been there, and the time
   ready = "game 2";
   await heard();
   assert.deepEqual(table(), [true, "game 2"]);
+});
+
+test("a drop is told to the server once, when the seat is back, and the way in for the first time is not one", async (t) => {
+  t.after(() => (delete document.hidden, delete navigator.onLine));
+  const told = () => hub.calls.filter(([method]) => method === "ReportDisconnect").map(([, ...said]) => said);
+  /** Dropped for this reason, and back with this many tries. */
+  const drops = async (error, tries = 1) => {
+    hub.calls = [];
+    hub.drop(error);
+    for (let before = 0; before < tries; before++) hub.retry.nextRetryDelayInMilliseconds({ previousRetryCount: before });
+    await new Promise((r) => setTimeout(r, 20));
+    Object.assign(document, { hidden: false });
+    await hub.back();
+    await settle();
+  };
+  hub.answers.ReportDisconnect = no("RATE_LIMITED:3");
+  await atTable(board("IN_PROGRESS"));
+  assert.deepEqual(told(), []);
+  const client = await page();
+  assert.deepEqual(told(), [], "nor is a reload");
+
+  document.hidden = true;
+  Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+  await drops(new Error("WebSocket closed with status code: 1006 (no reason given)."), 3);
+  const [[reason, ms, ...rest], ...again] = told();
+  assert.deepEqual([reason, rest, again], ["WebSocket closed with status code: 1006 (no reason given).", [true, true, 3], []], "as it was when it was lost");
+  assert.ok(ms >= 20 && ms < 5000 && Number.isInteger(ms), `${ms}`);
+  assert.deepEqual(hub.asked("Reconnect", "ReportDisconnect"), ["Reconnect", "ReportDisconnect"]);
+  assert.deepEqual([client.state.phase, client.state.roomId, client.state.toast, client.state.restoring], ["room", ROOM, null, false], "turned down, it is no matter");
+
+  delete navigator.onLine;
+  await drops(undefined);
+  assert.deepEqual(told().map(([why, , ...how]) => [why, ...how]), [[null, false, false, 1]]);
+  await drops(new Error("x".repeat(300)));
+  assert.equal(told()[0][0].length, 256);
+
+  // The seat does not come back, or there was none.
+  hub.answers.Reconnect = CUT;
+  await drops(new Error("cut"));
+  assert.deepEqual(told(), []);
+  hub.answers.Reconnect = (roomId) => hub.tell("Error", { code: "MATCH_NOT_FOUND", message: "" }, roomId);
+  await drops(new Error("cut"));
+  assert.deepEqual([told(), client.state.phase], [[], "lobby"]);
+  await drops(new Error("cut"));
+  assert.deepEqual(told(), []);
 });

@@ -875,10 +875,18 @@ export class GameClient {
     this.set(quiet ? { server, handle: normalized } : { phase: "connecting", server, handle: normalized, connectionNote: "", ...NO_LOBBY });
 
     await this.connection?.stop().catch(() => undefined);
+    // How the connection was lost last, and the tries it took to have it back: the server logs both (#1715).
+    let lost = { reason: null as string | null, at: 0, hidden: false, offline: false };
+    let tries = 0;
     const builder = new signalR.HubConnectionBuilder()
       .withUrl(`${server.replace(/\/$/, "")}/hubs/game`)
       // For as long as it takes: a server being updated can stay away longer than any set number of tries.
-      .withAutomaticReconnect({ nextRetryDelayInMilliseconds: ({ previousRetryCount }) => (previousRetryCount ? RETRY_MS : FIRST_RETRY_MS) })
+      .withAutomaticReconnect({
+        nextRetryDelayInMilliseconds: ({ previousRetryCount }) => {
+          tries = previousRetryCount + 1;
+          return previousRetryCount ? RETRY_MS : FIRST_RETRY_MS;
+        },
+      })
       .configureLogging(signalR.LogLevel.Warning);
     const connection = (binary ? builder.withHubProtocol(new MessagePackHubProtocol()) : builder).build();
     this.connection = connection;
@@ -1010,7 +1018,8 @@ export class GameClient {
       this.leaveRoom();
       this.toast(m.reason || "这局已经结束了。", "info");
     });
-    connection.onreconnecting(() => {
+    connection.onreconnecting((error) => {
+      lost = { reason: error?.message.slice(0, 256) || null, at: Date.now(), hidden: document.hidden, offline: navigator.onLine === false };
       this.awaited = new Set(["Snapshot", "Prompt"]);
       this.set({ connectionNote: "连接中断，正在重连…", restoring: this.state.phase === "room" && !this.matchOver() });
     });
@@ -1037,7 +1046,9 @@ export class GameClient {
       if (this.state.phase !== "room") return;
       // Dropped as it was coming back from a reload, the page has only the token it kept.
       const token = this.state.session?.reconnectToken ?? loadSaved(this.ns)?.reconnectToken;
-      if (token) await this.takeSeatBack(this.state.roomId, token);
+      if (!token || !(await this.takeSeatBack(this.state.roomId, token)) || this.ns) return;
+      // Only the seat's return is told, by the player's own page and not by the computer it plays against. Nothing waits for it.
+      void connection.invoke("ReportDisconnect", lost.reason, Date.now() - lost.at, lost.hidden, lost.offline, tries).catch(() => undefined);
     });
     // Only the live connection reports a drop; a connection replaced or refused (name taken) keeps its own note.
     connection.onclose(() => {
@@ -1296,23 +1307,24 @@ export class GameClient {
   /**
    * Takes this page's seat back after a reload or a drop. Without it the page leaves the room and says why; but at the
    * result of a finished match, where the seat only brings the chat and a rematch, it stays and says nothing.
+   * True once the page sits there again.
    */
-  private async takeSeatBack(roomId: string, token: string) {
+  private async takeSeatBack(roomId: string, token: string): Promise<boolean> {
     const here = () => this.state.phase === "room" && sameRoom(this.state.roomId, roomId);
     // A rematch accepted just now, or a pairing sent again at sign-in, has asked for its seat already: this one is
     // taken back only where that comes to nothing.
     await this.seatAsked;
-    if (!here()) return;
+    if (!here()) return false;
     const over = this.matchOver();
     let refusal = await this.askSeat(roomId, "Reconnect", roomId, this.state.handle, token);
     // A player who left meanwhile knows.
-    if (!here()) return;
+    if (!here()) return false;
     const stale = refusal?.code === "INVALID_RECONNECT_TOKEN";
     const cup = stale ? this.tournamentOf(roomId) : null;
     let dropped = false;
     const detail = cup ? await this.connection?.invoke<TournamentDetail | null>("GetTournament", cup).catch((error) => ((dropped = cutOff(error)), null)) : null;
     // With the connection gone meanwhile, the page stays as well: all this is asked again once it is back.
-    if (!here() || dropped) return;
+    if (!here() || dropped) return false;
     // Lost for being away too long, a tournament's table cannot be entered any more.
     const table = detail?.myMatch?.roomId === roomId ? detail.myMatch : null;
     if (stale && (table || !cup) && ownedBy(SEATED_KEY, this.owner()) === roomId) {
@@ -1320,17 +1332,21 @@ export class GameClient {
       // still the account's, so it is asked for once without one: this page then gets the token the other one has. Not
       // if the account has gone elsewhere since: a seat here ends its search, and closes a room where it waits for someone.
       refusal = await (table ? this.askTable(table) : this.askSeat(roomId, "JoinRoom", roomId, this.state.handle, null));
-      if (!here()) return;
+      if (!here()) return false;
     }
     // Nothing happened since the result.
-    if (over) return;
-    if (!refusal) return this.catchUp();
+    if (over) return !refusal;
+    if (!refusal) {
+      this.catchUp();
+      return true;
+    }
     // Dropped once more, it is asked for again as soon as the connection is back.
-    if (refusal.dropped) return;
+    if (refusal.dropped) return false;
     // The unfinished games leave out a tournament's: the way back into one is on its own page, which opens now.
     this.backToTournament();
     const cupText = detail && !table ? "这一桌已经判完了，结果看比赛页。" : "没能自动接回这局，点「回到对局」就能回去。";
     this.toast(cup ? cupText : ROOM_LOST[refusal.code] ?? (stale ? ROOM_LOST.INVALID_RECONNECT_TOKEN : refusal.text), "info");
+    return false;
   }
 
   /**
