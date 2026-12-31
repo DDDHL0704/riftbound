@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Riftbound.Contracts;
 
 public sealed record TournamentCreateRequest(string Title, string Format, string GameFormat, int Capacity,
@@ -23,7 +25,14 @@ public sealed record TournamentStandingDto(Guid EntryId, string Player, int Plac
     decimal OpponentsMatchWinRate, decimal GameWinRate, decimal OpponentsGameWinRate);
 
 public sealed record TournamentMatchTargetDto(Guid TournamentId, int Round, int Table, int Attempt,
-    string RoomId, string? Opponent, DateTimeOffset? ArrivalDeadline, DateTimeOffset? PreparationDeadline);
+    string RoomId, string? Opponent, DateTimeOffset? ArrivalDeadline, DateTimeOffset? PreparationDeadline)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? DisconnectDeadline { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HasStarted { get; init; }
+}
 
 public sealed record TournamentDetailDto(TournamentSummaryDto Tournament, IReadOnlyList<TournamentPairingDto> Pairings,
     IReadOnlyList<TournamentStandingDto> Standings, bool IsOrganizer, bool IsRegistered, bool CanStart, bool CanCancel,
