@@ -3081,7 +3081,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             Tick = state.Tick + 1,
             ActivePlayerId = intent.PlayerId,
-            TimingState = TimingStates.NeutralClosed,
+            // CN 310.4, 354.1. A permanent can leave its play ability on this chain.
+            TimingState = state.TurnWindow.IsSpellDuel ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed,
             RunePools = runePools,
             PlayerExperience = playerExperience,
             PlayerCardsPlayedThisTurn = IncrementPlayerCardsPlayedThisTurn(state, intent.PlayerId),
