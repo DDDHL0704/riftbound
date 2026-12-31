@@ -38,7 +38,7 @@ import { PasswordBox, passwordOk, refusalText, RoomLockPicker } from "./lobby/Ro
 import { LoadFailed, RoomWall, WaitingRow } from "./lobby/RoomWall";
 import { Activity } from "./lobby/Activity";
 import { useTabAlert } from "./lobby/tabAlert";
-import { setLobbyChatOpen, useLobbyChatOpen } from "../game/prefs";
+import { choicePreference, setLobbyChatOpen, useLobbyChatOpen } from "../game/prefs";
 import { hasRanked } from "../game/profile";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
@@ -67,21 +67,18 @@ const MODES: { id: Mode; name: string; art: string; origin: string; tile: string
   { id: "rooms", name: "房间列表", art: "UNL-235/219", origin: "60% 20%", tile: "65% 20%" },
 ];
 
-const MODE_KEY = "riftbound.web.lobbyMode";
-const savedMode = (): Mode => {
-  const m = localStorage.getItem(MODE_KEY);
-  return MODES.some((x) => x.id === m) ? (m as Mode) : "quick";
-};
+const lobbyMode = choicePreference<Mode>("riftbound.web.lobbyMode", "quick", MODES.map((m) => m.id));
 
 export function LobbyScreen({ state }: { state: ClientState }) {
   useCards();
-  const [picked, setPicked] = useState<Mode>(savedMode);
+  const picked = lobbyMode.use();
   const [code, setCode] = useState("");
   // Retrying a list the lobby could not read bumps its counter to read again now.
   const [roomsTry, setRoomsTry] = useState(0);
   // Every room players opened, this account's own included (#1266); a hundred to a page holds them all in practice.
   const overview = useRoomList({ limit: 100 }, true, roomsTry);
-  const tournaments = useTournaments();
+  const cups = useTournaments();
+  const tournaments = cups.list;
   const [roomRule, setRoomRule] = useState<OpeningRule>("STANDARD");
   const [roomBestOf, setRoomBestOf] = useState<1 | 3>(1);
   // A new room's lock and watchers, shared by the constructed and sealed trays; the password is kept only here, and
@@ -172,10 +169,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const modes = MODES.filter((m) => m.id !== "sealed" || sets.length > 0 || setsRead !== "ok");
   // While a search runs its tray stays open, since that is where it is cancelled.
   const mode: Mode = matching ? queue : modes.some((m) => m.id === picked) ? picked : "quick";
-  const pickMode = (m: Mode) => {
-    setPicked(m);
-    localStorage.setItem(MODE_KEY, m);
-  };
   const glow = cardInfo(MODES.find((m) => m.id === mode)?.art)?.image;
   // Each way to play with rooms shows its own on a wall of room cards, and every mode card says how busy it is.
   const feed = useLobbyFeed(state.server);
@@ -216,7 +209,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     setChecking(false);
     if (!room) return;
     if (room.roomType === "tournament") {
-      pickMode("tournament");
+      lobbyMode.set("tournament");
       client.toast("这是小比赛的房间，请在赛事里领取席位。", "info");
       return;
     }
@@ -415,7 +408,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 className={`modebar__item${m.id === "rooms" ? " modebar__item--rooms" : ""}`}
                 style={vars({ "--tile": m.tile })}
                 disabled={matching && m.id !== queue}
-                onClick={() => pickMode(m.id)}
+                onClick={() => lobbyMode.set(m.id)}
               >
                 {art && <img className="modebar__art" src={art} alt="" draggable={false} />}
                 <span>{m.name}</span>
@@ -520,7 +513,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <TournamentTray
             hidden={mode !== "tournament"}
             disabled={matching}
-            list={tournaments}
+            read={cups}
             deck={deck}
             online={state.online}
             onOpen={openTournament}
@@ -1029,7 +1022,7 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   // Until READY the server takes another deck (#742): a different pick reads "改用此卡组" and must be sent before readying.
   const submitted = Boolean(me?.deckSubmitted);
   const split = deck && sideboarded ? sideboardSplit(deck) : null;
-  const changed = !queued && (!submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck }));
+  const changed = !queued && (!submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck, sideboard: split?.sideboard }));
   const tags = [openingTag(snapshot?.openingRule), bestOf > 1 ? "三局两胜" : null].filter(Boolean).join(" · ");
   // The server's copy of the registered deck wins (sideboard rooms send it); otherwise the deck this browser sent.
   const registered: PreconstructedDeck | null = queued

@@ -96,7 +96,7 @@ test("a card that becomes a copy of another under the pointer shows as what it i
 /** A finger rests on the card until it opens. */
 const hold = (cardNo, object, currentTarget) => {
   mock.timers.enable({ apis: ["setTimeout"] });
-  holdToRead(cardNo, object).onPointerDown({ pointerType: "touch", clientX: 0, clientY: 0, currentTarget });
+  holdToRead(cardNo, object).onPointerDown({ pointerType: "touch", isPrimary: true, clientX: 0, clientY: 0, currentTarget });
   flushSync(() => mock.timers.tick(450));
   mock.timers.reset();
 };

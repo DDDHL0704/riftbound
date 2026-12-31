@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
-const { module: { frameLines, frameStore, passing, playFrom, winnerOf } } = await runnerImport("./src/game/replay.ts", { configFile: false });
+const { module: { frameLines, FRAMES_HELD, frameStore, passing, playFrom, winnerOf } } = await runnerImport("./src/game/replay.ts", { configFile: false });
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const frame = (i) => ({ gameNumber: 1, phase: "playing", wins: null, snapshot: null, events: [{ kind: "STEP", description: `第 ${i} 步`, payload: {} }] });
@@ -44,7 +44,7 @@ test("seeking far ahead reads from there; stepping back reads the page that ends
   await settle();
   assert.deepEqual(s.reads, ["50+4", "54+4"]);
   // The record after the jump starts at the jump.
-  assert.deepEqual(store.upTo(52).map((f) => f.index), [50, 51, 52]);
+  assert.deepEqual(store.upTo(52).map((l) => l.text), ["第 50 步", "第 51 步", "第 52 步"]);
   store.want(49);
   await settle();
   assert.deepEqual(s.reads.slice(2), ["46+4"]);
@@ -59,6 +59,37 @@ test("a page cut short leaves its missing frames to be read again", async () => 
   assert.deepEqual(s.reads, ["0+4", "2+4", "4+4"]);
   assert.equal(store.frame(4).events[0].description, "第 4 步");
   assert.equal(store.frame(6), undefined);
+});
+
+test("watching a long replay through holds only the boards around the one shown, and makes each line of its record once", async () => {
+  const count = 400, made = new Map();
+  const s = server(count);
+  const store = frameStore(count, async (from, limit) => {
+    const page = await s.read(from, limit);
+    for (const f of page.frames) {
+      const { events } = f.frame;
+      Object.defineProperty(f.frame, "events", { get: () => (made.set(f.index, (made.get(f.index) ?? 0) + 1), events) });
+    }
+    return page;
+  });
+  const boards = () => Array.from({ length: count }, (_, i) => i).filter((i) => store.frame(i)).length;
+  let most = 0;
+  for (let i = 0; i < count; i++) {
+    store.want(i);
+    await settle();
+    assert.equal(store.upTo(i).length, i + 1);
+    most = Math.max(most, boards());
+  }
+  assert.ok(most <= 2 * FRAMES_HELD + 1, `${most} boards`);
+  assert.equal(made.size, count);
+  assert.ok(Math.max(...made.values()) <= 2, `one frame's events were read ${Math.max(...made.values())} times`);
+  const record = store.upTo(count - 1);
+  assert.equal(store.upTo(count - 1), record, "the same list while nothing is added to it");
+  // Back at the start the boards are read again, and the lines are the ones they were.
+  store.want(0);
+  await settle();
+  assert.ok(store.frame(0) && store.frame(3) && !store.frame(count - 1));
+  assert.deepEqual(store.upTo(3).map((l) => l.id), record.slice(0, 4).map((l) => l.id));
 });
 
 test("the last page asks only for the frames left", async () => {

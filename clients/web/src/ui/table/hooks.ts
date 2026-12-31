@@ -18,15 +18,31 @@ export const TABLE_MIN_WIDTH = 1100;
 export function useViewportFit() {
   useEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-    if (!meta || Math.min(screen.width, screen.height) >= TABLE_MIN_WIDTH || !matchMedia("(pointer: coarse)").matches) return;
-    const before = meta.content;
-    // Name the scale too: browsers keep the current zoom when only the layout width changes.
-    const scale = Math.min(1, document.documentElement.clientWidth / TABLE_MIN_WIDTH).toFixed(3);
-    meta.content = `width=${TABLE_MIN_WIDTH}, initial-scale=${scale}, minimum-scale=${scale}`;
-    return () => {
-      meta.content = before;
-    };
+    const view = window.visualViewport;
+    if (!meta || !view || Math.min(screen.width, screen.height) >= TABLE_MIN_WIDTH || !matchMedia("(pointer: coarse)").matches) return;
+    return fitViewport(meta, view);
   }, []);
+}
+
+/** Fits the table to the window now, and again when its width changes, as when a phone is turned. Returns what undoes it. */
+export function fitViewport(meta: { content: string }, view: Pick<VisualViewport, "width" | "scale" | "addEventListener" | "removeEventListener">) {
+  const before = meta.content;
+  let fitted = 0;
+  const fit = () => {
+    // The window's own width, whatever width the page is laid out at: neither a pinch nor the keyboard changes it.
+    const width = view.width * view.scale;
+    if (Math.abs(width - fitted) < 8) return;
+    fitted = width;
+    // Name the scale too: browsers keep the current zoom when only the layout width changes.
+    const scale = Math.min(1, width / TABLE_MIN_WIDTH).toFixed(3);
+    meta.content = `width=${TABLE_MIN_WIDTH}, initial-scale=${scale}, minimum-scale=${scale}`;
+  };
+  fit();
+  view.addEventListener("resize", fit);
+  return () => {
+    view.removeEventListener("resize", fit);
+    meta.content = before;
+  };
 }
 
 /**

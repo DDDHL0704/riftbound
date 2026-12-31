@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { AnimatePresence, LayoutGroup } from "motion/react";
-import { client } from "../net/client";
+import { client, type LogEntry } from "../net/client";
 import { matchPoint } from "../game/changes";
-import { forGood, frameLines, frameObjects as objectsOf, frameStore, passing, playFrom, type FramePage, type ReadError } from "../game/replay";
+import { gearByHost } from "../game/gear";
+import { forGood, frameObjects as objectsOf, frameStore, passing, playFrom, type FramePage, type ReadError } from "../game/replay";
 import type { GameObject, PlayerMatch, ReplayDirectory, ReplayFrame, TableBattlefield } from "../game/types";
 import { Card, CardZoom, HoverPreview, previewAnchor, type CardMark, type HoverHandler } from "./Card";
 import { handTilt } from "./Foil";
@@ -42,6 +43,7 @@ async function readReplay<T>(path: string): Promise<T> {
 const STEP_MS: Record<number, number> = { 1: 1400, 2: 700, 4: 350 };
 const SPEEDS = [1, 2, 4];
 const NO_LEGAL = new Map<string, string>();
+const NO_LINES: LogEntry[] = [];
 const noZone = () => () => {};
 
 /**
@@ -169,16 +171,7 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
   const view = shown.current.frame;
   const viewObjects = useMemo(() => (view ? objectsOf(view) : {}), [view]);
 
-  const entries = useMemo(() => {
-    if (!store) return [];
-    // Numbered by its frame, a line keeps its number (and stays opened) when frames before it are read later.
-    return store.upTo(at).flatMap(({ index, frame: f }) => {
-      let id = index * 1000;
-      return frameLines(f, index, () => ++id);
-    });
-    // `version` brings in frames as they are read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store, at, version]);
+  const entries = store?.upTo(at) ?? NO_LINES;
 
   // The card preview, the held card and the cards in flight sit outside the board, which a narrow screen scales down.
   const { hoverCard, preview } = useCardPreview(view, viewObjects, meId);
@@ -387,6 +380,7 @@ export function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame:
   const me = snapshot.players[meId];
   const opp = oppId ? snapshot.players[oppId] : Object.values(snapshot.players).find((p) => p.id !== meId);
   const objects = useMemo(() => objectsOf(frame), [frame]);
+  const worn = useMemo(() => gearByHost(objects), [objects]);
   // The cards this frame's events name light up, as the live table marks what just moved.
   const touched = useMemo(() => new Set(frame.events.flatMap((e) => (e.objectRefs ?? []).map((r) => r.objectId))), [frame]);
   const [zoneView, setZoneView] = useState<ZoneView>(null);
@@ -401,7 +395,7 @@ export function ReplayBoard({ frame, meId, oppId, loading, hoverCard }: { frame:
   };
   const render: RenderObject = (id, size = "board", opts) => {
     const o = objects[id];
-    const gear = Object.values(objects).filter((x) => x.attachedToObjectId === id);
+    const gear = worn.get(id) ?? [];
     return (
       <div className={`obj${gear.length ? " obj--equipped" : ""}`} key={id} data-oid={id}>
         <Card object={o} cardNo={o?.cardNo} size={size} peek={opts?.peek} animate={!opts?.still} marks={marks(o)} onHover={hoverCard} />

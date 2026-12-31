@@ -5,6 +5,7 @@ import { newDeckFrom, saveDeck, useCustomDecks } from "../game/decks";
 import { sideboardDeckProblem } from "../game/opening";
 import type { PreconstructedDeck, TournamentDetail, TournamentMatchTarget, TournamentPairing, TournamentStanding, TournamentSummary } from "../game/types";
 import { chosenDeckId, DeckGrid, deckProblem, rememberDeck } from "./DeckShelf";
+import { LoadFailed } from "./lobby/RoomWall";
 import { Name, useNameOf } from "./Name";
 import { Seg, Switch } from "./Pickers";
 import { Avatar, tierClass } from "./Profile";
@@ -67,14 +68,24 @@ export function TournamentCall({ target, disabled, className = "", onLost }: { t
 /**
  * The tournaments the lobby shows: open and running ones, then the three latest finished, whose standings stay worth a
  * look. A called-off tournament leaves the list. Read again on every notice, several at once only once, and after a
- * dropped connection, which misses them.
+ * dropped connection, which misses them. A read that failed leaves the list as it was, until `retry` or the next one.
  */
 export function useTournaments() {
   const [list, setList] = useState<TournamentSummary[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const read = () => void client.lobbyTournaments(3).then((all) => alive && all && setList(all));
+    let reads = 0;
+    const read = () => {
+      const mine = ++reads;
+      void client.lobbyTournaments(3).then((all) => {
+        if (!alive || mine !== reads) return;
+        setFailed(!all);
+        if (all) setList(all);
+      });
+    };
     read();
     const off = client.onTournament(() => {
       clearTimeout(timer);
@@ -87,22 +98,22 @@ export function useTournaments() {
       off();
       offSignedIn();
     };
-  }, []);
-  return list;
+  }, [tries]);
+  return { list, failed, retry: () => setTries((n) => n + 1) };
 }
 
 /** The lobby tray's 小比赛 panel: tournaments as a wall of cards, and a card that starts one. */
 export function TournamentTray({
   hidden,
   disabled,
-  list,
+  read: { list, failed, retry },
   deck,
   online,
   onOpen,
 }: {
   hidden: boolean;
   disabled: boolean;
-  list: TournamentSummary[];
+  read: ReturnType<typeof useTournaments>;
   /** The lobby's chosen deck, entered with when it is one of this account's own and fits the tournament. */
   deck?: PreconstructedDeck;
   online: OnlinePlayer[] | null;
@@ -141,6 +152,7 @@ export function TournamentTray({
 
   return (
     <div id="tray-tournament" role="tabpanel" aria-labelledby="mode-tournament" className="tray__panel" hidden={hidden}>
+      {failed && <LoadFailed text={list.length ? "小比赛没有更新到最新。" : "小比赛没有读到。"} onRetry={retry} />}
       <ul className="wall__grid twall">
         {list.map((t) => (
           <li key={t.id}>
@@ -607,6 +619,7 @@ function Entry({ t, lobbyDeck, busy, onEnter, children }: { t: TournamentSummary
 export function TournamentPage({ id, state, deck, onClose }: { id: string; state: ClientState; deck?: PreconstructedDeck; onClose: () => void }) {
   const [detail, setDetail] = useState<TournamentDetail | null>(null);
   const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [calling, setCalling] = useState(false);
@@ -617,8 +630,8 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
     const read = () =>
       void client.getTournament(id).then((d) => {
         if (!alive) return;
-        if (!d) return setFailed(true);
-        setDetail(d);
+        setFailed(!d);
+        if (d) setDetail(d);
       });
     read();
     // Read again on every notice, whatever its version: a table starting play keeps the version yet opens it to
@@ -636,13 +649,14 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
       off();
       offSignedIn();
     };
-  }, [id]);
+  }, [id, tries]);
 
   const t = detail?.tournament;
   const act = async (call: () => Promise<unknown>) => {
     setBusy(true);
     await call();
     const d = await client.getTournament(id);
+    setFailed(!d);
     if (d) setDetail(d);
     setBusy(false);
   };
@@ -714,7 +728,7 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
           返回大厅
         </button>
       </header>
-      {failed && !detail && <p className="muted">这场比赛打不开了。</p>}
+      {failed && <LoadFailed text={detail ? "赛况没有更新到最新。" : "这场比赛没有读到。"} onRetry={() => setTries((n) => n + 1)} />}
       {t && cancelled(t) && <p className="muted">发起人取消了这场比赛。</p>}
       {detail && t && !cancelled(t) && (
         <section className={`library__body${open || swiss ? "" : " tpage__body--wide"}`}>

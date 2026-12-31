@@ -118,7 +118,12 @@ export type FriendRequests = { incoming: string[]; outgoing: string[] };
 /** A private message between two friends. Ids rise with time. */
 export type DirectMessage = { messageId: number; from: string; to: string; text: string; sentAtUtc: string };
 /** A conversation as far as it has been read: oldest first; `before` is where the next older page starts, null at the very first message. */
-export type Conversation = { messages: DirectMessage[]; before: number | null };
+export type Conversation = {
+  messages: DirectMessage[];
+  before: number | null;
+  /** The connection dropped after this message, so later ones may be missing here until the newest page is read again (loadDirect). */
+  missedAfter?: number;
+};
 type FriendReceipt = { accepted: boolean; handle?: string | null; errorCode?: string | null; errorMessage?: string | null };
 export type InviteResult = { inviteId: string; outcome?: string | null; roomId?: string | null; errorCode?: string | null; errorMessage?: string | null };
 
@@ -169,6 +174,10 @@ const WATCH_ENDED: Record<string, string> = {
   revoked: "已不能观看这局，观战结束。",
   slowClient: "网络太慢跟不上，观战已停止，可以重新进入。",
 };
+/** The conversations as a drop leaves them: each lacks what was sent since its last message. */
+const cutShort = (all: Record<string, Conversation>) =>
+  Object.fromEntries(Object.entries(all).map(([handle, c]) => [handle, { ...c, missedAfter: c.missedAfter ?? c.messages.at(-1)?.messageId ?? 0 }]));
+
 const NO_LOBBY = { online: null, lobbyChat: [], invites: [], outgoing: null, admin: false, friends: null, friendRequests: NO_REQUESTS, conversations: {}, tournamentMatch: null, watching: null };
 
 // The tournament each account last joined on this device, by account and server, so the lobby can find the room
@@ -982,7 +991,7 @@ export class GameClient {
     connection.onreconnecting(() => this.set({ connectionNote: "连接中断，正在重连…" }));
     connection.onreconnected(async () => {
       // A restarted server counts revisions from zero again; the count is sent anew once the seat is back.
-      this.set({ connectionNote: "", spectators: null });
+      this.set({ connectionNote: "", spectators: null, conversations: cutShort(this.state.conversations) });
       // The search belonged to the dropped connection and ended with it. A pairing made before the drop is sent
       // again at sign-in below (#1141), so this goes first and a room found meanwhile still wins.
       if (this.state.phase === "matchmaking") {
@@ -1753,13 +1762,16 @@ export class GameClient {
   }
 
   /**
-   * Reads a conversation from the server: the newest 50 messages the first time, then, with `older`, the 50 before
-   * the oldest one read. Messages that arrived meanwhile are kept; each appears once.
+   * Reads a conversation from the server: the newest 50 messages the first time and again after a drop, or, with
+   * `older`, the 50 before the oldest one read. Messages that arrived meanwhile are kept; each appears once. Should a
+   * drop have missed more than the newest page, what was read before it is asked for anew, so nothing is left out in
+   * between. Gives false when it could not be read.
    */
-  async loadDirect(handle: string, older = false) {
+  async loadDirect(handle: string, older = false): Promise<boolean> {
     const connection = this.connection;
     const current = this.state.conversations[handle];
-    if (!connection || (current && !older) || (older && current?.before == null)) return;
+    if (older ? current?.before == null : current && current.missedAfter === undefined) return true;
+    if (!connection) return false;
     const page = await connection
       .invoke<{ messages: DirectMessage[]; nextBeforeMessageId?: number | null; errorCode?: string | null }>(
         "GetDirectMessages",
@@ -1768,12 +1780,18 @@ export class GameClient {
         50,
       )
       .catch(() => null);
-    if (!page || page.errorCode || this.connection !== connection) return;
+    if (!page || page.errorCode || this.connection !== connection) return false;
     const latest = this.state.conversations[handle];
+    const next = page.nextBeforeMessageId ?? null;
+    const missedAfter = latest?.missedAfter;
+    const oldest = Math.min(...page.messages.map((m) => m.messageId));
+    const gap = !older && missedAfter !== undefined && next !== null && oldest > missedAfter;
     const byId = new Map<number, DirectMessage>();
-    for (const m of [...(latest?.messages ?? []), ...page.messages]) byId.set(m.messageId, m);
+    for (const m of [...(latest?.messages ?? []), ...page.messages]) if (!gap || m.messageId >= oldest) byId.set(m.messageId, m);
     const messages = [...byId.values()].sort((a, b) => a.messageId - b.messageId);
-    this.set({ conversations: { ...this.state.conversations, [handle]: { messages, before: page.nextBeforeMessageId ?? null } } });
+    const before = !older && latest && !gap ? latest.before : next;
+    this.set({ conversations: { ...this.state.conversations, [handle]: { messages, before, ...(older && missedAfter !== undefined ? { missedAfter } : {}) } } });
+    return true;
   }
 
   /** A message to or from this player. It joins its conversation if that one is open; one from a friend counts as unread until read. */

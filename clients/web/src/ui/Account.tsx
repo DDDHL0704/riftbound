@@ -95,7 +95,6 @@ export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; l
         aria-label="哪里不对"
         placeholder={lobby ? "哪里不对，或者想要什么？" : "哪里不对？比如哪张牌的效果、哪一步的结果和预期不一样"}
         rows={5}
-        maxLength={REPORT_LIMIT}
         value={text}
         readOnly={busy}
         autoFocus
@@ -104,13 +103,13 @@ export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; l
       {error && <p className="warn small">{error}</p>}
       {whole !== said && <p className="muted small">页面出错的记录会一起发送。</p>}
       <div className="guide__actions">
-        <span className="muted small">
+        <span className={length > REPORT_LIMIT ? "warn small" : "muted small"}>
           {length}/{REPORT_LIMIT}
         </span>
         <button className="btn btn--ghost btn--small" onClick={onClose}>
           取消
         </button>
-        <button className="btn btn--primary btn--small" disabled={busy || length === 0} onClick={() => void send()}>
+        <button className="btn btn--primary btn--small" disabled={busy || length === 0 || length > REPORT_LIMIT} onClick={() => void send()}>
           {busy ? "正在发送…" : "发送"}
         </button>
       </div>

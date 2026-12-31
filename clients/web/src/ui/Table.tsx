@@ -109,6 +109,7 @@ import { useShortcutLayer } from "./table/shortcuts";
 import { ChainChip, ChainViewer } from "./table/ChainViewer";
 import { PlayHistory } from "./table/PlayHistory";
 import { TablePings } from "./table/Pings";
+import { gearByHost } from "../game/gear";
 import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
 import { useAwayAlert } from "./table/awayAlert";
@@ -140,6 +141,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     for (const p of Object.values(snapshot.players)) Object.assign(all, p.objects);
     return all;
   }, [snapshot]);
+  const worn = useMemo(() => gearByHost(objects), [objects]);
 
   // Everything visible (including the opponent's revealed cards) is fetched ahead of its first hover.
   useEffect(() => preloadArt(Object.values(objects).map((o) => o.cardNo)), [objects]);
@@ -804,7 +806,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   const renderObject: RenderObject = (id, size = "board", opts) => {
     const o = objects[id];
-    const attachments = Object.values(objects).filter((x) => x.attachedToObjectId === id);
+    const attachments = worn.get(id) ?? [];
     const inHand = me.zones.hand.includes(id);
     const clickable = isClickable(id);
     const draggable = inHand ? canDragHand(id) : canDragUnit(id);
