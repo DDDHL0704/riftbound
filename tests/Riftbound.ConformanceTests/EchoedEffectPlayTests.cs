@@ -170,6 +170,29 @@ public sealed class EchoedEffectPlayTests
         await Finished(game);
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task HelpAsksOncePerExecutionWhenOnlyEquipmentIsInHand(bool echo)
+    {
+        const string help = "SFD·111/221";
+        static MatchState Hand(MatchState state) => Put(state, "GEAR", "SFD·033/221", "P1", "HAND");
+        var game = echo ? await Open(help, Hand)
+            : new Driver(Hand(Put(Put(Create(), "SPELL", help, "P1", "HAND"), "GUARD", Sergeant, "P1", "BATTLEFIELD", "BF")));
+        if (echo) await Cast(game, help, [], []);
+        else
+        {
+            await game.Act("P1", new PlayCardCommand("SPELL", help, []));
+            await game.Top();
+        }
+        for (var i = 0; i < (echo ? 2 : 1); i++)
+        {
+            var choice = Waiting(game, "P1");
+            Assert.Contains(CommandTypes.ChooseCards, game.PromptFor("P1").EnabledActions());
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, "EFFECT_PLAY", []));
+        }
+        Assert.Contains("GEAR", game.State.PlayerZones["P1"].Hand);
+        await Finished(game);
+    }
+
     [Fact]
     public async Task EchoedHelpChoosesBothHandCardsBeforeTheFirstEnters()
     {

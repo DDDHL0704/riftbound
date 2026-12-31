@@ -17,6 +17,7 @@ import { Legends } from "./legend/start";
 import { Layer } from "./layer";
 import { Neighbours } from "./neighbours";
 import { Pace, usualGap } from "./pace";
+import { Skills } from "./skill/start";
 import { Spells } from "./spell/start";
 
 type Props = {
@@ -24,6 +25,8 @@ type Props = {
   meId: string;
   batches: EventBatch[];
   prompt: Prompt | null;
+  /** The player is choosing among cards. */
+  choosing?: boolean;
   /** A command is on its way to the server. */
   pending: boolean;
   /** The opening or the mulligan covers the table, or the server cannot be reached: what came in until then is past. */
@@ -57,11 +60,12 @@ export class GpuFx extends Component<Props> {
   private neighbours = new Neighbours();
   private spells = new Spells(this.neighbours);
   /** In this order they start, and are drawn. */
-  private kinds: Kind[] = [new Entrances(), new Arrivals(), this.spells, new Fallen(this.neighbours), new Gear(this.neighbours, this.spells), new Conquests(), new Legends()];
+  private kinds: Kind[] = [new Entrances(), new Arrivals(), this.spells, new Skills(this.neighbours), new Fallen(this.neighbours), new Gear(this.neighbours, this.spells), new Conquests(), new Legends()];
 
   componentDidMount() {
     document.addEventListener("visibilitychange", this.hidden);
     for (const act of ["pointerdown", "keydown"]) document.addEventListener(act, this.used, true);
+    document.addEventListener("pointermove", this.dragged, true);
     // Switched off, or less motion asked for: that counts from now on, not from the next thing that happens.
     this.unsubscribe = onEffectsChange(() => {
       if (gpuWanted()) return this.prepare();
@@ -74,6 +78,7 @@ export class GpuFx extends Component<Props> {
   componentWillUnmount() {
     document.removeEventListener("visibilitychange", this.hidden);
     for (const act of ["pointerdown", "keydown"]) document.removeEventListener(act, this.used, true);
+    document.removeEventListener("pointermove", this.dragged, true);
     this.unsubscribe();
     clearTimeout(this.starting);
     this.starting = 0;
@@ -153,6 +158,7 @@ export class GpuFx extends Component<Props> {
   private used = () => {
     for (const kind of this.kinds) kind.used?.();
   };
+  private dragged = (e: PointerEvent) => void (e.buttons && this.used());
 
   getSnapshotBeforeUpdate(prev: Props): Start[] | "stop" | null {
     const { snapshot, meId, batches, quiet, game } = this.props;
@@ -176,6 +182,7 @@ export class GpuFx extends Component<Props> {
       } catch (why) {
         this.fail(why);
       }
+    if (this.props.choosing) for (const kind of this.kinds) kind.asked?.();
     this.prepare();
   }
 

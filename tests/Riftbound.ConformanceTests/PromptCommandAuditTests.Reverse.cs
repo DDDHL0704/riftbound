@@ -6,6 +6,21 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class PromptCommandAuditTests
 {
+    private static readonly Lazy<ILookup<string, P4ActivatedAbilityDefinition>> NativeAbilities = new(() =>
+        P4ActivatedAbilityCatalog.GetAll().Where(a => !a.BorrowedSourceAlias)
+            .SelectMany(a => P4ActivatedAbilityCatalog.SourceCardNosForAbility(a).Distinct().Select(no => (no, a)))
+            .ToLookup(pair => pair.no, pair => pair.a, StringComparer.Ordinal));
+
+    // The public target universe grows with both graveyards. Sample long
+    // products before pairing them with every mode, destination and fee.
+    private static IEnumerable<string[]> ProbeTargets(string[] pool, int min, int max, bool repeat = false)
+    {
+        if (max <= 1 || pool.Length <= 12 || max > 3) return Tuples(_ => pool, min, max, repeat);
+        var random = new Random(Seed);
+        return Enumerable.Range(min, max - min + 1).SelectMany(n => n < 2 ? Tuples(_ => pool, n, n)
+            : Enumerable.Range(0, 32).Select(_ => repeat ? random.GetItems(pool, n) : pool.OrderBy(_ => random.Next()).Take(n).ToArray()));
+    }
+
     // Submitted answers use only public objects and cards visible to the answering seat.
     private static IEnumerable<GameCommand> ReverseAnswers(MatchState state, string player)
     {
@@ -29,9 +44,10 @@ public sealed partial class PromptCommandAuditTests
         {
             var publicObjects = state.ObjectLocations.Where(pair => pair.Value.Zone is "BASE" or "BATTLEFIELD" or "GRAVEYARD"
                 && !state.CardObjects[pair.Key].IsFaceDown).Select(pair => pair.Key);
-            var ids = question.ContextObjectIds.Concat(publicObjects).Concat(state.PlayerZones[player].Hand)
+            var visible = question.ContextObjectIds.Where(id => ResolutionResult.VisibleObjectIdForViewer(state, id, player) == id);
+            var ids = visible.Concat(publicObjects).Concat(state.PlayerZones[player].Hand)
                 .Concat(question.LegalObjectIds).Distinct().Order(StringComparer.Ordinal).ToArray();
-            foreach (var picked in Tuples(_ => ids, question.RequiredCount, question.MaxCount))
+            foreach (var picked in ProbeTargets(ids, question.RequiredCount, question.MaxCount))
                 yield return new ChooseCardsCommand(question.ChoiceId, question.ChoiceWindow, picked);
         }
     }
@@ -52,14 +68,29 @@ public sealed partial class PromptCommandAuditTests
             yield return new RecycleRuneCommand(Field);
             yield break;
         }
+        string[] destinations = ["BASE","BATTLEFIELD:BF","BATTLEFIELD:OTHER"];
         if (s.ObjectLocations.ContainsKey(Hand))
+            foreach (var cmd in ProbePlays(s, "P1", Hand, no, visible, friends, destinations)) yield return cmd;
+        foreach (var cmd in ProbeField(s, "P1", source, no, visible, friends, destinations, card.CardCategoryName == "传奇"))
+            yield return cmd;
+    }
+
+    private static IEnumerable<PlayCardCommand> ProbePlays(MatchState s, string player, string hand, string no,
+        string[] visible, string[] friends, string[] destinations)
+    {
         foreach (var b in CardBehaviorRegistry.ForCardNo(no))
         {
             var min = b.MinTargetCount < 0 ? b.RequiredTargetCount : b.MinTargetCount;
-            var max = b.AnyNumberOfTargets ? visible.Length : b.RequiredTargetCount;
             var pool = b.TargetScope is CardTargetScopes.AnyUnit or CardTargetScopes.EnemyUnit or CardTargetScopes.FriendlyUnit
-                ? visible.Where(id => s.CardObjects[id].Tags.Contains(CardObjectTags.UnitCard)).ToArray() : visible;
+                ? visible.Where(id => s.CardObjects.TryGetValue(id, out var c) && c.Tags.Contains(CardObjectTags.UnitCard)).ToArray() : visible;
+            if (b.AnyNumberOfTargets)
+            {
+                var tag = b.TargetScope == CardTargetScopes.FriendlyEquipment ? CardObjectTags.EquipmentCard : CardObjectTags.UnitCard;
+                pool = pool.Where(id => s.ObjectLocations.GetValueOrDefault(id)?.Zone is "BASE" or "BATTLEFIELD"
+                    && s.CardObjects[id].Tags.Contains(tag)).ToArray();
+            }
             if (b.CountersTargetStackSpell) pool = s.StackItems.Select(item => item.StackItemId).ToArray();
+            var max = b.AnyNumberOfTargets ? pool.Length : b.RequiredTargetCount;
             var cost = b.RequiresDestroyFriendlyUnitAdditionalCost ? "DESTROY_FRIENDLY_UNIT:"
                 : b.RequiresDestroyFriendlyPowerfulUnitAdditionalCost ? "DESTROY_FRIENDLY_POWERFUL_UNIT:"
                 : b.RequiresDestroyFriendlyTraitUnitAdditionalCost ? "DESTROY_FRIENDLY_TRAIT_UNIT:"
@@ -85,34 +116,43 @@ public sealed partial class PromptCommandAuditTests
             if (b.EffectRepeatCountIfExhaustFriendlyUnitOptionalCost > 0)
                 fees = fees.Concat(friends.Select(id => new[] { "EXHAUST_FRIENDLY_UNIT:" + id }));
             if (b.EffectRepeatCountIfDiscardHandCardOptionalCost > 0 || b.DamageAmountIfDiscardHandCardOptionalCost > 0)
-                fees = fees.Concat(s.PlayerZones["P1"].Hand.Where(id => id != Hand).Select(id => new[] { "DISCARD_HAND_CARD:" + id }));
+                fees = fees.Concat(s.PlayerZones[player].Hand.Where(id => id != hand).Select(id => new[] { "DISCARD_HAND_CARD:" + id }));
             fees = fees.Concat(CardPermissionKeywordRules.HasteReadyCostChoices(b).Keys.Select(id => new[] { id }));
             string[] places = b.PlaysSourceToBaseAsUnit || b.MovesTargetsToChosenLocation || b.CommandedMovement != null
-                ? ["BASE","BATTLEFIELD:BF","BATTLEFIELD:OTHER"] : [""];
-            foreach (var ids in Tuples(_ => pool, min, max, b.AllowsRepeatedTargets))
+                ? destinations : [""];
+            if (b.PlaysSourceToBaseAsUnit && min > 0)
+                foreach (var destination in places)
+                foreach (var fee in fees)
+                    yield return new PlayCardCommand(hand, no, [], b.Mode, fee, destination);
+            foreach (var ids in ProbeTargets(pool, min, max, b.AllowsRepeatedTargets))
             foreach (var destination in places)
             foreach (var fee in fees)
-                yield return new PlayCardCommand(Hand, no, ids, b.Mode, fee, destination);
+                yield return new PlayCardCommand(hand, no, ids, b.Mode, fee, destination);
         }
+    }
+
+    private static IEnumerable<GameCommand> ProbeField(MatchState s, string player, string source, string no,
+        string[] visible, string[] friends, string[] destinations, bool legend)
+    {
         if (!s.ObjectLocations.TryGetValue(source, out var place)) yield break;
         if (friends.Contains(source))
         {
             var origin = place.Zone == "BASE" ? "BASE" : "BATTLEFIELD:" + place.BattlefieldObjectId;
-            foreach (var d in new[] {"BASE","BATTLEFIELD:BF","BATTLEFIELD:OTHER"}.Where(d => d != origin))
+            foreach (var d in destinations.Where(d => d != origin))
                 yield return new MoveUnitCommand(source, origin, d, []);
         }
         if (AssembleEquipmentProfileCatalog.TryGet(no, out var profile))
         foreach (var host in friends)
         {
             var n = profile.RequiredGraveyardRecycleCardCount;
-            var grave = s.PlayerZones["P1"].Graveyard.Select(id => "RECYCLE_GRAVEYARD_CARD:" + id).ToArray();
+            var grave = s.PlayerZones[player].Graveyard.Select(id => "RECYCLE_GRAVEYARD_CARD:" + id).ToArray();
             IEnumerable<string[]> fees = profile.RequiresDestroyFriendlyUnitCost
                 ? friends.Select(id => new[] { "DESTROY_FRIENDLY_UNIT:" + id }) : Tuples(_ => grave, n, n);
             foreach (var fee in fees) yield return new AssembleEquipmentCommand(source, host, [profile.OptionalCost, ..fee]);
             if (profile.HasExhaustUnitAlternative)
                 foreach (var id in friends) yield return new AssembleEquipmentCommand(source, host, ["EXHAUST_FRIENDLY_UNIT:" + id]);
         }
-        foreach (var ability in P4ActivatedAbilityCatalog.GetAll().Where(a => P4ActivatedAbilityCatalog.IsSourceCardNoForAbility(a, no)))
+        foreach (var ability in NativeAbilities.Value[no])
         {
             var simple = ability.SimpleEffect;
             IEnumerable<string[]> fees = simple?.DestroyFriendlyTagAsCost != null
@@ -120,23 +160,23 @@ public sealed partial class PromptCommandAuditTests
                 : simple?.MovesToExhaustedCostUnit == true || simple?.ExhaustFriendlyUnitMinimumPowerAsCost != null
                 ? friends.Select(id => new[] { "EXHAUST_FRIENDLY_UNIT:" + id })
                 : simple is { DiscardsHandCardAsCost: true } or { DiscardsEquipmentAsCost: true }
-                    ? s.PlayerZones["P1"].Hand.Select(id => new[] { "DISCARD_HAND_CARD:" + id }) : [Array.Empty<string>()];
+                    ? s.PlayerZones[player].Hand.Select(id => new[] { "DISCARD_HAND_CARD:" + id }) : [Array.Empty<string>()];
             if (ResourceQuantityRules.ConversionPrefix(ability.AbilityId) is { } prefix)
             {
-                var wallet = s.RunePools["P1"];
+                var wallet = s.RunePools[player];
                 var maximum = ability.AbilityId == P4ActivatedAbilityCatalog.AncientSteleResourceAbilityId
                     ? wallet.Mana : wallet.TotalPower;
                 fees = Enumerable.Range(0, maximum + 1).Select(n => new[] { prefix + n });
             }
-            foreach (var ids in Tuples(_ => visible, ability.RequiredTargetCount, ability.MaximumTargetCount ?? ability.RequiredTargetCount))
+            foreach (var ids in ProbeTargets(visible, ability.RequiredTargetCount, ability.MaximumTargetCount ?? ability.RequiredTargetCount))
             foreach (var fee in fees)
                 yield return new ActivateAbilityCommand(source, ability.AbilityId, ids, fee);
         }
-        if (card.CardCategoryName == "传奇")
+        if (legend)
         foreach (var field in typeof(LegendActionAbilityCatalog).GetFields().Where(f => f.IsLiteral))
         {
             if (field.GetRawConstantValue() is not string ability || !LegendActionAbilityCatalog.IsSourceCardNoForAbility(ability, no)) continue;
-            foreach (var ids in Tuples(_ => visible, 0, 2))
+            foreach (var ids in ProbeTargets(visible, 0, 2))
                 yield return new LegendActCommand(source, ability, ids, []);
         }
     }

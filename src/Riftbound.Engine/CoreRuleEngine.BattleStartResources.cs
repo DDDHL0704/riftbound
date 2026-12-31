@@ -21,7 +21,7 @@ public sealed partial class CoreRuleEngine
             if (BattlefieldLocalRules.Battlefield(state, field) is not { } source
                 || !BattlefieldTriggerSpecRules.TryGetTrigger(source.CardNo,
                     BattlefieldTriggerSpecRules.IsBattlefieldBattleStartManaTrigger, out var spec)) continue;
-            var id = $"battle-start-resource-{state.Tick}-{field}";
+            var id = StackObjectRules.TriggerId("battle-start-resource", state.Tick, field!);
             if (events.Any(e => e.Kind == "TRIGGER_RESOLVED" && Equals(e.Payload.GetValueOrDefault("triggerId"), id))) continue;
             var attacker = started.Payload.GetValueOrDefault("attackingPlayerId") as string
                 ?? started.Payload.GetValueOrDefault("playerId") as string;

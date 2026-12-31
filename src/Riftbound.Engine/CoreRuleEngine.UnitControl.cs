@@ -22,6 +22,10 @@ public sealed partial class CoreRuleEngine
     internal const string DelayedControlLossPrefix = "DELAYED_CONTROL_LOSS:";
     internal const string DelayedControlLossEffect = "DELAYED_LOSE_CONTROL_THEN_RECALL";
 
+    // 393：这个编号会随延迟触发进入排序、链和回放，不能带出施法牌或目标的实例编号。
+    private static string ControlGrantId(string stackId, long tick, int execution, string target)
+        => StackObjectRules.TriggerId("control", tick, new { stackId, execution, target });
+
     // CN 478–482: resolution order is the timestamp order. Retain the earlier
     // effects so ending one grant can reveal an earlier, still valid controller.
     private static UnitControlGrant AddUnitControlGrant(MatchState state, StackItemState item,
@@ -31,9 +35,10 @@ public sealed partial class CoreRuleEngine
         var binding = new ObjectBinding(target, unit.ObjectGeneration);
         var prior = unit.UnitControl?.Unit == binding ? unit.UnitControl : null;
         // Use the same replay-stable instruction clock as equipment control.
-        var grant = new UnitControlGrant($"{item.StackItemId}:CONTROL:{item.CompletedRepeatExecutions}:{target}",
+        var tick = RuleChoices.Value!.AnswerTick;
+        var grant = new UnitControlGrant(ControlGrantId(item.StackItemId, tick, item.CompletedRepeatExecutions, target),
             item.StackItemId, new(item.SourceObjectId, state.CardObjects.GetValueOrDefault(item.SourceObjectId)?.ObjectGeneration ?? 0),
-            item.CardNo!, item.EffectKind, item.ControllerId, RuleChoices.Value!.AnswerTick, item.CompletedRepeatExecutions);
+            item.CardNo!, item.EffectKind, item.ControllerId, tick, item.CompletedRepeatExecutions);
         cards[target] = unit with { UnitControl = new(binding,
             prior?.UnderlyingControllerId ?? unit.EquipmentControl?.UnderlyingControllerId ?? previousController,
             [..prior?.Grants ?? [], grant]) };
@@ -72,7 +77,7 @@ public sealed partial class CoreRuleEngine
         => grant is { Source: not null } && grant.Source.Generation >= 0 && unit.Generation >= 0
             && !string.IsNullOrWhiteSpace(unit.ObjectId) && !string.IsNullOrWhiteSpace(grant.CreatingStackItemId)
             && grant.ExecutionIndex >= 0 && grant.CreatedAtTick > 0 && grant.CreatedAtTick <= state.Tick
-            && grant.InstanceId == $"{grant.CreatingStackItemId}:CONTROL:{grant.ExecutionIndex}:{unit.ObjectId}"
+            && grant.InstanceId == ControlGrantId(grant.CreatingStackItemId, grant.CreatedAtTick, grant.ExecutionIndex, unit.ObjectId)
             && state.Seats.ContainsKey(grant.ControllerId ?? "")
             && CardBehaviorRegistry.TryGetByEffectKind(grant.EffectKind ?? "", out var behavior)
             && behavior.CardNo == grant.CardNo && (behavior.GainsControlOfTargetToBase || behavior.GainsControlOfTargetToBattlefield)

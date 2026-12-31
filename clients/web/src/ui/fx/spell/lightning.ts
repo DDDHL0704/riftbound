@@ -2,7 +2,7 @@ import { clamp, mix, rand, times, type Box, type Scene } from "../kit";
 import type { Effect, Layer, Rgb } from "../layer";
 import { HEAD } from "../shaders";
 import { Shatter } from "../shatter";
-import { extent, flare, gentle, Press } from "./landing";
+import { Press, dimmed, extent, flare, gentle } from "./landing";
 import type { Magic, Struck } from "./magic";
 import { gathers, Thrown, type Flying } from "./thrown";
 
@@ -107,8 +107,8 @@ class Charge extends Thrown {
   private arcs = [new Bolt(0), new Bolt(0), new Bolt(0)];
   private bolt = new Bolt(3);
 
-  constructor(scene: Scene, from: Box) {
-    super(scene, from, FLIGHT);
+  constructor(scene: Scene, from: Box, slight?: boolean) {
+    super(scene, from, FLIGHT, slight);
   }
 
   protected show(layer: Layer, flight: Flying) {
@@ -149,15 +149,15 @@ class Discharge implements Effect {
     private struck: Struck,
   ) {
     this.begun = layer.now;
-    const { at, share } = struck;
+    const { at, share, size } = struck;
     this.half = extent(at);
-    const k = at.w / 100;
+    const k = (at.w * size) / 100;
     times(Math.round(90 * share), (i) => {
       const a = rand(0, Math.PI * 2);
       const speed = rand(180, 1100) * k;
       layer.speck({ kind: i % 6 ? "spark" : "ember", x: at.x, y: at.y, vx: Math.cos(a) * speed + struck.dx * 150 * k, vy: Math.sin(a) * speed + struck.dy * 150 * k, drag: rand(3, 5.4), fall: i % 6 ? 420 : 60, life: rand(0.3, 0.85), size: (i % 6 ? rand(0.9, 1.9) : rand(5, 9)) * k, grown: 0.5, tint: i % 3 ? ELECTRIC : WHITE });
     });
-    times(7, () => layer.speck({ kind: "smoke", x: at.x + rand(-0.3, 0.3) * at.w, y: at.y + rand(-0.3, 0.3) * at.w, vx: rand(-30, 30) * k, vy: rand(-60, -20) * k, drag: 1.6, fall: -30, wait: rand(0.1, 0.3), life: rand(0.7, 1.2), size: 18 * k, grown: rand(46, 76) * k, tint: [0.05, 0.065, 0.1] }));
+    times(Math.round(7 * size), () => layer.speck({ kind: "smoke", x: at.x + rand(-0.3, 0.3) * at.w, y: at.y + rand(-0.3, 0.3) * at.w, vx: rand(-30, 30) * k, vy: rand(-60, -20) * k, drag: 1.6, fall: -30, wait: rand(0.1, 0.3), life: rand(0.7, 1.2), size: 18 * k, grown: rand(46, 76) * k, tint: [0.05, 0.065, 0.1] }));
   }
 
   /** Somewhere on the edge of the card; `a` goes round it once from 0 to 1. */
@@ -171,12 +171,13 @@ class Discharge implements Effect {
 
   frame(now: number, layer: Layer) {
     const t = now - this.begun;
-    const { at, from, gone, share } = this.struck;
-    const { x, y, w } = at;
+    const { at, from, gone, share, size } = this.struck;
+    const { x, y } = at;
+    const w = at.w * size;
     flare(layer, at, ELECTRIC, 0.42 * share ** 1.5 * Math.exp(-t * 6.5));
-    this.bolt.draw(layer, from, at, w * 0.028 * (1 - t * 1.6), 1.15 * (1 - clamp(t / 0.3)));
+    this.bolt.draw(layer, from, at, w * 0.028 * (1 - t * 1.6), 1.15 * size * (1 - clamp(t / 0.3)));
     if (t < 0.45) layer.draw("ring", x, y, [w * 2.5, w * 2.5], { uColor: ELECTRIC.map((c) => c * share), uReach: w * 2.5, uAge: t / 0.45, uStart: 0.08, uCard: [0, 0], uCardTurn: 0, uSeed: this.seed });
-    layer.draw("shine", x, y, [this.half[0] + 40, this.half[1] + 40], { uColor: ELECTRIC, uCard: this.half, uRound: w * 0.05, uRim: Math.exp(-t * (gone ? 9 : 4)), uGleam: 0, uFlash: 0.8 * share * Math.exp(-t * 26) });
+    layer.draw("shine", x, y, [this.half[0] + 40, this.half[1] + 40], { uColor: ELECTRIC, uCard: this.half, uRound: at.w * 0.05, uRim: size * Math.exp(-t * (gone ? 9 : 4)), uGleam: 0, uFlash: 0.8 * share * Math.exp(-t * 26) });
     this.arcs.forEach((arc, i) => {
       const beat = Math.floor(t * 7) + i;
       const a = (beat * 0.382 + this.seed) % 1;
@@ -205,8 +206,8 @@ const discharge = (scene: Scene, struck: Struck) => new Discharge(scene, struck)
 export const LIGHTNING: Magic = {
   flight: FLIGHT,
   jolt: 8,
-  gather: (scene, from) => new Charge(scene, from),
+  gather: (scene, from, slight) => new Charge(scene, from, slight),
   spend: (scene, card) => new Shatter(scene, card, { wait: 0, edge: ELECTRIC, pieces: 14, speed: 0.8, fall: -240 }),
-  strike: { ...gentle(ELECTRIC, "spark"), harm: discharge, banish: discharge, weaken: (scene, { at }) => new Grounded(scene, at, ELECTRIC, "spark") },
+  strike: { ...gentle(ELECTRIC, "spark"), harm: discharge, banish: discharge, weaken: (scene, struck) => new Grounded(scene, struck.at, dimmed(ELECTRIC, struck), "spark") },
   slay: (scene, card, { from, wait, over }) => new Shatter(scene, card, { wait, from, edge: ELECTRIC, pieces: 20, speed: 1, over }),
 };

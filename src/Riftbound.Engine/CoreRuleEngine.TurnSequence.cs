@@ -27,6 +27,13 @@ public sealed partial record DelayedResourceGain(string Id, string ControllerId,
 
 public sealed partial class CoreRuleEngine
 {
+    // CN 315.1–4. The cursor names the next task. While a chain or battle
+    // runs, START follows readying, SCORE and CHANNEL follow the two beginning
+    // steps, DRAW follows channeling, and S5_DRAW and MAIN belong to the draw.
+    private static bool IsOwnBeginningPhase(MatchState state, string controller)
+        => state.Phase == MatchPhases.TurnStart && state.TurnPlayerId == controller
+            && state.TurnStartStep is "SCORE" or "CHANNEL";
+
     private static ResolutionResult ResolveTurnStart(MatchState state, bool advanceTick = true)
     {
         var next = state with { Tick = state.Tick + (advanceTick ? 1 : 0), Phase = MatchPhases.TurnStart,
@@ -36,17 +43,22 @@ public sealed partial class CoreRuleEngine
             ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
     }
 
-    private static bool TurnSequenceBlocked(MatchState state) => state.StackItems.Count > 0
-        || state.TriggerQueue.Any(IsImmediateTrigger) || state.PendingPayment is not null
-        || state.PendingHandChoice is not null || state.PendingCardChoice is not null || state.PendingEffectPlay is not null;
-
-    private static ResolutionResult AdvanceTurnStartSequence(ResolutionResult result)
+    private static ResolutionResult AdvanceTurnStartSequence(MatchState before, ResolutionResult result, int eventOffset)
     {
         if (!result.Accepted) return result;
         var state = result.State;
         var events = result.Events.ToList();
-        while (state.Status == MatchStatuses.InProgress && state.TurnStartStep is not null && !TurnSequenceBlocked(state))
+        while (state.Status == MatchStatuses.InProgress && state.TurnStartStep is not null
+            && !IsChainUnfinished(state) && !IsResolvingBattlefield(state))
         {
+            // CN 323.5 precedes each step, in particular Hold after beginning abilities.
+            var cleanup = ClearUnoccupiedBattlefieldControl(before, result with { State = state, Events = [] },
+                eventOffset + events.Count);
+            state = cleanup.State;
+            events.AddRange(cleanup.Events);
+            // CN 323.7–12 precedes the next task, including 315.2.b. Leave
+            // TurnStartStep pointing at that task until the last contest ends.
+            if (MustWaitBeforeTurnStep(state)) break;
             var stepStart = state;
             var stepEventIndex = events.Count;
             var player = state.TurnPlayerId;
@@ -143,8 +155,6 @@ TurnStartStep = null, Phase = MatchPhases.Main,
                         TimingState = TimingStates.NeutralOpen, ActivePlayerId = player, PriorityPlayerId = null,
                         PassedPriorityPlayerIds = [], FocusPlayerId = null };
                     state = QueueNextMainUnitEvents(state, events);
-                    var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, player, result.State);
-                    state = advance.State; events.AddRange(advance.Events);
                     break;
                 default: throw new InvalidOperationException($"Unknown turn-start continuation: {state.TurnStartStep}");
             }
@@ -158,6 +168,7 @@ TurnStartStep = null, Phase = MatchPhases.Main,
             collected = RecordMightyTransitions(stepStart, collected);
             var published = PrepareTriggerConfirmation(PublishPendingTriggers(collected));
             events.RemoveRange(stepEventIndex, events.Count - stepEventIndex);
+            before = stepStart;
             state = published.State; events.AddRange(published.Events);
         }
         return result with { State = state, Events = events, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };

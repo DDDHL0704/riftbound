@@ -52,7 +52,7 @@ public sealed partial class CoreRuleEngine
             || context.CardNo != item.CardNo || context.ControllerId != item.ControllerId
             || !state.Seats.ContainsKey(context.ControllerId) || context.StackItemId != item.StackItemId
             || context.CapturedTick < 0 || context.CapturedTick > state.Tick || context.FaceRevision < 0
-            || context.StackItemId != $"STACK-{context.CapturedTick}-{context.Source.ObjectId}-LEGEND-FIELD"
+            || context.StackItemId != StackObjectRules.ActivationId(context.CapturedTick, context.Source.ObjectId, "LEGEND-FIELD")
             || !PredictBindingMatches(state, context.Source, context.CardNo, context.FaceRevision, context.CapturedTick, null)
             || context.SpellshieldTaxPower < 0 || ability.RequiresFriendlyUnitTarget && context.SpellshieldTaxPower != 0
             || item.SourceConfirmed || item.EffectRepeatCount != 1 || item.DamageAmount != 0
@@ -84,7 +84,7 @@ public sealed partial class CoreRuleEngine
         IReadOnlyList<string> optionalCosts, int spellshieldTax, string destination, List<GameEvent> events)
     {
         var source = state.CardObjects[sourceId]; var tick = state.Tick + 1;
-        var stackId = $"STACK-{tick}-{sourceId}-LEGEND-FIELD";
+        var stackId = StackObjectRules.ActivationId(tick, sourceId, "LEGEND-FIELD");
         var originZone = ability.EffectKind == LegendAbilityEffectKinds.MoveFriendlyUnit
             && TryGetPreciseFieldLocation(state.PlayerZones, state.ObjectLocations, targets[0], out var origin)
                 ? origin.Zone : string.Empty;

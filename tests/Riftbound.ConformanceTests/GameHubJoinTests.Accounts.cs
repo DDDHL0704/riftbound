@@ -931,6 +931,7 @@ public sealed partial class GameHubJoinTests
         Assert.False(room.IsUnfinished);
         Assert.Equal(0, registry.ActiveCount);
         Assert.Null(await results.GetMatchResultAsync("CLOSE-ME", default));
+        Assert.Equal(0, await registry.ReleasePersistedRoomIdsAsync(default));
         var rejected = await Assert.ThrowsAsync<MatchSessionException>(
             () => registry.GetOrCreateAsync("CLOSE-ME", default).AsTask());
         Assert.Equal(ErrorCodes.MatchNotFound, rejected.Code);

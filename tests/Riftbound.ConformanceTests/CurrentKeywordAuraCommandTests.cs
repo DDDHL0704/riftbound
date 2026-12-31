@@ -26,6 +26,12 @@ public sealed class CurrentKeywordAuraCommandTests(Xunit.Abstractions.ITestOutpu
         {
             await run.Act("P1", new PlayCardCommand("SOURCE", "UNL-058/219", [], Destination: "BASE"));
             await run.Act("P1", new PlayCardCommand("TOKEN-SPELL", "OGN·094/298", []));
+            await run.Top();
+            Assert.Contains("GUARD", run.State.BattlefieldStates["F"].OccupantObjectIds);
+            var location = Assert.IsType<RuleChoiceContinuation>(run.State.PendingRuleChoice).Request;
+            Assert.Equal("TOKEN_PLAY_LOCATION", location.Kind);
+            Assert.Equal(["BASE", "BATTLEFIELD:F"], location.Options.Select(o => o.Id));
+            await run.PlaceTokensInBase();
             await Drain(run);
             target = Assert.Single(run.State.CardObjects.Values, c => P6TokenFactoryCatalog.IsTokenFactory(c.TokenFactoryCardNo ?? c.CardNo ?? "")
                 && c.Tags.Contains(CardObjectTags.UnitCard)).ObjectId;
@@ -123,9 +129,10 @@ public sealed class CurrentKeywordAuraCommandTests(Xunit.Abstractions.ITestOutpu
             zones[player] = PlayerZones.Empty with { Hand = player == "P1" ? hand : [], MainDeck = deck,
                 RuneDeck = runes, Battlefields = player == "P1" ? ["F"] : [] };
         }
-        return state with { RoomId = "N21-ACTUAL-GRANT-" + mode, CardObjects = cards, ObjectLocations = locations,
+        var opening = state with { RoomId = "N21-ACTUAL-GRANT-" + mode, CardObjects = cards, ObjectLocations = locations,
             PlayerZones = zones, ReadyPlayerIds = ["P1", "P2"],
             RunePools = new Dictionary<string, RunePool> { ["P1"] = new(40, 10, new Dictionary<string, int> { [RuneTrait.Green] = 10, [RuneTrait.Blue] = 10 }), ["P2"] = RunePool.Empty },
             CardPlays = new(5, [], []) };
+        return RadGearTestPosition.Put(opening, "GUARD", "OGN·219/298", "P1", "BATTLEFIELD", "F");
     }
 }

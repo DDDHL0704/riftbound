@@ -1,0 +1,241 @@
+using System.Text.RegularExpressions;
+using Riftbound.CardCatalog;
+using Riftbound.Contracts;
+using Riftbound.Engine;
+
+internal sealed partial class RuleAudit
+{
+    private static string[] Choices(GameEvent e) =>
+        (e.Payload.GetValueOrDefault("optionalCosts") as IEnumerable<string>)?.ToArray() ?? [];
+
+    // Printed CN symbols, e.g. {{回响2红色}}, {{强化2AA}}, {{装配绿色}}.
+    // Blank symbols followed by a textual cost are not zero-cost activations.
+    private static (int Mana,int Power)? Price(string text, string keyword)
+    {
+        var m = Regex.Match(text, @"\{\{" + keyword + @"(\d*)((?:A|[红蓝黄绿紫橙]色)*)}}");
+        if (!m.Success || m.Groups[1].Length + m.Groups[2].Length == 0) return null;
+        return (m.Groups[1].Length == 0 ? 0 : int.Parse(m.Groups[1].Value),
+            Regex.Count(m.Groups[2].Value, "A|色"));
+    }
+
+    private void Costs()
+    {
+        foreach (var e in events.Where(e => e.Kind == "COST_PAID"))
+        {
+            var mana = Number(e,"totalManaCost");
+            var power = Number(e,"totalPowerCost");
+            Check("floor", mana >= 0 && power >= 0 && Number(e,"experienceCost") >= 0);
+            if (Text(e,"paymentWindow") == "TRIGGER_TARGET_COST" && before.PendingPayment is { } pending
+                && before.StackItems.FirstOrDefault(s => s.StackItemId == pending.ResolvingStackItemId) is { HighCostPlayObserver: null } trigger
+                && Shield(trigger.ControllerId,trigger.TargetObjectIds) is int ward && (power > 0 || ward > 0))
+                Check("triggerShield", power == ward, $"{power}/{ward}");
+            if (Text(e,"sourceObjectId") is not { } id) continue;
+            var options = Choices(e);
+            var window = Text(e,"paymentWindow");
+            if (window != "PLAY_CARD" && e.Payload.ContainsKey("spellshieldTaxPower")
+                && Text(e,"playerId") is { } payer && e.Payload.GetValueOrDefault("targetObjectIds") is IEnumerable<string> selected
+                && Shield(payer,selected) is int shield && (shield > 0 || Number(e,"spellshieldTaxPower") > 0))
+                Check("skillShield", Number(e,"spellshieldTaxPower") == shield, $"{Number(e,"spellshieldTaxPower")}/{shield}");
+            if (window == "HIDE_CARD")
+            {
+                var expected = options.SingleOrDefault() switch {
+                    "STANDBY_A" => (0,1), "STANDBY_TEEMO_MANA" => (1,0), "STANDBY_FREE" => (0,0), _ => (-1,-1) };
+                Check("hideCost", (mana,power) == expected && after.CardObjects.GetValueOrDefault(id)?.IsFaceDown == true);
+            }
+            if (window == "TEMPERED_EQUIPMENT_PAYMENT" && Text(e,"equipmentObjectId") is { } target
+                && before.CardObjects.TryGetValue(target, out var gear)
+                && Price(Printed(gear),"装配") is { } equip && !Printed(gear).Contains("减少"))
+                Check("tempered", (mana,power) == (equip.Mana,Math.Max(0,equip.Power-1)), gear.CardNo!);
+            if (events.Any(a => a.Kind == "ABILITY_ACTIVATED" && Text(a,"sourceObjectId") == id
+                && Text(a,"effectKind") == "EMPOWER_ACTIVATION" && Text(a,"abilityId") == Text(e,"abilityId"))
+                && before.CardObjects.TryGetValue(id, out var source) && Price(Printed(source),"强化") is { } price)
+            {
+                if (Printed(source).Contains("你每控制一枚符文"))
+                    price.Mana = Math.Max(0,price.Mana - Board(before).Count(c => c.ControllerId == source.ControllerId
+                        && c.Tags.Contains("CARD_TYPE:RUNE")));
+                if (Printed(source).Contains("如果你控制的符文数量不超过四枚") && Board(before).Count(c =>
+                    c.ControllerId == source.ControllerId && c.Tags.Contains("CARD_TYPE:RUNE")) <= 4)
+                    price.Mana = Math.Max(0,price.Mana-3);
+                var altar = Field(before,source) is { } site && Printed(before.CardObjects[site]).Contains("强化}}费用减少");
+                Check("empowerCost", !altar ? price == (mana,power) :
+                    (mana,power) == (Math.Max(0,price.Mana-1),price.Power) ||
+                    (mana,power) == (price.Mana,Math.Max(0,price.Power-1)), source.CardNo!);
+            }
+            if (window != "PLAY_CARD" || !cards.TryGetValue(Text(e,"cardNo") ?? "", out var face)) continue;
+            var item = after.StackItems.FirstOrDefault(i => i.StackItemId == Text(e,"playId"));
+            Sample("playsPaid");
+            // Permanents confirm immediately and need not leave a stack item.
+            PlayCost(e, id, item, face, options, mana, power);
+        }
+    }
+
+    // CN 355–357. Use original declarations, including repeated selections.
+    // Receipt amounts and engine-provided target tax lists are never tax inputs.
+    private int? Shield(string player, IEnumerable<string> targets)
+    {
+        int sum = 0;
+        foreach (var id in targets)
+        {
+            if (!before.CardObjects.TryGetValue(id,out var c) || c.ControllerId == player || c.IsFaceDown) continue;
+            if (Field(before,c) is { } at && Printed(before.CardObjects[at]).Contains("无视{{法盾}}")) continue;
+            if (c.TokenFactoryCardNo != null) return null;
+            var text = Printed(c);
+            if (c.AttachedRuleText != null || c.GrantedTags?.Any(t => t.StartsWith("法盾")) == true
+                || text.Contains("如果我变为{{强力}}单位")) return null;
+            var value = Symbol(text,"法盾") + Granted(c,"法盾");
+            if (text.Contains("等级3>}} 我获得{{S}}+1和{{法盾}}") && before.PlayerExperience.GetValueOrDefault(c.ControllerId!) >= 3) value++;
+            if (c.EmpowermentCount > 0 && text.Contains("已强化>}} 我获得{{S}}+1和{{法盾2}}")) value += 2;
+            if (c.EmpowermentCount > 0 && text.Contains("已强化>}} 我获得{{法盾}}")) value++;
+            if (c.EmpowermentCount == 3 && text.Contains("则我获得{{法盾3}}")) value += 3;
+            foreach (var gear in Board(before).Where(g => g.AttachedToObjectId == id))
+                if (Lower.Value.TryGetValue(gear.CardNo ?? "",out var box)) value += Symbol(box.LowerText,"法盾");
+            var friendly = Board(before).Where(g => g.ControllerId == c.ControllerId).ToArray();
+            if (Unit(c))
+            {
+                value += friendly.Count(g => Printed(g).Contains("友方单位获得{{法盾}}"));
+                if (cards.GetValueOrDefault(c.CardNo ?? "")?.Tag.Contains("机械") == true)
+                    value += friendly.Count(g => Printed(g).Contains("你的“机械”属性单位获得{{法盾}}"));
+                if (value == 0 && c.BoonCount > 0 && friendly.Any(g => Printed(g).Contains("友方单位如未拥有{{法盾}}"))) value++;
+            }
+            if (c.Tags.Contains("CARD_TYPE:EQUIPMENT"))
+                value += friendly.Count(g => Printed(g).Contains("你的装备具有{{法盾}}"));
+            sum += value;
+        }
+        return sum;
+    }
+
+    private void PlayCost(GameEvent e, string sourceId, StackItemState? item, OfficialCard face, string[] choices, int mana, int power)
+    {
+        if (Text(e,"playerId") is not { } player) return;
+        var echo = choices.Where(c => c == "ECHO" || c.StartsWith("ECHO:")).ToArray();
+        var haste = choices.Any(c => c.StartsWith("HASTE_READY"));
+        var reveal = choices.Contains("STANDBY_REVEAL_0") || before.CardObjects.GetValueOrDefault(sourceId)?.IsFaceDown == true;
+        var spell = face.CardCategoryName == "法术";
+        var unit = face.CardCategoryName is "单位" or "英雄单位";
+        var no = face.CardNo;
+        if (echo.Length > 0 || spell && face.CardEffect.Contains("{{回响"))
+            Check("echoRepeats", item?.EffectRepeatCount == 1 + echo.Length && echo.Distinct().Count() == echo.Length, no);
+        if (before.PendingEffectPlay != null || !before.CardObjects.TryGetValue(sourceId,out var source)
+            || (before.ObjectLocations.GetValueOrDefault(source.ObjectId)?.Zone is not ("HAND" or "CHAMPION") && !reveal)) return;
+        var selected = item?.ModeExecutions?.SelectMany(m => m.Execution.TargetObjectIds)
+            ?? item?.RepeatExecutions?.SelectMany(r => r.TargetObjectIds)
+            ?? Enumerable.Range(0,echo.Length+1).SelectMany(_ => item?.TargetObjectIds ?? []);
+        var targets = selected.ToArray();
+        var tax = spell && !face.CardEffect.Contains("无视{{法盾}}") ? Shield(player,targets) : 0;
+        if (spell && tax != null && (tax > 0 || Number(e,"spellshieldTaxPower") > 0))
+            Check("shield", Number(e,"spellshieldTaxPower") == tax, $"{no} {Number(e,"spellshieldTaxPower")}/{tax}");
+        if (!reveal && !face.CardEffect.Contains("基础费用") && !face.CardEffect.Contains("替代费用"))
+            Check("printedMana", Number(e,"baseMana") == (face.Energy ?? 0), no);
+        if (tax == null || choices.Any(c => !c.StartsWith("HASTE_READY") && !c.StartsWith("ECHO")
+            && !c.StartsWith("PRINTED_POWER:") && c != "STANDBY_REVEAL_0")
+            || Regex.IsMatch(face.CardEffect,"无视.*费用|替代费用|额外费用[，：](?!以重复)|额外支付(?!.*活跃)|另[外需]支付")) return;
+
+        var fields = Fields(before).Select(id => before.CardObjects[id]).ToArray();
+        int Owned(string line) => fields.Count(f => f.ControllerId == player && Printed(f).Contains(line));
+        int extraMana = haste ? 1 : 0, extraPower = haste ? 1 : 0;
+        foreach (var choice in echo)
+        {
+            var cost = choice.StartsWith("ECHO:SOURCE:") ? (2,1) :
+                choice.StartsWith("ECHO:GRANTED:") || !face.CardEffect.Contains("{{回响")
+                    ? (face.Energy ?? 0,face.ReturnEnergy ?? 0) : Price(face.CardEffect,"回响");
+            if (cost == null) return;
+            extraMana += Math.Max(0,cost.Value.Item1-Owned("友方{{回响}}的费用减少"));
+            extraPower += cost.Value.Item2;
+        }
+        var increase = unit ? before.UntilEndOfTurnEffects.Count(t => t.StartsWith("BATTLEFIELD_HELD_NON_TOKEN_UNIT_COST_INCREASE:" + player)) : 0;
+        int discount = face.CardCategoryName == "装备" && !equipmentPlayed.Contains(player) ? Owned("每回合打出的第一件友方") : 0;
+        if (unit || face.CardCategoryName == "装备")
+            foreach (var field in fields.Where(f => Printed(f).Contains("该玩家在其回合内在此处打出的首个")))
+                if (before.TurnPlayerId == player && !usedSites.Contains(field.ObjectId) && events.Any(a => a.Kind == "CARD_PLAYED"
+                    && Text(a,"sourceObjectId") == sourceId && Text(a,"destination") == "BATTLEFIELD:" + field.ObjectId)) discount++;
+        var reaction = fields.Count(f => f.ObjectId == duel
+            && Printed(f).Contains("拥有{{反应}}的卡牌费用增加") && (reveal || face.CardEffect.Contains("{{反应}}")));
+        var targetDiscount = spell ? fields.Count(f => Printed(f).Contains("同为友方的一名或多名单位")
+            && targets.Any(id => before.CardObjects.TryGetValue(id,out var t) && Unit(t)
+                && t.ControllerId == player && Field(before,t) == f.ObjectId)) : 0;
+
+        var fieldModifier = increase + discount + reaction + targetDiscount > 0;
+        // 356.4.c–e: only the reduction with a printed minimum stops at one.
+        // Applying another discount before or after it can give two legal totals.
+        var board = Board(before).ToArray();
+        var own = board.Where(c => c.ControllerId == player && c.AttachedToObjectId == null).ToArray();
+        var friends = own.Where(Unit).ToArray();
+        var text = face.CardEffect;
+        var xp = before.PlayerExperience.GetValueOrDefault(player);
+        var floorOne = 0;
+        var morePower = 0;
+        int Markers(string prefix) => before.UntilEndOfTurnEffects.Count(x => x.StartsWith(prefix + ":" + player + ":"));
+        var heron = Markers("HERON_NEXT_CARD_COST_REDUCTION");
+        discount += 2 * heron;
+        targetDiscount += 2 * heron;
+        if (spell)
+        {
+            if (targets.Any(t => before.CardObjects.TryGetValue(t,out var c) && c.ControllerId == player
+                && Printed(c).Contains("你以我为目标的法术费用减少"))) return; // player chooses mana or power
+            discount += 5 * Markers("RAGING_DRAKE_NEXT_SPELL_COST_REDUCTION");
+            floorOne += friends.Count(c => Field(before,c) != null && Printed(c).Contains("则你打出法术所需的法力费用减少"));
+            foreach (var c in board.Where(c => c.AttachedToObjectId == null))
+            {
+                var line = Printed(c);
+                if (c.ControllerId != player && line.Contains("对手的法术费用增加"))
+                {
+                    increase++;
+                    if (c.EmpowermentCount > 0) morePower++;
+                }
+                if (c.ControllerId == player && c.EmpowermentCount > 0 && line.Contains("已强化>}} 你的法术费用减少"))
+                {
+                    floorOne++;
+                    targetDiscount++;
+                }
+                if ((c.IsAttacking || c.IsDefending) && line.Contains("则所有友方法术的费用减少"))
+                {
+                    if (c.ControllerId == player) { floorOne++; targetDiscount++; }
+                    else { increase++; morePower++; }
+                }
+            }
+        }
+        if (unit && face.Tag.Contains("龙")) floorOne += 2 * friends.Count(c => Printed(c).Contains("你的“龙”属性单位法力费用减少"));
+        if (unit && before.UntilEndOfTurnEffects.Any(t => t.StartsWith("TIME_ASSASSIN_NEXT_UNIT|"))) return;
+        if (text.Contains("每打出过一张牌，我的费用")) floorOne += confirmed.Count(c => c.Player == player);
+        if (text.Contains("{{鼓舞}}—我的费用减少") && confirmed.Any(c => c.Player == player && c.Id != source.ObjectId)) discount += 2;
+        if (text.Contains("你每控制一名休眠的单位")) discount += friends.Count(c => c.IsExhausted);
+        if (text.Contains("你每控制一件装备，我的费用")) discount += board.Count(c => c.ControllerId == player && c.Tags.Contains("CARD_TYPE:EQUIPMENT"));
+        if (text.Contains("你的废牌堆中每有一张牌，我的费用")) discount += before.PlayerZones[player].Graveyard.Count;
+        if (text.Contains("每有一张和我同名的卡牌，我的费用")) discount += 2 * before.PlayerZones[player].Graveyard.Count(id =>
+            cards.GetValueOrDefault(before.CardObjects[id].CardNo ?? "")?.CardName == face.CardName);
+        if (text.Contains("你在本回合内每征服过一处战场")) discount += 2 * conquests.GetValueOrDefault(player);
+        if (text.Contains("如果你已在本回合内将单位或装备打出过到战场") && playedHere.Contains(player)) discount += 2;
+        if (text.Contains("如果本回合内有一名敌方单位被摧毁") && lostUnit.Any(p => p != player)) discount += 2;
+        if (text.Contains("如果你控制着{{已强化}}的物体") && own.Any(c => c.EmpowermentCount > 0)) discount += 2;
+        if (text.Contains("如果你控制着“机械”属性单位") && friends.Any(c => cards.GetValueOrDefault(c.CardNo ?? "")?.Tag.Contains("机械") == true)) discount += 2;
+        if (text.Contains("如果对手控制着一名被眩晕的单位") && board.Any(c => Unit(c) && c.ControllerId != player && Stunned(c))) discount += 2;
+        if (text.Contains("如果你控制着一处有且仅有两名单位的战场") && fields.Any(f => f.ControllerId == player
+            && board.Count(c => Unit(c) && Field(before,c) == f.ObjectId) == 2)) { discount += 2; targetDiscount++; }
+        if (text.Contains("改为我的费用减少") && text.Contains("{{等级11>}}"))
+        {
+            int tier = xp >= 11 ? 3 : xp >= 6 ? 2 : xp >= 3 ? 1 : 0;
+            discount += 2 * tier;
+            targetDiscount += tier;
+        }
+        if (text.Contains("改为此牌的费用减少") && text.Contains("{{等级11>}}")) discount += xp >= 11 ? 4 : xp >= 6 ? 2 : 0;
+        if (text.Contains("你所控制单位中的最高战力值") || text.Contains("你每控制一名{{强力}}单位"))
+        {
+            if (friends.Any(c => !calculated.ContainsKey(c.ObjectId))) return;
+            var values = friends.Select(c => calculated[c.ObjectId]);
+            discount += text.Contains("最高战力值") ? values.DefaultIfEmpty().Max() : 2 * values.Count(v => v >= 5);
+        }
+        if (face.CardName is "御衡守念" or "超大型约德尔人" or "忠诚不渝" or "小菊！") return;
+        var gross = (reveal ? 0 : face.Energy ?? 0) + extraMana + increase;
+        int Reduce(int value) => Math.Max(0,value - Math.Min(floorOne,Math.Max(0,value-1)));
+        var m = Math.Max(0,Reduce(gross) - discount);
+        var r = Math.Max(0,(reveal ? 0 : face.ReturnEnergy ?? 0) + extraPower + tax.Value + reaction + morePower - targetDiscount);
+        var ok = (m == mana || Reduce(gross-discount) == mana) && r == power;
+        var detail = $"{no} {mana}+{power}/{m}+{r}";
+        Check(increase+discount+floorOne+morePower+targetDiscount+reaction == 0 ? "printedPrice" : "modifiedPrice",ok,detail);
+        if (floorOne > 0) Check("discountFloor",ok,detail);
+        if (fieldModifier) Check("fieldPrice",ok,detail);
+        if (reveal) Check("standbyPrice",ok,detail);
+        if (haste) Check("hastePrice",ok,detail);
+        if (echo.Length > 0) Check("echoPrice",ok,detail);
+    }
+}

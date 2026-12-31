@@ -31,7 +31,7 @@ public sealed partial class CoreRuleEngine
         definition = new(parent.CardNo, "从手牌打出武装，随后触发贴附", 0, parent.EffectKind, 0, 0,
             EffectPlaySourceZone: "HAND", EffectPlayMaximumManaCost: UnitEventSpec(parent.CardNo)!.Amount,
             EffectPlayIgnoreBaseMana: true, EffectPlayIgnoreBasePower: true,
-            EffectPlayOptional: false, EffectPlayAllowsAnyCard: true) { EffectPlayRequiresArmament = true };
+            EffectPlayAllowsAnyCard: true) { EffectPlayRequiresArmament = true };
         return true;
     }
 
@@ -50,16 +50,13 @@ public sealed partial class CoreRuleEngine
             || parent.TriggerCost is null || !ValidTriggerCostReceipt(state, parent)
             || !ValidUnitEventTargets(parent) || parent.TargetObjectIds.Count != 0 || parent.EffectPlayCompleted
             || pending.PlayerId != parent.ControllerId || !state.PlayerZones.TryGetValue(pending.PlayerId, out var zones)
-            || pending.SourceZone != "HAND" || pending.DestinationPolicy != "ANY" || pending.Optional
+            || pending.SourceZone != "HAND" || pending.DestinationPolicy != "ANY"
             || !pending.IgnoreBaseMana || !pending.IgnoreBasePower || pending.IgnoreAllCosts || pending.ManaReduction != 0
             || pending.SourcePlayerId is not null || pending.SourceOwners is not null || pending.SourceReplay is not null
             || pending.OriginalLocation is not null || pending.OriginalBattlefield is not null || pending.ViewedCardIds is not null
             || pending.RevealedHand is not null || pending.MaximumUnitPower is not null
             || !TryGetArmamentPlayAttachmentDefinition(parent, out var definition)) return false;
-        var expected = zones.Hand.Where(id => state.CardObjects.TryGetValue(id, out var card)
-            && EffectPlaySourceMatches(card, definition)).ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration);
-        return expected.Count > 0 && expected.Count == pending.Sources.Count
-            && expected.All(pair => pending.Sources.GetValueOrDefault(pair.Key, -1) == pair.Value);
+        return ValidPrivateHandSources(state, pending, zones, definition);
     }
 
     private static bool ValidArmamentPlayAttachmentContext(MatchState state, UnitEventContext context, string? controller)

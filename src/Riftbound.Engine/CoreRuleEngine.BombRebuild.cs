@@ -123,6 +123,9 @@ public sealed partial class CoreRuleEngine
             .ToArray();
     }
 
+    internal static string BombRebuildTriggerId(BombRebuildContext context)
+        => StackObjectRules.TriggerId("bomb-rebuild", context.CreatedAtTick, context.InstanceId);
+
     private static IEnumerable<TriggerQueueItemState> CaptureBombRebuildEndAbilities(MatchState state)
     {
         foreach (var marker in state.UntilEndOfTurnEffects.Where(e => e.StartsWith(BombRebuildPrefix, StringComparison.Ordinal)))
@@ -132,7 +135,7 @@ public sealed partial class CoreRuleEngine
             if (!ValidBombRebuild(state, context))
                 throw new InvalidOperationException("Invalid bomb rebuild birth context.");
             yield return new(
-                context.InstanceId + ":END",
+                BombRebuildTriggerId(context),
                 context.ControllerId,
                 context.Source.ObjectId,
                 BombRebuildEffect,
@@ -149,7 +152,7 @@ public sealed partial class CoreRuleEngine
         => trigger.BombRebuild is { } context
             && trigger.EffectKind == BombRebuildEffect
             && trigger.TriggeredByEventKind == BombRebuildTriggerKind
-            && trigger.TriggerId == context.InstanceId + ":END"
+            && trigger.TriggerId == BombRebuildTriggerId(context)
             && trigger.SourceObjectId == context.Source.ObjectId
             && trigger.ControllerId == context.ControllerId
             && trigger.SourceCardNo == context.CardNo
@@ -159,7 +162,7 @@ public sealed partial class CoreRuleEngine
     {
         if (item.BombRebuild is not { } context
             || item.EffectKind != BombRebuildEffect
-            || item.StackItemId != "ordered-" + context.InstanceId + ":END"
+            || item.StackItemId != "ordered-" + BombRebuildTriggerId(context)
             || item.SourceObjectId != context.Source.ObjectId
             || item.ControllerId != context.ControllerId
             || item.CardNo != context.CardNo

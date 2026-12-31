@@ -161,7 +161,7 @@ public sealed partial class CoreRuleEngine
                         if (HeldInsightSpec(instance.CardNo) is { RevealCount: > 0 } insight)
                             for (var copy = 0; copy < copies; copy++)
                             {
-                                var trigger = new TriggerQueueItemState($"held-insight-{state.TurnNumber}-{state.Tick}-{field}-{MatchStateHasher.HashValue(instance.Id)}-{copy}",
+                                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("held-insight", state.Tick, new { state.TurnNumber, field, instance.Id, copy }),
                                     player, source, InsightTriggerEffect, eventKind) {
                                     InsightContext = new(instance.CardNo, player, insight.RevealCount.Value, card.ObjectGeneration, "HELD", field,
                                         Origin: instance.Origin, SourceTokenFactoryCardNo: card.TokenFactoryCardNo), SourceCardNo = instance.CardNo };
@@ -170,8 +170,8 @@ public sealed partial class CoreRuleEngine
                 foreach (var ability in abilities)
                     for (var copy = 0; copy < copies; copy++)
                     {
-                        var identity = MatchStateHasher.HashValue(new { source, instance = ability.Instance?.Id });
-                        var id = $"held-{state.TurnNumber}-{state.Tick}-{field}-{identity}-{ability.Kind}-{copy}";
+                        var id = StackObjectRules.TriggerId("held", state.Tick,
+                            new { state.TurnNumber, field, source, instance = ability.Instance?.Id, ability.Kind, copy });
                         if (ability.Kind == "BLUE_DELAYED_POWER")
                         {
                             var gain = new DelayedResourceGain(id, player, source, ability.Instance?.CardNo ?? card.CardNo ?? "",
@@ -288,7 +288,7 @@ public sealed partial class CoreRuleEngine
             case "VEX":
                 Draw(1); break;
             case "CHANNEL_ALL": case "CHANNEL_OPTIONAL": case UnitHeldRuneKind:
-                foreach (var recipient in context.Kind == "CHANNEL_ALL" ? state.Seats.Keys.Order().ToArray() : new[] { player })
+                foreach (var recipient in context.Kind == "CHANNEL_ALL" ? ControllerAndOtherPlayerIds(state, state.TurnPlayerId) : new[] { player })
                 {
                     var called = context.Kind == UnitHeldRuneKind
                         ? ApplyRuneCall(zones, cards, recipient, context.Amount, originalExhausted: false)

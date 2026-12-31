@@ -49,9 +49,6 @@ public sealed partial class CoreRuleEngine
         return instances.SelectMany(context => repetitions.Select(repetition => context with { Repetition = repetition })).ToArray();
     }
 
-    internal static InsightTriggerContext? PublicInsightContext(InsightTriggerContext? context)
-        => context is null ? null : context with { Repetition = null };
-
     internal static string LastBreathInsightInstanceId(InsightTriggerContext context, string source)
         => context.Origin is { Equipment: not null } origin
             ? $"ATTACHED:{origin.Equipment.ObjectId}:{origin.Equipment.Generation}:{origin.Revision}"
@@ -121,7 +118,10 @@ public sealed partial class CoreRuleEngine
             && ValidInsightRuleTextSource(state, context, source);
 
     internal static bool ValidInsightTrigger(InsightTriggerContext context, string effect, string controller, string? cardNo = null)
-        => effect == InsightTriggerEffect && context.ControllerId == controller && context.SourceGeneration >= 0
+        => context.SourceGeneration >= 0 && ValidInsightFields(context, effect, controller, cardNo);
+
+    internal static bool ValidInsightFields(InsightTriggerContext context, string effect, string controller, string? cardNo = null)
+        => effect == InsightTriggerEffect && context.ControllerId == controller
             && (context.Repetition is null || context.Kind == "LAST_BREATH")
             && (context.Kind == "EXHAUSTED" ? context.SourceFaceRevision is >= 0 && context.SourceCapturedTick is > 0
                 : context.SourceFaceRevision is null && context.SourceCapturedTick is null && context.CeasedSource is null)
@@ -155,7 +155,7 @@ public sealed partial class CoreRuleEngine
     {
         if(!TryGetBattlefieldCardObject(zones,cards,battlefield,out var source,out var card)
             || ConquestLookSpec(card.CardNo) is not { } spec)return [];
-        return [new TriggerQueueItemState($"conquest-look-{tick}-{source}",player,source,InsightTriggerEffect,"BATTLEFIELD_CONQUERED") {
+        return [new TriggerQueueItemState(StackObjectRules.TriggerId("conquest-look", tick, source),player,source,InsightTriggerEffect,"BATTLEFIELD_CONQUERED") {
             InsightContext=new(card.CardNo!,player,spec.RevealCount!.Value,card.ObjectGeneration,"CONQUEST_LOOK",source) }];
     }
 
@@ -176,7 +176,7 @@ public sealed partial class CoreRuleEngine
 
     // Destruction captures this context before resetting the card outside play.
     // This single handoff covers damage, explicit destruction and destruction costs.
-    private static ResolutionResult QueueInsightEventTriggers(ResolutionResult result)
+    private static ResolutionResult QueueInsightEventTriggers(ResolutionResult result, int eventOffset)
     {
         if (!result.Accepted || result.State.Status != MatchStatuses.InProgress) return result;
         var queue = result.State.TriggerQueue.ToList();
@@ -194,7 +194,9 @@ public sealed partial class CoreRuleEngine
                     var instances = AttachedRuleTextRules.Instances(result.State, card).Where(i => IsInsightSource(i.CardNo, "DUEL"));
                     foreach (var (instance, ordinal) in instances.Select((value, ordinal) => (value, ordinal)))
                     {
-                        var duelTrigger = new TriggerQueueItemState(StackObjectRules.TriggerId("insight-duel", result.State.Tick, new { index, source = id, ordinal }), controller,
+                        // The duel may start in a later batch. Keep the event's order within the whole command.
+                        var duelTrigger = new TriggerQueueItemState(StackObjectRules.TriggerId("insight-duel", result.State.Tick,
+                            new { index = eventOffset + index, source = id, ordinal }), controller,
                             id, InsightTriggerEffect, "SPELL_DUEL_STARTED", TimingStates.SpellDuelOpen) {
                             InsightContext = new(instance.CardNo, controller, 1, card.ObjectGeneration, "DUEL", field, focus,
                                 Origin: instance.Origin, SourceTokenFactoryCardNo: card.TokenFactoryCardNo), SourceCardNo = instance.CardNo };

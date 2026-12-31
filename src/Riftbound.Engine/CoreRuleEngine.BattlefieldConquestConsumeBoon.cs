@@ -56,7 +56,7 @@ public sealed partial class CoreRuleEngine
             || BattlefieldConquestConsumeBoonDefinition(card.CardNo) is not { } spec) return [];
         var context = new BattlefieldConquestConsumeBoonContext(new(id, card.ObjectGeneration), card.CardNo!,
             controller, conquestSourceObjectId, tick);
-        return [new($"CONQUEST-BOON-DRAW:{tick}:{id}", controller, id, spec.Kind, "BATTLEFIELD_CONQUERED") {
+        return [new(StackObjectRules.TriggerId("CONQUEST-BOON-DRAW", tick, id), controller, id, spec.Kind, "BATTLEFIELD_CONQUERED") {
             SourceCardNo = card.CardNo, EnqueuedAtTick = tick, BattlefieldConquestConsumeBoon = context }];
     }
 

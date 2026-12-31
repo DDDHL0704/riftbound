@@ -38,7 +38,7 @@ public sealed partial class CoreRuleEngine
                     || BattlefieldTriggerSpecRules.IsBattlefieldConquerDiscardCallRuneTrigger(trigger), out var spec)) return [];
         var context = new BattlefieldConquestDiscardDrawContext(new(id, card.ObjectGeneration), card.CardNo!,
             controller, conquestSourceObjectId, tick);
-        return [new($"CONQUEST-DISCARD-DRAW:{tick}:{id}", controller, id, spec.Kind, "BATTLEFIELD_CONQUERED")
+        return [new(StackObjectRules.TriggerId("CONQUEST-DISCARD-DRAW", tick, id), controller, id, spec.Kind, "BATTLEFIELD_CONQUERED")
         { SourceCardNo = card.CardNo, EnqueuedAtTick = tick, BattlefieldConquestDiscardDraw = context }];
     }
 
@@ -155,7 +155,7 @@ public sealed partial class CoreRuleEngine
         if (context is null || !ValidBattlefieldConquestDiscardDrawContext(state, context,
                 choice.EffectKind, choice.SourceObjectId, choice.PlayerId, context.CardNo)
             || continuation.StackItemId != "ordered-" + BattlefieldConquestOccurrenceId(
-                $"CONQUEST-DISCARD-DRAW:{context.ConquestTick}:{context.Source.ObjectId}", context.Occurrence)
+                StackObjectRules.TriggerId("CONQUEST-DISCARD-DRAW", context.ConquestTick, context.Source.ObjectId), context.Occurrence)
             || !BattlefieldTriggerSpecRules.TryGetTrigger(context.CardNo,
                 trigger => BattlefieldTriggerSpecRules.IsBattlefieldConquerDiscardDrawTrigger(trigger)
                     || BattlefieldTriggerSpecRules.IsBattlefieldConquerDiscardCallRuneTrigger(trigger), out var spec)

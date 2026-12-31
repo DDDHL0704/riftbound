@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # From the repository root on the Windows test worker with .NET 10 and PostgreSQL 16:
 #   bash tools/RoomLifecycle/run.sh 20261231
+#   bash tools/RoomLifecycle/run.sh 20261231 preflight  # release checks, 10 minute runtime limit
 #   bash tools/RoomLifecycle/run.sh 20261231 deadlines  # adds real 10 and 2 minute waits
 # Reuse the seed for the same client choices. Server shuffles and tournament draws stay random.
 # Only this run's owner can reach the temporary Unix socket.

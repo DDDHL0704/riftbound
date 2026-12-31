@@ -155,6 +155,31 @@ public sealed class LegacyLuxRepeatTests
     }
 
     [Fact]
+    public async Task RepeatTargetIsChosenBeforeTheSignpostExhaustsTheUnitForPayment()
+    {
+        using var scope = Preview();
+        var state = Put(await Position(), "IRELIA", "SFD·057/221", "P1", "BASE");
+        var game = new Driver(Put(state, "RIVEN", "RAD·114/167", "P1", "BASE"));
+        await LegacyUnitedTests.Open(game);
+        await CommonTriggerTimingTests.Settle(game, "PAY");
+        var riven = game.State.CardObjects["RIVEN"].Power;
+        var irelia = game.State.CardObjects["IRELIA"].Power;
+        await game.Act("P1", Move("IRELIA"));
+        // CN 403.2, 405, 383.4.b. Only the repeat targets Irelia. The later cost triggers Riven.
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.Equal(["SIGN", "IRELIA", "RIVEN"], game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal(riven + 1, game.State.CardObjects["RIVEN"].Power);
+        Assert.Equal(irelia, game.State.CardObjects["IRELIA"].Power);
+        await game.Top();
+        Assert.Equal(irelia + 1, game.State.CardObjects["IRELIA"].Power);
+        await game.Top();
+        Assert.Equal("BF", game.State.ObjectLocations["IRELIA"].BattlefieldObjectId);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task SpellAndSkillInTheSameShowdownEachRequireTheirOwnPayment()
     {
         using var scope = Preview();

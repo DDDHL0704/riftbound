@@ -2,10 +2,6 @@ namespace Riftbound.Engine;
 
 public static partial class MatchRecoveryValidator
 {
-    private static bool HasValidatedPublicControlLossEffect(MatchState? state, string? triggerId, string? effectKind)
-        => state is not null && effectKind == CoreRuleEngine.DelayedControlLossEffect
-            && state.TriggerQueue.Any(item => item.TriggerId == triggerId && CoreRuleEngine.ValidControlLossTrigger(state, item));
-
     private static void ValidateControlLossState(MatchState state, List<string> errors)
     {
         foreach (var frame in CoreRuleEngine.UnitControlFrames(state))

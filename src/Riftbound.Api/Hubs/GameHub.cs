@@ -780,7 +780,13 @@ public sealed partial class GameHub(
                 connections.LeaveRoom(connectionId, closure.RoomId);
         }
         if (directory is not null) await directory.RemoveAsync(closure.RoomId, CancellationToken.None);
-        await RefreshRoomPresenceAsync(lobby, clients, players, logger);
+        if (lobby is null) return;
+        using var entry = await lobby.EnterAsync(CancellationToken.None);
+        foreach (var player in players)
+        {
+            lobby.ClearClosedRoom(player, closure.RoomId);
+            lobby.Refresh(player, clients, sends);
+        }
     }
 
     internal static async Task RefreshRoomPresenceAsync(SocialLobby? lobby, IHubClients<IGameClient> clients,

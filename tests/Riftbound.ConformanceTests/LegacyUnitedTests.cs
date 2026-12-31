@@ -33,7 +33,7 @@ public sealed class LegacyUnitedTests
         Assert.Null(game.State.UnitedOpening);
     }
 
-    // Hash every accepted event, including the opening and closing, on 35302762b.
+    // Hash every accepted event, including the opening and closing, on main 928d76883.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -54,7 +54,7 @@ public sealed class LegacyUnitedTests
         Assert.Equal(3, Assert.Single(game.State.StackItems).EffectRepeatCount);
         await game.Top();
         await Close(game);
-        Assert.Equal("abda8ba2b44ae10393cae9aa6b9b93b1cc4610dede06e8e3ffeadbb1c0662b64", MatchStateHasher.HashValue(game.Events()));
+        Assert.Equal("bf0405d9e4b076e63ae94cb4ab564a62f67e635877ebb82b259854885a4894a8", MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }
 
@@ -77,7 +77,7 @@ public sealed class LegacyUnitedTests
         await game.Act("P1", new LegendActCommand("LEGEND", LegendActionAbilityCatalog.DianaLegendAbilityId, [], []));
         Assert.Equal(1, game.State.RunePools["P1"].DuelOnlyMana);
         await Close(game);
-        Assert.Equal("13202e9b5b2519a0ceaf02402060f3f7936df4219d511e0752612b31fd3f76e6", MatchStateHasher.HashValue(game.Events()));
+        Assert.Equal("4f559548fe686c65d25fb8eb7350ab8402180d433533fcf02579efebd233568c", MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }
 

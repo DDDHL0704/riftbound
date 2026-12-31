@@ -1535,6 +1535,8 @@ internal static partial class ActionPromptBuilder
         var orderingPlayerId = ResolutionResult.OrderTriggersOrderingPlayerId(state) ?? string.Empty;
         var triggerIds = ResolutionResult.OrderTriggerIds(state);
         var legalResolutionTriggerIds = ResolutionResult.OrderTriggerLegalResolutionIds(state);
+        var choices = new List<ActionPromptChoiceDto>(state.TriggerQueue.Count);
+        var views = ResolutionResult.OrderTriggerViews(state, playerId, choices);
         var groups = CoreRuleEngine.TriggerOrderGroups(state);
         return new Dictionary<string, object?>
         {
@@ -1544,8 +1546,8 @@ internal static partial class ActionPromptBuilder
                     && groups.Any(group => group.Length > 1 && group.Contains(t.TriggerId)))
                 .Select(t => t.TriggerId).ToArray(),
             ["triggerIds"] = triggerIds,
-            ["triggers"] = ResolutionResult.OrderTriggerViews(state, playerId),
-            ["triggerChoices"] = ResolutionResult.OrderTriggerChoices(state, playerId),
+            ["triggers"] = views,
+            ["triggerChoices"] = choices.ToArray(),
             ["legalOrderingConstraints"] = ResolutionResult.OrderTriggerLegalOrderingConstraints(state),
             ["triggeredByEventKind"] = state.TriggerQueue.FirstOrDefault()?.TriggeredByEventKind ?? string.Empty,
             ["orderingState"] = string.Equals(playerId, orderingPlayerId, StringComparison.Ordinal)

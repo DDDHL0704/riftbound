@@ -36,18 +36,30 @@ public sealed partial class CoreRuleEngine
         var prior = before.TriggerQueue.Select(t => t.TriggerId).ToHashSet(StringComparer.Ordinal);
         var added = result.State.TriggerQueue.Where(t => t.EnqueuedAtTick is null && !prior.Contains(t.TriggerId))
             .Select(t => t.TriggerId).ToHashSet(StringComparer.Ordinal);
-        // Replaying a suspended parent still evaluates its original state;
-        // newly earned skills belong to this accepted completion, while
-        // confirmed resource children keep their earlier recorded ticks.
         var tick = RuleChoices.Value?.CompletionTick ?? result.State.Tick;
         // CN203 / localized Radiance FAQ: paying standard movement's exhaustion
         // costs happens before movement. Preserve that instruction boundary even
         // when both observations are published by the same accepted command.
-        var standardMove = RuleChoices.Value?.CommandType == CommandTypes.MoveUnit;
-        var spellFinished = OnlyFinishedASpell(before.CardPlays, result.State.CardPlays);
-        bool NewHere(TriggerQueueItemState t) => !prior.Contains(t.TriggerId) && (t.EnqueuedAtTick ?? tick) == tick;
-        var batch = result.State.TriggerQueue.Where(t => NewHere(t) && IsImmediateTrigger(t)).ToArray();
+        var commandType = RuleChoices.Value?.CommandType;
+        var standardMove = commandType == CommandTypes.MoveUnit;
+        var declaresTargets = commandType is CommandTypes.PlayCard or CommandTypes.ActivateAbility;
         var frame = RuleChoices.Value!;
+        // CN 355/357、403/405、383.4.b：原指令第一步就已选目标。续付时从存档里的起点重建，
+        // 不改已确认资源的时点，也不提前后来确认触发技能时才选的目标。
+        var selectionTick = declaresTargets ? frame.Origin.Tick + 1 : tick;
+        long EnqueueTick(TriggerQueueItemState t)
+        {
+            if (t.EnqueuedAtTick is { } recorded) return recorded;
+            if (selectionTick == tick || !IsTargetSelectionTrigger(t)) return tick;
+            var cause = t.UnitEvent?.TargetSelection?.CauseId ?? t.FieldContext?.SelfAction?.CauseId;
+            return t.SpellContext is not null || result.Events.Any(e => e.Kind == "STACK_ITEM_ADDED"
+                && Equals(e.Payload.GetValueOrDefault("stackItemId"), cause)) ? selectionTick : tick;
+        }
+
+        var spellFinished = OnlyFinishedASpell(before.CardPlays, result.State.CardPlays);
+        bool NewHere(TriggerQueueItemState t) => !prior.Contains(t.TriggerId) && EnqueueTick(t) == tick;
+        var batch = result.State.TriggerQueue.Where(t => NewHere(t) && IsImmediateTrigger(t)).ToArray();
+        var separateTargets = declaresTargets && CanSeparateTargetSelection(batch, result.Events);
         // 只复核因打出完成而暂存的次序。原先已排好的指令不受后来入队的触发影响。
         var allowMixedOrder = spellFinished && batch.All(t => frame.DeckInstructionOrders.ContainsKey(t.TriggerId) || IsPlayCompletion(t));
         // CN 321：只区分已知的指令和清理。未标出的死亡、伤害等不能一概当成指令。
@@ -60,6 +72,7 @@ public sealed partial class CoreRuleEngine
         TriggerQueueItemState Order(TriggerQueueItemState t)
         {
             if (!NewHere(t)) return t;
+            if (separateTargets && IsImmediateTrigger(t) && IsTargetSelectionTrigger(t)) return t with { InstructionOrder = TargetSelectionMoment };
             if (spellFinished && SpellMoment(t) is { } moment) return t with { InstructionOrder = moment };
             if (abilityCleanup && frame.CleanupTriggers.Contains(t.TriggerId))
                 return t with { InstructionOrder = SpellCleanupMoment };
@@ -68,7 +81,7 @@ public sealed partial class CoreRuleEngine
         }
         var queue = result.State.TriggerQueue.Select(Order)
             .Select(t => added.Contains(t.TriggerId)
-                ? t with { EnqueuedAtTick = tick,
+                ? t with { EnqueuedAtTick = EnqueueTick(t),
                     TriggeredByEventKind = standardMove && t.TriggeredByEventKind == "UNIT_EXHAUSTED"
                         ? StandardMovementExhaustionCostEvent : t.TriggeredByEventKind } : t)
             .OrderBy(t => t.EnqueuedAtTick).ToArray();
@@ -76,11 +89,11 @@ public sealed partial class CoreRuleEngine
         var state = result.State with {
             TriggerQueue = queue
         };
-        var kinds = queue.ToDictionary(t => t.TriggerId, t => t.TriggeredByEventKind, StringComparer.Ordinal);
+        var byId = queue.ToDictionary(t => t.TriggerId, StringComparer.Ordinal);
         var events = result.Events.Select(e => e.Kind == "TRIGGER_QUEUED"
             && e.Payload.GetValueOrDefault("triggerId") is string id && added.Contains(id)
                 ? e with { Payload = new Dictionary<string, object?>(e.Payload) {
-                    ["enqueuedAtTick"] = tick, ["triggeredByEventKind"] = kinds[id] } } : e).ToArray();
+                    ["enqueuedAtTick"] = byId[id].EnqueuedAtTick, ["triggeredByEventKind"] = byId[id].TriggeredByEventKind } } : e).ToArray();
         return result with { State = state, Events = events,
             Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
     }
@@ -91,6 +104,45 @@ public sealed partial class CoreRuleEngine
     internal static int TriggerInstructionOrder(TriggerQueueItemState trigger)
         => trigger.InstructionOrder ?? (trigger.TriggeredByEventKind == StandardMovementExhaustionCostEvent ? -1
             : trigger.TriggeredByEventKind == "BATTLE_RESULT_DETERMINED" ? 1 : 0);
+
+    internal const int TargetSelectionMoment = -1;
+
+    internal static bool IsTargetSelectionTrigger(TriggerQueueItemState trigger)
+        => trigger.TriggeredByEventKind switch {
+            "TARGET_CONFIRMED" => trigger.UnitEvent?.TargetSelection is not null || trigger.FieldContext?.SelfAction?.Action == "TARGETED",
+            "SPELL_TARGET_CHOSEN" => trigger.SpellContext?.Kind == TriggerKinds.BattlefieldFriendlySpellDraw,
+            _ => false
+        };
+
+    // CN 355/357, 403/405, 383.3.d: the collector can publish the payment first.
+    // If even one cause is missing or ambiguous, leave the entire batch to the players.
+    private static bool CanSeparateTargetSelection(TriggerQueueItemState[] batch, IReadOnlyList<GameEvent> events)
+    {
+        if (batch.Length < 2 || !batch.Any(IsTargetSelectionTrigger)) return false;
+        var others = batch.Where(t => !IsTargetSelectionTrigger(t)).Select(t => t.TriggeredByEventKind).Distinct().ToArray();
+        if (others.Length == 0) return false;
+        foreach (var kind in others)
+        {
+            var causes = events.Where(e => e.Kind == kind).ToArray();
+            if (causes.Length == 0 || !causes.All(IsPayment)) return false;
+        }
+        return true;
+
+        bool IsPayment(GameEvent cause)
+        {
+            var payload = cause.Payload;
+            if (payload.GetValueOrDefault("reason") is "ADDITIONAL_COST" or "OPTIONAL_COST" or "REQUIRED_COST"
+                or "ABILITY_COST" or "PLAY_ADDITIONAL_COST" or "PLAY_COST_REDUCTION") return true;
+            if (cause.Kind is "RUNE_RECYCLED" or "BOON_CONSUMED"
+                && payload.GetValueOrDefault("paymentWindow") is "PLAY_CARD" or "ACTIVATE_ABILITY") return true;
+            if (cause.Kind is not ("UNIT_EXHAUSTED" or "BOON_CONSUMED")) return false;
+            return events.Any(e => e.Kind == "COST_PAID"
+                && payload.GetValueOrDefault("sourceObjectId") is string source && Equals(e.Payload.GetValueOrDefault("sourceObjectId"), source)
+                && (payload.GetValueOrDefault("abilityId") is string ability && Equals(e.Payload.GetValueOrDefault("abilityId"), ability)
+                    || cause.Kind == "UNIT_EXHAUSTED" && payload.GetValueOrDefault("targetObjectId") is string target
+                        && PayloadStringValues(e, "optionalCosts").Contains(ExhaustFriendlyUnitOptionalCostPrefix + target)));
+        }
+    }
 
     internal const int SpellPlayedMoment = 1, SpellCleanupMoment = 2;
 

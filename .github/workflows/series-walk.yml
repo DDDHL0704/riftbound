@@ -1,0 +1,111 @@
+name: SeriesWalk
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '模式（series、sealed、draft 按三局两胜场数计，prompts 按种子轮换单局、三局两胜、现开）'
+        type: choice
+        options: ['rules single', 'rules series', 'rules sealed', 'rules draft', pairs, battlefields, prompts]
+        required: true
+      first_seed:
+        description: 起始种子
+        type: number
+        required: true
+      count:
+        description: 连续种子数
+        type: number
+        required: true
+        default: 40
+      shards:
+        description: 分片数（已有一批走局运行时最多选 4）
+        type: choice
+        options: ['1', '2', '3', '4', '5']
+        default: '5'
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: series-walk-${{ github.ref_name }}-${{ inputs.mode }}
+  cancel-in-progress: false
+
+env:
+  WALK_MODE: ${{ inputs.mode }}
+  FIRST_SEED: ${{ inputs.first_seed }}
+  SEED_COUNT: ${{ inputs.count }}
+  SHARDS: ${{ inputs.shards }}
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: plan
+        run: python3 scripts/series-walk.py plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        with:
+          dotnet-version: 10.0.403
+      - run: dotnet build tools/SeriesWalk -c Release
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: walk-build
+          path: tools/SeriesWalk/bin/Release/net10.0/
+          if-no-files-found: error
+          retention-days: 3
+
+  walk:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.build.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        with:
+          dotnet-version: 10.0.403
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: walk-build
+          path: tools/SeriesWalk/bin/Release/net10.0/
+      - run: python3 scripts/series-walk.py run
+        env:
+          SHARD: ${{ matrix.shard }}
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        if: always()
+        with:
+          name: walk-output-${{ matrix.shard }}
+          path: var/series-walk/*.log
+          if-no-files-found: error
+          retention-days: 3
+
+  summary:
+    needs: [build, walk]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: walk-output-*
+          merge-multiple: true
+          path: var/series-walk
+      - run: python3 scripts/series-walk.py summary

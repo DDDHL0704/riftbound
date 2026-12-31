@@ -23,6 +23,9 @@ public sealed record DeckPlayPendingCardContext(string ParentStackItemId, string
 
 public sealed partial class CoreRuleEngine
 {
+    private static string PendingSlotId(DeckPlayPendingCardContext receipt)
+        => StackObjectRules.TriggerId("PENDING", receipt.OrderIndex, new { receipt.ParentStackItemId, receipt.Card });
+
     internal const string DeckPlayChoiceWindow = "DECK_PLAY_SELECTION";
 
     internal static StackItemState? DeckPlayChoiceParent(MatchState state, PendingCardChoiceState choice)
@@ -263,7 +266,7 @@ public sealed partial class CoreRuleEngine
         };
         var receipt = new DeckPlayPendingCardContext(parentId, queueKind, owner, actor, binding, card.CardNo!, index);
         var kind = CardBehaviorRegistry.TryGetByCardNo(card.CardNo ?? "", out var printed) ? printed.EffectKind : "UNSUPPORTED_PENDING_CARD";
-        var slot = new StackItemState(stackItemId: $"PENDING-{parentId}-{index}-{card.ObjectId}", controllerId: actor,
+        var slot = new StackItemState(stackItemId: PendingSlotId(receipt), controllerId: actor,
             sourceObjectId: card.ObjectId, effectKind: kind, targetObjectIds: [], cardNo: card.CardNo) { DeckPlayPendingCard = receipt };
         stack.Add(slot);
         events.Add(new("STACK_ITEM_PENDING", "效果要求打出的卡牌成为待确认项目", new Dictionary<string, object?> {
@@ -540,12 +543,6 @@ public sealed partial class CoreRuleEngine
                 var priority = BattleResponsePriorityPlayerId(next, controller);
                 next = next with { ActivePlayerId = priority, PriorityPlayerId = priority, TimingState = TimingStates.NeutralClosed };
             }
-            else
-            {
-                var advance = AdvancePendingBattlefieldTasksAfterStateChange(next, controller, state);
-                next = advance.State;
-                events = [.. events, .. advance.Events];
-            }
         }
         return new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
     }
@@ -566,7 +563,7 @@ public sealed partial class CoreRuleEngine
             || receipt.PlayerId != QueueActor(parent, c, receipt.OwnerId)
             || !state.CardObjects.TryGetValue(item.SourceObjectId, out var card) || card.ObjectGeneration != receipt.Card.Generation
             || card.CardNo != receipt.CardNo || card.OwnerId != receipt.OwnerId || card.ControllerId != receipt.PlayerId
-            || item.StackItemId != $"PENDING-{receipt.ParentStackItemId}-{receipt.OrderIndex}-{receipt.Card.ObjectId}") return false;
+            || item.StackItemId != PendingSlotId(receipt)) return false;
         return item.TargetObjectIds.Count == 0 && !item.EffectPlayCompleted
             && (CardBehaviorRegistry.TryGetByCardNo(receipt.CardNo, out var definition)
                 ? definition.EffectKind == item.EffectKind : item.EffectKind == "UNSUPPORTED_PENDING_CARD")

@@ -121,17 +121,22 @@ public sealed partial class CoreRuleEngine
             else
             {
                 var capture = BeginRuleChoiceResourceStep(context, player, selected);
+                var rune = runes.Single(option => option.Id == selected).ObjectIds![0];
                 var intent = new PlayerIntent("imposed-movement-resource", player,
                     selected.StartsWith("TAP_RUNE:", StringComparison.Ordinal) ? CommandTypes.TapRune : CommandTypes.RecycleRune);
                 gained = intent.CommandType == CommandTypes.TapRune
-                    ? ResolveTapRune(context, intent, new(selected[9..]))
-                    : ResolveRecycleRune(context, intent, new(selected[13..]));
+                    ? ResolveTapRune(context, intent, new(rune))
+                    : ResolveRecycleRune(context, intent, new(rune));
                 if (!gained.Accepted) throw new InvalidOperationException("Invalid imposed movement resource: " + gained.ErrorMessage);
                 ReplaceMovementPaymentState(zones, gained.State.PlayerZones);
                 ReplaceMovementPaymentState(cards, gained.State.CardObjects);
+                // CN 124, 430.2. The rune has already changed zones when we ask again.
+                // The outer movement checks continuity against its origin and keeps the higher generation.
+                if (intent.CommandType == CommandTypes.RecycleRune)
+                    AdvanceNonFieldObjectIdentity(cards, rune);
                 ReplaceMovementPaymentState(pools, gained.State.RunePools);
                 events.AddRange(gained.Events);
-                CompleteRuleChoiceResourceStep(capture, gained.State, gained.Events);
+                CompleteRuleChoiceResourceStep(capture, gained.State with { CardObjects = cards }, gained.Events);
             }
             ReplaceMovementPaymentState(locations, gained.State.ObjectLocations);
             acquired = true;

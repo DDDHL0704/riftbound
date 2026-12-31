@@ -76,7 +76,9 @@ public sealed class DamageDistributionSourceBindingTests
         // graveyard -> main deck during burnout, then main deck -> hand.
         Assert.Equal(3, currentGeneration);
         Assert.Equal(5, run.Commands().Length);
-        Assert.Equal(18, run.Events().Length);
+        // CN 323.5: no unrelated loss of control on the empty second field.
+        Assert.Equal(17, run.Events().Length);
+        Assert.DoesNotContain(run.Events(), e => e.Event.Kind == "BATTLEFIELD_CONTROL_LOST");
         Assert.Equal("HAND", run.State.ObjectLocations["HOST"].Zone);
         Assert.Equal("BATTLEFIELD", context.SourceLocation.Zone);
         await VerifyOriginal(initial, run);
@@ -104,7 +106,8 @@ public sealed class DamageDistributionSourceBindingTests
 
     private static async Task<(MatchState Initial, Driver Run)> Confirm(string name, bool otherField = false)
     {
-        var initial = AttackDamageDistributionTests.Position();
+        var initial = CommonTriggerTimingTests.Change(AttackDamageDistributionTests.Position(),
+            "OTHER", field => field with { ControllerId = null });
         foreach (var id in new[] { "ENEMY2", "ENEMY3" })
             initial = LocalDestructionRecallTests.At(initial, id, "P2", "BASE");
         initial = LocalDestructionRecallTests.At(

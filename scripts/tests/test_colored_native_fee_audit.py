@@ -203,9 +203,11 @@ class NativeUnitBindingAuditTests(unittest.TestCase):
             ('CoreRuleEngine.cs', '"targetObjectIds"] = resolvedItem.UnitEvent is null && resolvedItem.NativeUnitActivation is null'),
             ('CoreRuleEngine.NativeUnitActivations.cs', 'ProjectionViewers.Spectator'),
             ('CoreRuleEngine.NativeUnitActivations.cs', 'pair.Key is "sourceObjectId" or "unitSourceObjectId"'),
-            ('MatchSession.cs', 'item.TargetedPowerAbility is not null || item.NativeUnitActivation is not null'),
-            ('MatchSession.cs', 'item.TargetedPowerAbility is null && item.NativeUnitActivation is null'),
-            ('MatchRecovery.cs', 'item.NativeUnitActivation is not null && CoreRuleEngine.ValidNativeUnitActivation(state, item)')]:
+            ('MatchSession.cs', 'var source = SkillSourceForViewer(state, item, viewerPlayerId);'),
+            ('MatchSession.cs', 'VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer)'),
+            ('MatchSession.cs', '["sourceObjectId"] = source.ObjectId'),
+            ('MatchSession.cs', '["effectKind"] = item.EffectKind'),
+            ('MatchRecovery.cs', 'ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeStackItem, ProjectionViewers.Spectator)')]:
             with self.subTest(path=path, token=token):
                 destination, previous = self.mutate(path, token)
                 for xerath in [False, True]: self.assertEqual('missing', self.outcome(xerath))

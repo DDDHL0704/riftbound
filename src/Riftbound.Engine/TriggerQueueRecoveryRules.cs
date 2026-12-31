@@ -20,6 +20,9 @@ internal static class TriggerQueueRecoveryRules
                 s.StackItemId == t.BeforeDeckSlotId && CoreRuleEngine.IsDeckInstructionSlot(s)))
             && state.TriggerQueue.All(t => t.InstructionOrder is null || t.EnqueuedAtTick is not null
                 && (t.InstructionOrder is CoreRuleEngine.SpellPlayedMoment or CoreRuleEngine.SpellCleanupMoment
+                    || t.InstructionOrder == CoreRuleEngine.TargetSelectionMoment && CoreRuleEngine.IsTargetSelectionTrigger(t)
+                        && state.TriggerQueue.Any(other => other.EnqueuedAtTick == t.EnqueuedAtTick
+                            && !CoreRuleEngine.IsTargetSelectionTrigger(other) && other.InstructionOrder is null)
                     || t.InstructionOrder is < 0 && t.InstructionOrder > -state.TriggerQueue.Count
                         && CoreRuleEngine.IsDeckInstructionTrigger(t)))
             && state.TriggerQueue.Where(t => t.TriggeredByEventKind == CoreRuleEngine.StandardMovementExhaustionCostEvent)

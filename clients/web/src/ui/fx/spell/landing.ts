@@ -147,10 +147,13 @@ export function flare(layer: Layer, { x, y, w }: Box, color: Rgb, strength: numb
   layer.draw("light", x, y, [w * reach, w * reach], { uColor: color.map((c) => c * strength), uReach: w * reach });
 }
 
+/** The light of an ability is weaker than that of a spell, on a card that is as large. */
+export const dimmed = (color: Rgb, { size }: Struck): Rgb => [color[0] * size, color[1] * size, color[2] * size];
+
 /** What most colors do alike, each in its own light. */
 export const gentle = (color: Rgb, kind: Speck["kind"], tint?: () => Rgb) => ({
-  weaken: (scene: Scene, { at }: Struck) => new Press(scene, at, color, kind, tint),
-  move: (scene: Scene, { at }: Struck) => new Lift(scene, at, color, kind, tint),
-  touch: (scene: Scene, { at }: Struck) => new Lift(scene, at, color, kind, tint),
-  help: (scene: Scene, { at }: Struck) => new Bless(scene, at, color, kind, tint),
+  weaken: (scene: Scene, struck: Struck) => new Press(scene, struck.at, dimmed(color, struck), kind, tint),
+  move: (scene: Scene, struck: Struck) => new Lift(scene, struck.at, dimmed(color, struck), kind, tint),
+  touch: (scene: Scene, struck: Struck) => new Lift(scene, struck.at, dimmed(color, struck), kind, tint),
+  help: (scene: Scene, struck: Struck) => new Bless(scene, struck.at, dimmed(color, struck), kind, tint),
 });

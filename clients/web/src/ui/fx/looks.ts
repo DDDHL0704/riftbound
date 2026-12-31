@@ -1,3 +1,4 @@
+import { CLASH, GUARD, SCAR } from "./battle/look";
 import { BURN } from "./burn";
 import { PILLAR, STREAK } from "./conquer/look";
 import { EDGE } from "./dissolve";
@@ -37,4 +38,7 @@ export const LOOKS = {
   pillar: PILLAR,
   streak: STREAK,
   halo: HALO,
+  clash: CLASH,
+  scar: SCAR,
+  guard: GUARD,
 };

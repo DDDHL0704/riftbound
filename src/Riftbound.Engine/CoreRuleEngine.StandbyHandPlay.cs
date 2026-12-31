@@ -25,14 +25,11 @@ public sealed partial class CoreRuleEngine
             || parent.EffectPlayCompleted || parent.TargetObjectIds.Count != 0
             || pending.PlayerId != parent.ControllerId || !state.PlayerZones.TryGetValue(pending.PlayerId, out var zones)
             || pending.SourceZone != "HAND" || pending.IgnoreAllCosts || !pending.IgnoreBaseMana || !pending.IgnoreBasePower
-            || pending.ManaReduction != 0 || pending.Optional || pending.DestinationPolicy != "SOURCE_HERE_IF_UNIT"
+            || pending.ManaReduction != 0 || pending.DestinationPolicy != "SOURCE_HERE_IF_UNIT"
             || pending.SourcePlayerId is not null || pending.SourceReplay is not null || pending.RevealedHand is not null
             || pending.OriginalLocation is not null || pending.OriginalBattlefield is not null
             || pending.MaximumUnitPower is not null || pending.ViewedCardIds is not null
             || !TryGetEffectPlayDefinition(parent, out var definition)) return false;
-        var expected = zones.Hand.Where(id => state.CardObjects.TryGetValue(id, out var card)
-            && EffectPlaySourceMatches(card, definition)).ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration);
-        return expected.Count > 0 && expected.Count == pending.Sources.Count
-            && expected.All(p => pending.Sources.GetValueOrDefault(p.Key, -1) == p.Value);
+        return ValidPrivateHandSources(state, pending, zones, definition);
     }
 }

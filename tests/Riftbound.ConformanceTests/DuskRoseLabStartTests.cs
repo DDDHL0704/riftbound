@@ -119,7 +119,9 @@ public sealed class DuskRoseLabStartTests
         var paid=await Choose((await Start()).State,"B");var s=paid.State;
         s=s with {CardObjects=new Dictionary<string,CardObjectState>(s.CardObjects) {
             ["F"]=s.CardObjects["F"] with {ControllerId="P2",CardNo="OGN·294/298",ObjectGeneration=s.CardObjects["F"].ObjectGeneration+1} }};
-        Restore(s);var done=await Top(s);Assert.Equal(2,done.State.PlayerZones["P1"].Hand.Count);Assert.Empty(done.State.PlayerZones["P2"].Hand);Restore(done.State);
+        Restore(s);
+        var drawn = await Top(s);
+        await FinishDuelBeforeNormalDraw(drawn.State, "F", "P1");
     }
     [Fact]
     public async Task OpponentControlledLabDoesNotTriggerOnYourTurn()
@@ -208,7 +210,28 @@ public sealed class DuskRoseLabStartTests
         var ordered=await Act(opened.State,"P1",new OrderTriggersCommand(OrderedTriggerIds:ids));
         Assert.NotNull(ordered.State.PendingCardChoice);Assert.Null(ordered.State.PriorityPlayerId);Assert.Equal(0,ordered.State.CardObjects["X"].Damage);
         var paid=await Choose(ordered.State,"B");Assert.Equal(0,paid.State.CardObjects["X"].Damage);Assert.Contains("B",paid.State.PlayerZones["P1"].Graveyard);Restore(paid.State);
-        var done=await Top((await Top(paid.State)).State);Assert.Equal(1,done.State.CardObjects["X"].Damage);Assert.Equal(2,done.State.PlayerZones["P1"].Hand.Count);Restore(done.State);
+        var resolved = await Top((await Top(paid.State)).State);
+        Assert.Equal(1, resolved.State.CardObjects["X"].Damage);
+        await FinishDuelBeforeNormalDraw(resolved.State, "OTHER", "P2");
     }
 
+    // CN 323.7–12, 348, 315.2.b–4. The Lab draw has resolved, but a lone
+    // opposing guard still contests the field before Hold and the normal draw.
+    private static async Task FinishDuelBeforeNormalDraw(MatchState state, string field, string player)
+    {
+        Assert.Equal("SCORE", state.TurnStartStep);
+        Assert.Equal(field, state.SpellDuelState.BattlefieldObjectId);
+        Assert.Equal(player, state.FocusPlayerId);
+        Assert.Single(state.PlayerZones["P1"].Hand);
+        Assert.Empty(state.PlayerZones["P2"].Hand);
+        Restore(state);
+        var passed = await Act(state, player, new PassFocusCommand());
+        Assert.Single(passed.State.PlayerZones["P1"].Hand);
+        var done = await Act(passed.State, passed.State.FocusPlayerId!, new PassFocusCommand());
+        Assert.Equal(player, done.State.BattlefieldStates[field].ControllerId);
+        Assert.Equal(MatchPhases.Main, done.State.Phase);
+        Assert.Equal(2, done.State.PlayerZones["P1"].Hand.Count);
+        Assert.Empty(done.State.PlayerZones["P2"].Hand);
+        Restore(done.State);
+    }
 }

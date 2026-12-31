@@ -83,7 +83,7 @@ public sealed partial class CoreRuleEngine
             var restored=PrintedCardFactory.TryRestoreOutsidePlay(card,player,out var printed)?printed:card;
             cards[id]=restored with {ControllerId=player,ObjectGeneration=checked(card.ObjectGeneration+1)};
             zones[player]=zones[player] with {MainDeck=RemoveFromZone(zones[player].MainDeck,id),Banished=zones[player].Banished.Append(id).ToArray()};
-            var captured = new ObservedDeckPlayContext($"OBSERVED:{state.Tick}:{parent.StackItemId}:{execution}:{id}",instruction,
+            var captured = new ObservedDeckPlayContext(ObservedDeckPlayId(state.Tick, instruction, id), instruction,
                 new(id,cards[id].ObjectGeneration),card.CardNo!,cost,state.Tick);
             frame.ObservedPlays.Add(captured);
             events.Add(CaptureOwnedBanishObservers(new("CARD_BANISHED",$"所{observedVerb}的卡牌以静态能力放逐，开始待确认出牌",new Dictionary<string,object?> {
@@ -92,6 +92,9 @@ public sealed partial class CoreRuleEngine
         }
         return seen.Where(id=>zones[player].MainDeck.Contains(id)).ToArray();
     }
+
+    internal static string ObservedDeckPlayId(long tick, DeckObservationInstruction instruction, string card)
+        => StackObjectRules.TriggerId("OBSERVED", tick, new { instruction.Parent.StackItemId, instruction.ExecutionIndex, card });
 
     internal static string ObservedDeckCaptureHash(ObservedDeckPlayContext context)
     {
@@ -285,7 +288,7 @@ public sealed partial class CoreRuleEngine
                 || !state.CardObjects.TryGetValue(c.Card.ObjectId,out var card) || card.CardNo!=c.CardNo
                 || card.ObjectGeneration!=c.Card.Generation || card.OwnerId!=i.PlayerId || card.ControllerId!=i.PlayerId
                 || !card.Tags.Contains(CardObjectTags.UnitCard)
-                || c.Id!=$"OBSERVED:{c.CapturedTick}:{parent.StackItemId}:{i.ExecutionIndex}:{c.Card.ObjectId}")return false;
+                || c.Id!=ObservedDeckPlayId(c.CapturedTick, i, c.Card.ObjectId))return false;
             if (i.BeforeReveal is null && TryGetEffectPlayDefinition(parent, out var actorDefinition)
                 && actorDefinition.DeckPlayKind.Length > 0 && DeckRevealPlayer(parent, i.PlayerId) != i.PlayerId) return false;
             return i.Seen.All(b=>state.CardObjects.TryGetValue(b.ObjectId,out var seen)&&seen.ObjectGeneration>=b.Generation)

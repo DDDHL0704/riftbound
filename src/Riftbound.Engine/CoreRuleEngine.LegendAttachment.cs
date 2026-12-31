@@ -57,7 +57,7 @@ public sealed partial class CoreRuleEngine
                 throw new InvalidOperationException("A granted ability must have an authorized granting source at activation.");
             grantId = id; grantCardNo = grant.CardNo;
         }
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{sourceId}-ATTACH", player, sourceId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, sourceId, "ATTACH"), player, sourceId,
             ability.EffectKind, cardNo, targets, optionalCosts: optionalCosts) {
             LegendAttachment = new(ability.AbilityId, state.CardObjects[sourceId].ObjectGeneration, grantId, grantCardNo),
             TargetGenerations = targets.ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration, StringComparer.Ordinal)

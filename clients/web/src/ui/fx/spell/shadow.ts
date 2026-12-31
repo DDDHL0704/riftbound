@@ -4,7 +4,7 @@ import { clamp, inOut, mix, rand, times, type Box, type Scene } from "../kit";
 import type { Effect, Layer, Rgb } from "../layer";
 import type { Remains } from "../remains";
 import { HEAD } from "../shaders";
-import { flare, gentle, Press } from "./landing";
+import { Press, dimmed, flare, gentle } from "./landing";
 import type { Magic, Struck } from "./magic";
 import { gathers, Thrown, type Flying } from "./thrown";
 
@@ -32,8 +32,8 @@ const SMOKE: Rgb = [0.085, 0.03, 0.15];
 
 /** A vortex that gathers and flies on as a dark comet. */
 class Gloom extends Thrown {
-  constructor(scene: Scene, from: Box) {
-    super(scene, from, FLIGHT);
+  constructor(scene: Scene, from: Box, slight?: boolean) {
+    super(scene, from, FLIGHT, slight);
   }
 
   protected show(layer: Layer, flight: Flying) {
@@ -80,32 +80,33 @@ class Rift implements Effect {
 
   frame(now: number, layer: Layer) {
     const t = now - this.begun;
-    const { at, deed, gone, share } = this.struck;
+    const { at, deed, gone, share, size } = this.struck;
     // Where one only goes elsewhere, the others are not to be covered for long.
-    const [size, shut] = deed === "move" ? [1.05, 0.2] : [1.55, 0.36];
+    const [wide, shut] = deed === "move" ? [1.05, 0.2] : [1.55, 0.36];
     // The card is to be seen as it goes in.
     const goes = gone && deed !== "move";
-    const { x, y, w } = at;
+    const { x, y } = at;
+    const w = at.w * size;
     const k = w / 100;
     const open = clamp(t / (goes ? 0.3 : 0.1)) * (1 - inOut((t - shut) / 0.24));
     flare(layer, at, VIOLET, 0.3 * share * (open + Math.exp(-Math.abs(t - shut - 0.24) * 14)));
     if (open > 0.01) {
-      layer.draw("vortex", x, y, [w * size, w * size], { uReach: w * size, uOpen: 0.3 + 0.6 * open, uPower: clamp(open * 1.6), uDark: goes ? 0.22 : 0.72, uSeed: this.seed });
+      layer.draw("vortex", x, y, [w * wide, w * wide], { uReach: w * wide, uOpen: 0.3 + 0.6 * open, uPower: clamp(open * 1.6), uDark: goes ? 0.22 : 0.72, uSeed: this.seed });
       times(5, (i) => {
         const a = rand(0, Math.PI * 2);
-        const far = rand(0.6, 1.2) * size * w;
+        const far = rand(0.6, 1.2) * wide * w;
         const life = rand(0.2, 0.34);
         const smoke = i === 0;
         layer.speck({ kind: smoke ? "smoke" : i % 2 ? "spark" : "ember", x: x + Math.cos(a) * far, y: y + Math.sin(a) * far, vx: ((-Math.cos(a) - Math.sin(a) * 0.7) * far) / life, vy: ((-Math.sin(a) + Math.cos(a) * 0.7) * far) / life, drag: 1.6, life, size: smoke ? 26 * k : i % 2 ? rand(0.9, 1.5) * k : rand(4, 8) * k, grown: smoke ? 6 * k : 1, tint: smoke ? SMOKE : VIOLET });
       });
     } else if (t > shut && !this.closed) {
       this.closed = true;
-      times(46, (i) => {
+      times(Math.round(46 * size), (i) => {
         const a = rand(0, Math.PI * 2);
         const speed = rand(140, 640) * k;
         layer.speck({ kind: i % 3 ? "spark" : "ember", x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, drag: rand(2.6, 4.4), life: rand(0.35, 0.8), size: (i % 3 ? rand(0.9, 1.8) : rand(4, 9)) * k, grown: 1, tint: VIOLET, stray: 8 });
       });
-      times(9, () => {
+      times(Math.round(9 * size), () => {
         const a = rand(0, Math.PI * 2);
         layer.speck({ kind: "smoke", x, y, vx: Math.cos(a) * 130 * k, vy: Math.sin(a) * 130 * k, drag: 2.4, life: rand(0.6, 1), size: 16 * k, grown: rand(46, 72) * k, tint: SMOKE });
       });
@@ -139,8 +140,8 @@ const rift = (scene: Scene, struck: Struck) => new Rift(scene, struck);
 export const SHADOW: Magic = {
   flight: FLIGHT,
   jolt: 5,
-  gather: (scene, from) => new Gloom(scene, from),
+  gather: (scene, from, slight) => new Gloom(scene, from, slight),
   spend: (scene, card) => swallow(scene, card, 0, 0.5),
-  strike: { ...gentle(VIOLET, "ember"), harm: rift, banish: rift, move: rift, weaken: (scene, { at }) => new Press(scene, at, VIOLET, "smoke", () => SMOKE) },
+  strike: { ...gentle(VIOLET, "ember"), harm: rift, banish: rift, move: rift, weaken: (scene, struck) => new Press(scene, struck.at, dimmed(VIOLET, struck), "smoke", () => SMOKE) },
   slay: (scene, card, { wait, over }) => swallow(scene, card, wait, 0.62, over),
 };

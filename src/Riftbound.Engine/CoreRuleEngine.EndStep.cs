@@ -117,23 +117,26 @@ public sealed partial class CoreRuleEngine
         return new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
     }
 
-    private static ResolutionResult AdvanceEndStep(ResolutionResult result)
+    private static ResolutionResult AdvanceEndStep(MatchState before, ResolutionResult result, int eventOffset)
     {
         if (!result.Accepted || result.State.EndStep is null || result.State.Status != MatchStatuses.InProgress
-            || result.State.PendingRuleChoice is not null || result.State.BattleState.IsActive
-            || result.State.PendingBattleResult is not null || result.State.SpellDuelState.IsActive
-            || TurnSequenceBlocked(result.State)) return result;
-        // StartDuelAfterChain also handles the last trigger being withdrawn instead of resolving.
-        if (result.State.TimingState == TimingStates.NeutralOpen
-            && result.State.BattlefieldStates.Values.Any(field => IsPendingBattlefieldDuel(result.State, field))) return result;
-        // CN 317.2.f: after a chain, repeat expiry (not the end-step triggers) before passing the turn.
-        if (!result.Events.Any(e => e.Kind == "TURN_END_CLEANUP_STARTED"))
+            || IsResolvingBattlefield(result.State) || IsChainUnfinished(result.State)) return result;
+
+        // CN 317.2.f, 323.5–12: resolve losses and their triggers before deciding
+        // whether a duel or another expiry pass must precede the turn handoff.
+        result = ClearUnoccupiedBattlefieldControl(before, result, eventOffset);
+        if (MustWaitBeforeTurnStep(result.State)) return result;
+        // With no end abilities the EndTurn command itself performed the first
+        // expiry. After a chain in an existing end step, repeat it (CN 317.2.f).
+        if (before.EndStep is not null || result.State.EndStep is { Expiring: false })
         {
-            var expired = RecordMightyTransitions(result.State, ExpireTurnEffects(result.State, advanceTick: false));
+            before = result.State;
+            var expired = RecordMightyTransitions(before, ExpireTurnEffects(before, advanceTick: false));
             // An unpayable trigger may disappear at confirmation without another command to resume the turn.
-            expired = PrepareTriggerConfirmation(PublishPendingTriggers(StampNewTriggerQueueTimes(result.State, expired)));
-            result = expired with { Events = result.Events.Concat(expired.Events).ToArray() };
-            if (TurnSequenceBlocked(result.State)) return result;
+            expired = PrepareTriggerConfirmation(PublishPendingTriggers(StampNewTriggerQueueTimes(before, expired)));
+            result = expired with { Events = [.. result.Events, .. expired.Events] };
+            result = ClearUnoccupiedBattlefieldControl(before, result, eventOffset);
+            if (MustWaitBeforeTurnStep(result.State)) return result;
         }
         return PassTurn(result);
     }
@@ -381,7 +384,7 @@ public sealed partial class CoreRuleEngine
             || !BattlefieldTriggerSpecRules.TryGetTrigger(card.CardNo, BattlefieldTriggerSpecRules.IsBattlefieldConquerReadyRunesAtEndTrigger, out var spec)) yield break;
         var context = new EndAbilityContext(card.CardNo!, "DELAYED_READY_RUNES", card with {ControllerId=controller},
             new(controller,"BATTLEFIELD",id),state.TurnNumber,spec.RuneReadyCount ?? 0,CreationTick:tick);
-        yield return new("conquest-end-"+tick+"-"+id,controller,id,CreateEndAbilityEffect,"BATTLEFIELD_CONQUERED") {EndAbility=context};
+        yield return new(StackObjectRules.TriggerId("conquest-end", tick, id),controller,id,CreateEndAbilityEffect,"BATTLEFIELD_CONQUERED") {EndAbility=context};
     }
 
     private static StackResolutionResult ResolveDelayedEndCreation(MatchState state, StackItemState item)

@@ -93,9 +93,7 @@ public sealed partial class CoreRuleEngine
         {
             var declined = state with { Tick = state.Tick + 1, PlayerZones = zones, CardObjects = cards,
                 ObjectLocations = ReconcileObjectLocations(locations, zones), RunePools = pools };
-            var continued = AdvancePendingBattlefieldTasksAfterStateChange(declined, intent.PlayerId, state);
-            events.AddRange(continued.Events);
-            return new(true, null, continued.State, events, ResolutionResult.BuildSnapshots(continued.State), BuildCorePrompts(continued.State));
+            return new(true, null, declined, events, ResolutionResult.BuildSnapshots(declined), BuildCorePrompts(declined));
         }
         var beforeMove = state with { PlayerZones = zones.ToDictionary(p => p.Key, p => p.Value),
             CardObjects = cards.ToDictionary(p => p.Key, p => p.Value), ObjectLocations = locations.ToDictionary(p => p.Key, p => p.Value), RunePools = pools };
@@ -137,8 +135,6 @@ public sealed partial class CoreRuleEngine
             PassedPriorityPlayerIds = [], TriggerQueue = state.TriggerQueue.Concat(cleanup.TriggerQueue).ToArray(),
             DestroyedUnitOwnerIdsThisTurn = MergeDestroyedUnitOwnerIds(state.DestroyedUnitOwnerIdsThisTurn, cleanup.DestroyedUnitOwnerIds)
         };
-        var advance = AdvancePendingBattlefieldTasksAfterStateChange(next, intent.PlayerId, state);
-        events.AddRange(advance.Events);
-        return new(true, null, advance.State, events, ResolutionResult.BuildSnapshots(advance.State), BuildCorePrompts(advance.State));
+        return new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
     }
 }

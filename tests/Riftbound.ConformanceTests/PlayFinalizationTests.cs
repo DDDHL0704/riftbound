@@ -36,9 +36,9 @@ public sealed class PlayFinalizationTests
         Assert.Empty(game.State.TriggerQueue);
     }
 
-    // Complete accepted event streams, including payloads and order, on main e78a00e17.
+    // Complete accepted event streams, including payloads and order, on main 928d76883.
     [Theory]
-    [InlineData(false, "a857af544effd2645eb18d38c5346aaa37504d084c5c50c638497e9f1c924e07")]
+    [InlineData(false, "529a4687c26ba0ecbbcb6bbe7b75f4b8b94dd3eb9051c50f012ddf784c927aea")]
     [InlineData(true, "4810543cc8050acc133f6799a92698ad30ca3fe688759e48ed538e3ca72130e1")]
     public async Task UnmarkedDianaKeepsHerOriginalEventStream(bool counter, string expected)
     {
@@ -146,6 +146,36 @@ public sealed class PlayFinalizationTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PlaySkillCanResolveBeforeItsFinalizationOrEntryObserver(bool entry)
+    {
+        const string dragon = "OGN·038/298";
+        using var observer = entry ? null : Observe(Observer, PlayFinalizationScope.Card);
+        using var arrival = entry ? new EntryTimingScope(new EntryDefinition(dragon,
+            Trigger: new(EntryTimingScope.WhenEnter, "MIGHT_SELF", 1))) : null;
+        var game = new Driver(RadGearTestPosition.Put(RadGearTestPosition.Create(), "DRAGON", dragon, "P1", "HAND"));
+        await game.PlayQuoted("P1", new("DRAGON", dragon, []));
+        var play = Assert.Single(game.State.CardPlays.Resolved);
+        var own = Assert.Single(game.State.TriggerQueue, t => t.PermanentPlayStackItemId == play.PlayId);
+        var other = Assert.Single(game.State.TriggerQueue, t => t.UnitEvent is not null);
+        var source = entry ? "DRAGON" : "ALLY";
+        Assert.Equal(source, other.SourceObjectId);
+        Assert.DoesNotContain(source, other.TriggerId);
+        if (entry) Assert.Equal(play.Source.Generation, other.UnitEvent!.SourceGeneration);
+        else Assert.Equal(play.PlayId, other.UnitEvent!.FinalizedPlay!.PlayId);
+        var power = game.State.CardObjects[source].Power;
+        await game.ColdCheckpoint();
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: [own.TriggerId, other.TriggerId]));
+        await game.Top();
+        Assert.Equal(["P1-D0"], game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(power, game.State.CardObjects[source].Power);
+        await game.Top();
+        Assert.Equal(power + 1, game.State.CardObjects[source].Power);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task SacrificedObserverIsGoneBeforeConfirmation()
     {
@@ -193,6 +223,30 @@ public sealed class PlayFinalizationTests
         var initial = Position();
         initial = initial with { RunePools = new Dictionary<string, RunePool>(initial.RunePools) { ["P1"] = new(0, 0) } };
         await RadGearTestPosition.Reject(initial, "P1", new PlayCardCommand("SPELL", Spell, []));
+    }
+
+    [Fact]
+    public async Task StandbyUnitAndFinalizationObserverShareOnlyTheRevealedPlay()
+    {
+        const string teemo = "OGN·197/298";
+        using var scope = Observe(Observer, PlayFinalizationScope.Card);
+        var state = RadGearTestPosition.Put(StandbySourceRulesTests.Position(teemo), "WATCH", Observer, "P1", "BASE");
+        var game = new Driver(await StandbySourceRulesTests.ReadyShadow(teemo, state));
+        Assert.DoesNotContain(game.State.CardPlays.Finalized, p => p.Source.ObjectId == "SHADOW");
+        await game.Act("P1", new PlayCardCommand("SHADOW", teemo, []));
+        var self = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "SHADOW");
+        var watcher = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "WATCH");
+        Assert.Equal(self.PermanentPlayStackItemId, watcher.UnitEvent!.FinalizedPlay!.PlayId);
+        Assert.All(game.State.TriggerQueue, t => Assert.DoesNotContain(t.SourceObjectId, t.TriggerId));
+        await game.ColdCheckpoint();
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: [self.TriggerId, watcher.TriggerId]));
+        await game.Top();
+        Assert.Equal(4, game.State.CardObjects["SHADOW"].Power);
+        Assert.Equal(["REPLY", "WATCH"], game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.Top();
+        Assert.Equal("REPLY", Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.Top();
+        await game.Replay();
     }
 
     [Fact]

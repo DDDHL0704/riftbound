@@ -45,9 +45,10 @@ public sealed partial class CoreRuleEngine
                         ["destination"] = controlled.Destination, ["movementDestinations"] = controlled.MovementDestinations }));
                     if (!CardBehaviorRegistry.TryGetByEffectKind(controlled.EffectKind, out var controlledBehavior))
                         throw new InvalidOperationException("A remade spell must retain a registered mode.");
-                    var selected = CaptureSpellTriggers(context, controlled, controlledBehavior, out effects, targetSelection: true)
+                    var selected = CaptureSpellTriggers(context, controlled, controlledBehavior, out effects, whenChosen: context)
                         // 回响可以让同一个法术被重选两次，两次引出的触发要分得开。
-                        .Select(t => t with { TriggerId = $"spell-remade-{item.StackItemId}-{(item.CompletedRepeatExecutions > 0 ? item.CompletedRepeatExecutions + "-" : "")}{t.TriggerId}" }).ToArray();
+                        .Select(t => t with { TriggerId = StackObjectRules.TriggerId("spell-remade", state.Tick,
+                            new { item.StackItemId, item.CompletedRepeatExecutions, t.TriggerId }) }).ToArray();
                     // CN 753: confirming a remake makes each choice again.
                     effects = MarkEzrealEnemyTargetsThisTurn(context, effects, controlled.ControllerId, controlledBehavior, controlled);
                     if (ChoosesEnemyUnit(context, controlled.ControllerId, DeclaredTargets(controlled)))

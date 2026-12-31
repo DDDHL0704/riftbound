@@ -39,7 +39,7 @@ public sealed class LegacyDeathHistoryTests
         }
     }
 
-    // All accepted events through the turn change, recorded without a scope on main d7874e990.
+    // All accepted events through the turn change, recorded without a scope on main 928d76883.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -53,7 +53,7 @@ public sealed class LegacyDeathHistoryTests
         await game.Act("P1", new EndTurnCommand());
         Assert.Equal("P2", game.State.TurnPlayerId);
         Assert.Null(game.State.PendingCardChoice);
-        Assert.Equal("1a7f234a0e514b72e94c064291eb86c65d4a38833b0b696713e953a33937e72e",
+        Assert.Equal("4063575011c1178b9920e74d9f523aedcd92b1972d0e2ac8b0d40c83a274d7fb",
             MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }
@@ -128,6 +128,7 @@ public sealed class LegacyDeathHistoryTests
         await game.ColdCheckpoint();
         var stack = Assert.Single(game.State.StackItems);
         Assert.Equal("LEGEND", stack.SourceObjectId);
+        Assert.DoesNotContain(stack.SourceObjectId, stack.StackItemId);
         var context = Assert.IsType<UnitEventContext>(stack.UnitEvent);
         Assert.Equal(print, context.CardNo);
         Assert.Same(MadChemistPreview.Skill, CoreRuleEngine.UnitEventSpecForContext(context));
