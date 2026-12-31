@@ -170,24 +170,38 @@ public sealed partial class KatarinaFaceDownObserverTests
     }
 
     [Theory]
-    [InlineData("OGN·083/298", false)] [InlineData("OGN·083/298", true)]
-    [InlineData("OGN·135/298", false)] [InlineData("OGN·135/298", true)]
-    [InlineData("SFD·139/221", false)]
-    public async Task ActualFaceDownSpellsUnitsAndEquipmentEarnATargetedResponseBeforeDamage(string card, bool reveal)
+    [InlineData("OGN·083/298", false, false)] [InlineData("OGN·083/298", true, false)]
+    [InlineData("OGN·135/298", false, false)] [InlineData("OGN·135/298", true, false)]
+    [InlineData("SFD·139/221", false, false)] [InlineData("SFD·139/221", false, true)]
+    public async Task ActualFaceDownSpellsUnitsAndEquipmentEarnATargetedResponseBeforeDamage(
+        string card, bool reveal, bool attachFirst)
     {
         var game = new Driver(Position(card)); await HiddenNextTurn(game, card); await FromFaceDown(game, card, reveal);
-        // Night's Edge has its own independent attachment confirmation. Do not
-        // replace it with a direct state mutation or preselected play target.
-        while (game.State.PendingCardChoice is { } pending && pending.EffectKind != CoreRuleEngine.StandbyPlayedEnemyDamageEffect)
-            await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, pending.ChoiceWindow, ["ALLY"]));
-        await Target(game);
+        // CN 383.3.d、420.4.a：贴附与卡特琳娜同时触发。先结算的技能后确认目标。
+        if (card == "SFD·139/221")
+        {
+            var attach = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == Shadow);
+            var damage = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "HOST");
+            await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: attachFirst
+                ? [attach.TriggerId, damage.TriggerId] : [damage.TriggerId, attach.TriggerId]));
+            if (attachFirst) await Target(game);
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
+        }
+        if (!attachFirst) await Target(game);
         Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
         Assert.NotNull(game.State.PriorityPlayerId);
         var item = Assert.Single(game.State.StackItems, item => item.EffectKind == CoreRuleEngine.StandbyPlayedEnemyDamageEffect);
         Assert.Equal(game.State.CardObjects["ENEMY"].ObjectGeneration, item.TargetGenerations!["ENEMY"]);
-        await game.Top(); Assert.Equal(2, game.State.CardObjects["ENEMY"].Damage);
+        await game.Top();
+        Assert.Equal(attachFirst ? 0 : 2, game.State.CardObjects["ENEMY"].Damage);
+        if (card == "SFD·139/221")
+            Assert.Equal(attachFirst ? "ALLY" : null, game.State.CardObjects[Shadow].AttachedToObjectId);
         while (game.State.StackItems.Count > 0) await game.Top();
+        Assert.Equal(2, game.State.CardObjects["ENEMY"].Damage);
+        if (card == "SFD·139/221") Assert.Equal("ALLY", game.State.CardObjects[Shadow].AttachedToObjectId);
         await game.ColdCheckpoint();
+        await game.Replay();
     }
 
     [Fact]

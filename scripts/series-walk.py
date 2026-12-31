@@ -7,7 +7,8 @@ import subprocess
 import sys
 
 MODES = {'rules single': ['rules', 'single'], 'rules series': ['rules', 'series'],
-         'rules sealed': ['rules', 'sealed'], 'battlefields': ['battlefields'], 'pairs': ['pairs']}
+         'rules sealed': ['rules', 'sealed'], 'rules draft': ['rules', 'draft'],
+         'battlefields': ['battlefields'], 'pairs': ['pairs']}
 OUTPUT = Path('var/series-walk')
 
 
@@ -38,6 +39,8 @@ def summarize(mode, seeds, lines):
             seed = row['seed']
             if row['failures']:
                 problems.append(f"{seed} {row['failures']} " + ' / '.join(row['examples'][:2]))
+            if signals := (row.get('limited') or {}).get('signals'):
+                problems.append(f"{seed} 提示不符 {len(signals)} 项 " + ' / '.join(signals[:2]))
             if tag == 'STOP':
                 problems.append(f'{seed} 中断{rest[end:]}')
         elif mode == 'pairs' and tag in ('DIFF', 'PAIR'):
@@ -71,7 +74,7 @@ def main(action):
     args = MODES[mode]
     parts = ranges(*(int(os.environ[k]) for k in ('FIRST_SEED', 'SEED_COUNT', 'SHARDS')))
     if action == 'plan':
-        if mode in ('pairs', 'rules sealed') and f'"{args[-1]}"' not in Path('tools/SeriesWalk/Program.cs').read_text():
+        if mode in ('pairs', 'rules sealed', 'rules draft') and f'"{args[-1]}"' not in Path('tools/SeriesWalk/Program.cs').read_text():
             sys.exit(f'当前分支的 SeriesWalk 尚未接入 {mode}，请选择包含该模式的分支。')
         check_capacity()
         with open(os.environ['GITHUB_OUTPUT'], 'a') as out:

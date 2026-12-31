@@ -17,7 +17,9 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
     private MatchState before = null!, after = null!;
     private string actor = "";
 
-    public string Report(int seed) => JsonSerializer.Serialize(new { seed, steps, games, legends, colors, seenCards, samples, counts, failures, examples });
+    private readonly HashSet<string> played = [], fields = [];
+    public string Report(int seed, object? limited) => JsonSerializer.Serialize(new { seed, steps, games, legends, colors,
+        counts, failures, examples, limited, played, fields, seenCards, samples });
     public bool Passed => failures.Count == 0;
 
     // Enough to replay a failing prefix. Do not log hands, targets, orders or private IDs.
@@ -47,6 +49,11 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
         after = result.State.LastCompletedSeriesGame is { } end && end.GameNumber == game ? end.State : result.State;
         events = result.Events;
         context = $"{game}/{steps}/{command.CmdType} t{after.TurnNumber}";
+        if (command is DraftPickCommand pick)
+        {
+            Check("draft", pick.PickNumber == (steps + 1) / 2 && result.Accepted);
+            return;
+        }
         if (after.Phase == MatchPhases.Mulligan && prior.Phase != MatchPhases.Mulligan)
         {
             dealt = game;
@@ -59,12 +66,44 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
             ResetKeywords();
             foreach (var (id, d) in after.PlayerDecklists)
             {
-                legends.Add(d.LegendCardNo);
-                colors.UnionWith(cards[d.LegendCardNo].CardColorList);
-                var zones = after.PlayerZones[id];
-                Check("setup", zones.Hand.Count == 4 && zones.MainDeck.Count == 35 && zones.RuneDeck.Count == 12
-                    && zones.LegendZone.Count == 1 && zones.ChampionZone.Count == 1
-                    && after.CardObjects[zones.ChampionZone[0]].CardNo == d.ChampionCardNo);
+                if (d.LegendCardNo.Length != 0) legends.Add(d.LegendCardNo);
+                var z = after.PlayerZones[id];
+                var hero = d.ChampionCardNo.Length > 0;
+                var legend = d.LegendCardNo.Length > 0;
+                var limited = after.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed;
+                var size = limited ? d.MainDeck.Count : 40;
+                Check("setup", z.Hand.Count == 4 && z.MainDeck.Count == size - 4 - (hero ? 1 : 0)
+                    && z.RuneDeck.Count == 12 && (limited || hero && legend)
+                    && z.LegendZone.Count == (legend ? 1 : 0) && z.ChampionZone.Count == (hero ? 1 : 0)
+                    && (!legend || after.CardObjects[z.LegendZone[0]].CardNo == d.LegendCardNo)
+                    && (!hero || after.CardObjects[z.ChampionZone[0]].CardNo == d.ChampionCardNo));
+                if (limited)
+                {
+                    var pool = after.PlayerSealedPools![id];
+                    var used = d.MainDeck.Concat(d.Battlefields).Append(d.LegendCardNo)
+                        .Where(n => n != "" && n != SealedDeckRules.BlankBattlefieldCardNo);
+                    var traits = used.Concat(d.RuneDeck).SelectMany(n => cards[n].CardColorList)
+                        .Select(RuneTrait.Normalize).Where(t => t is not ("" or "neutral" or "colorless")).ToHashSet();
+                    colors.UnionWith(traits);
+                    var limit = SealedRoomPools.ViewFor(after, id)?.TraitLimit ?? 3;
+                    Check("traits", traits.Count <= limit);
+                    Check("allocation", pool.Pool.Values.Sum() == (after.SessionOptions!.TwoPlayerDraftVersion == null ? 78 : 52));
+                    Check("pool", size >= 25 && d.RuneDeck.All(n => SealedDeckRules.IsBasicRune(cards[n]))
+                        && used.GroupBy(n => n).All(g => g.Count() <= pool.Pool.GetValueOrDefault(g.Key))
+                        && (!hero || d.MainDeck.Contains(d.ChampionCardNo))
+                        && d.Battlefields.Count == 1 && z.Battlefields.Count == 1
+                        && after.CardObjects[z.Battlefields[0]].CardNo == d.Battlefields[0]);
+                    Check("identity", (!legend || cards[d.LegendCardNo].CardCategoryName == "传奇")
+                        && (!hero || cards[d.ChampionCardNo].CardCategoryName == "英雄单位")
+                        && d.MainDeck.Select(n => cards[n]).Where(LimitedCoverage.NeedsLegend)
+                            .All(c => legend && cards[d.LegendCardNo].Hero == c.Hero));
+                    Check("role", (after.OpeningRoleDrawPendingPlayerIds?.Contains(id) == true) == (!hero || !legend));
+                    Check("fields", (after.SealedBattlefieldHistory ?? []).Where(h => !h.ReusesPrevious)
+                        .Select(h => h.Cards[id]).Where(n => n != SealedDeckRules.BlankBattlefieldCardNo)
+                        .GroupBy(n => n).All(g => g.Count() <= pool.Pool.GetValueOrDefault(g.Key)));
+                    fields.UnionWith(d.Battlefields);
+                }
+                else colors.UnionWith(cards[d.LegendCardNo].CardColorList);
             }
         }
         if (after.Status == MatchStatuses.Finished) games++;
@@ -72,6 +111,30 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
         {
             Check("deal", after.Status is not (MatchStatuses.InProgress or MatchStatuses.Finished));
             return;
+        }
+        played.UnionWith(after.CardPlays.Finalized.Select(p => p.CardNo));
+        if (before.OpeningRoleDrawPendingPlayerIds is { } pending && after.Status == MatchStatuses.InProgress)
+            foreach (var id in pending.Where(id => after.OpeningRoleDrawPendingPlayerIds?.Contains(id) != true))
+                Check("bonusDraw", events.Any(e => e.Kind == "CARD_DRAWN" && Text(e, "playerId") == id && Number(e, "count") == 1));
+        if (after.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed)
+        {
+            if (command is RevealCardCommand) Check("reveal", result.Accepted);
+            if (command is PlayCardCommand play)
+            {
+                var text = cards.GetValueOrDefault(play.CardNo)?.CardEffect ?? "";
+                if (before.CardObjects[play.SourceObjectId].IsFaceDown) Check("standbyPlay", result.Accepted);
+                else if (text.Contains("{{反应}}")) Check("reactionPlay", result.Accepted);
+                else if (text.Contains("{{迅捷}}")) Check("swiftPlay", result.Accepted);
+            }
+            // CN 383.3.d / 420.4.a. A trigger already on the stack cannot be reordered
+            // with the same player's new observer still in the queue.
+            foreach (var item in after.StackItems.Where(i => i.SourceConfirmed &&
+                !before.StackItems.Any(priorItem => priorItem.StackItemId == i.StackItemId)))
+                if (events.Any(e => e.Kind is "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD"
+                    && Text(e, "unitObjectId") == item.SourceObjectId))
+                    Check("playOrder", !after.TriggerQueue.Any(t => t.ControllerId == item.ControllerId
+                        && t.UnitEvent?.Timing is "FRIENDLY_UNIT_PLAYED" or "ANOTHER_UNIT_PLAYED"
+                        && !before.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)));
         }
         Inventory(command);
         Sequence();
@@ -129,18 +192,25 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
             foreach (var (p, deck) in after.PlayerDecklists)
             {
                 var numbers = physical.Where(id => inventory[id].Owner == p).Select(id => after.CardObjects[id].CardNo).ToList();
-                foreach (var no in deck.MainDeck.Concat(deck.RuneDeck).Append(deck.LegendCardNo)) numbers.Remove(no);
-                Check("deck", inventory.Values.Count(v => v.Owner == p) == 54 && numbers.Count == 1
+                var expected = deck.MainDeck.Concat(deck.RuneDeck).Append(deck.LegendCardNo).Where(no => no != "");
+                Check("deck", expected.All(no => numbers.Remove(no)) && numbers.Count == 1
                     && deck.Battlefields.Contains(numbers[0]!));
             }
         }
         // 439.1.a, 439.5. A brush token keeps the battlefield ID. Its printed
         // card is in exile under a separate ID until the original face returns.
         string PhysicalId(string id) => after.CardObjects[id].ReplacedAtBattlefieldId ?? id;
+        // CN 446.2, 479.1. The copied face changes, the physical card does not.
+        string? PhysicalPrint(CardObjectState card)
+        {
+            if (card.AttachmentUnitCopies is not { } copy) return card.CardNo;
+            Check("copy", copy.Effects.Count > 0 && copy.Effects[^1].Traits.CardNo == card.CardNo);
+            return copy.Basis.CardNo;
+        }
         Check("inventory", unique && inventory.Keys.ToHashSet().SetEquals(physical.Select(PhysicalId))
             && physical.Length == inventory.Count && zones.Count == after.CardObjects.Count
             && physical.All(id => inventory.TryGetValue(PhysicalId(id), out var identity)
-                && (after.CardObjects[id].OwnerId, after.CardObjects[id].CardNo) == identity),
+                && (after.CardObjects[id].OwnerId, PhysicalPrint(after.CardObjects[id])) == identity),
             $"unique={unique} cards={physical.Length}/{inventory.Count} zones={zones.Count}/{after.CardObjects.Count}");
         foreach (var (id, card) in after.CardObjects)
         {
@@ -151,7 +221,13 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
                     && after.CardObjects[field].ReplacedBattlefieldCard?.ObjectId == id);
             if (!previous.TryGetValue(id, out var from) || !before.CardObjects.TryGetValue(id, out var old)
                 || from == zone || OnField(from) && OnField(zone)) continue;
-            Check("generation", card.ObjectGeneration > old.ObjectGeneration, $"{from}>{zone}");
+            // CN 358.5. A cancelled effect play rolls back its provisional move to the chain.
+            var returned = events.FirstOrDefault(e => e.Kind == "EFFECT_PLAY_RETURNED" && Text(e, "sourceObjectId") == id);
+            if (returned != null)
+                Check("rollback", from == "chain" && card.ObjectGeneration == old.ObjectGeneration - 1
+                    && after.ObjectLocations[id].Zone == Text(returned, "destinationZone"));
+            else Check("generation", card.ObjectGeneration > old.ObjectGeneration,
+                $"{from}>{zone} {before.PendingRuleChoice?.Request.Kind}");
             if (!OnField(zone) && zone != "chain" && OnField(from))
                 Check("expired", card.Damage == 0 && card.UntilEndOfTurnPowerModifier == 0
                     && card.UntilEndOfTurnEffects.Count == 0 && card.BoonCount == 0 && card.GrantedTags is null);

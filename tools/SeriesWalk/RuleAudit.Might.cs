@@ -25,13 +25,55 @@ internal sealed partial class RuleAudit
     private static int Symbol(string text, string name) =>
         Regex.Matches(text, @"(?:^|[\n，])\s*\{\{" + name + @"(\d*)\}\}").Sum(m => Amount(m.Groups[1].Value));
 
+    // Combat and snapshot grants are separate applications. Read only the
+    // declared keyword, not the materialized sum on the unit.
+    private static IEnumerable<string> Grants(CardObjectState u)
+    {
+        foreach (var effect in u.UntilEndOfTurnEffects)
+            if (effect.StartsWith("COMBAT_KEYWORD:") || effect.StartsWith("SNAPSHOT_KEYWORD:"))
+                yield return Uri.UnescapeDataString(effect.Split(':')[1]);
+    }
+
+    private static int Granted(CardObjectState u, string keyword) => Grants(u)
+        .Select(t => Regex.Match(t, "^" + keyword + @"(\d*)$")).Where(m => m.Success).Sum(m => Amount(m.Groups[1].Value));
+
+    private bool HasRank(CardObjectState unit, string rank) =>
+        Symbol(Printed(unit),rank) > 0 || Grants(unit).Contains(rank) || unit.Tags.Contains(rank);
+
     private readonly Dictionary<string,int> samples = [];
     private void Sample(string key) => samples[key] = samples.GetValueOrDefault(key) + 1;
     private Dictionary<string,int> calculated = [];
+    private readonly Dictionary<string,int> steadfast = [], extraPerBoon = [];
+
+    private void ResolvedModifier(StackItemState item)
+    {
+        if (!cards.TryGetValue(item.FieldContext?.CardNo ?? item.CardNo ?? "", out var card)) return;
+        if (card.CardEffect.Contains("所有增益可额外给予友方单位{{S}}+1"))
+        {
+            var copies = item.EffectRepeatCount;
+            var grants = events.Where(e => e.Kind == "BOON_MIGHT_AMPLIFIER_CREATED"
+                && Text(e,"sourceObjectId") == item.SourceObjectId).ToArray();
+            Check("boonMight", grants.Length == copies && grants.All(e => Number(e,"powerDeltaPerBoon") == 1
+                && Text(e,"controllerId") == item.ControllerId), card.CardNo);
+            extraPerBoon[item.ControllerId] = extraPerBoon.GetValueOrDefault(item.ControllerId) + copies;
+        }
+
+        // CN 433.1.a adds the value at resolution once. Later increases
+        // do not retroactively change that amount.
+        if (!card.CardEffect.Contains("{{坚守}}数值翻倍") || item.TargetObjectIds.Count != 1) return;
+        var id = item.TargetObjectIds[0];
+        if (!steadfast.TryGetValue(id,out var prior) || !before.CardObjects.TryGetValue(id,out var target)
+            || target.ObjectGeneration != item.TargetGenerations?.GetValueOrDefault(id)
+            || target.ControllerId != item.ControllerId || Field(before,target) != item.FieldContext?.BattlefieldId) return;
+        Check("doubleSteadfast", events.Where(e => e.Kind == "STATUS_EFFECT_APPLIED" && Text(e,"targetObjectId") == id)
+            .Sum(e => Number(e,"keywordBonus")) == prior, card.CardNo);
+    }
+
     private void BoardMight(ResolutionResult result)
     {
         var previous = calculated;
         calculated = [];
+        steadfast.Clear();
         if (!ReferenceEquals(after, result.State) || result.Snapshots.Count == 0) return;
         // A suspended instruction stores its checkpoint and the intermediate
         // board being shown. Compare the projection with that same instant.
@@ -96,8 +138,8 @@ internal sealed partial class RuleAudit
         var others = friends.Where(c => c != u && Here(c)).ToArray();
         var gear = board.Where(c => c.AttachedToObjectId == u.ObjectId).ToArray();
         var equipment = board.Count(c => Ally(c) && c.Tags.Contains("CARD_TYPE:EQUIPMENT"));
-        var attack = Symbol(text,"强攻");
-        var guard = Symbol(text,"坚守");
+        var attack = Symbol(text,"强攻") + Granted(u,"强攻");
+        var guard = Symbol(text,"坚守") + Granted(u,"坚守");
         if (text.Contains("如果你本回合内已经弃置过手牌") && discarded.Contains(p)) attack++;
         if (u.EmpowermentCount > 0)
         {
@@ -105,7 +147,7 @@ internal sealed partial class RuleAudit
             if (role.Success && role.Groups[1].Value == "强攻") attack += Amount(role.Groups[2].Value);
             if (role.Success && role.Groups[1].Value == "坚守") guard += Amount(role.Groups[2].Value);
         }
-        int bonus = 0;
+        int bonus = text.Contains("把你的分数加到我的战力上") ? state.PlayerScores.GetValueOrDefault(p) : 0;
         foreach (var item in gear)
         {
             if (!Lower.Value.TryGetValue(item.CardNo ?? "", out var box) || box.CardNo == "SFD·042/221") return null;
@@ -143,17 +185,18 @@ internal sealed partial class RuleAudit
                 && (Unit(c) || c.Tags.Contains("CARD_TYPE:EQUIPMENT"))) >= 2) bonus += 2;
         }
         var aura = 0;
-        foreach (var source in board.Where(c => c != u && Ally(c) && c.AttachedToObjectId == null))
+        foreach (var source in board.Where(c => Ally(c) && c.AttachedToObjectId == null))
         {
             var line = Printed(source);
-            if (Here(source))
+            if (source != u && Here(source))
             {
                 if (line.Contains("此处的其他友方单位获得{{强攻}}") || line.Contains("此处的友方单位具有{{强攻}}")) attack++;
+                if (line.Contains("此处的其他友方单位获得{{坚守}}")) guard++;
                 if (line.Contains("此处的友方单位具有{{坚守2}}")) guard += 2;
                 if (line.Contains("此处的其他友方单位获得{{S}}+1")) aura++;
                 if (line.Contains("我所在战场上其他拥有增益") && field != null && u.BoonCount > 0) aura += 2;
             }
-            if (line.Contains("其他友方单位获得{{S}}+2") && line.Contains("男爵巢穴")) aura += 2;
+            if (source != u && line.Contains("其他友方单位获得{{S}}+2") && line.Contains("男爵巢穴")) aura += 2;
             if (line.Contains("你的所有单位具有{{S}}+2")) aura += 2;
             if (line.Contains("你的单位获得{{S}}+1。如果我{{已强化}}")) aura += source.EmpowermentCount > 0 ? 2 : 1;
             if (line.Contains("你的{{已强化}}单位获得") && source.EmpowermentCount > 0 && u.EmpowermentCount > 0) aura += 2;
@@ -172,12 +215,12 @@ internal sealed partial class RuleAudit
             var line = Printed(site);
             if (line.Contains("此处的所有单位获得{{S}}+1")) aura++;
             if (line.Contains("此处的英雄单位具有") && face.CardCategoryName == "英雄单位") aura++;
-            if (line.Contains("此处拥有{{壁垒}}的单位获得") && u.Tags.Contains("壁垒")) aura++;
+            if (line.Contains("此处拥有{{壁垒}}的单位获得") && HasRank(u,"壁垒")) aura++;
             if (line.Contains("此处拥有{{瞬息}}的单位获得") && u.Tags.Contains("瞬息")) guard++;
             if (line.Contains("如果防守此处的单位落单") && u.IsDefending && others.Length == 0) aura -= 2;
-            if (site.TokenFactoryCardNo != null || line.Contains("使其在本次战斗期间获得") && u.IsDefending) return null;
+            if (site.TokenFactoryCardNo != null) return null;
         }
-        if (u.EmpowermentCount > 0 && text.Contains("你的{{已强化}}单位获得")) aura += 2;
+        attack += guard * Grants(u).Count(t => t == "强攻等同于坚守");
         if (Stunned(u) && board.Any(c => Here(c) && !Ally(c) && Printed(c).Contains("此处被眩晕的敌方单位"))) return null;
         if (gear.Length > 0) Sample("attached");
         if (aura != 0) Sample("aura");
@@ -185,6 +228,8 @@ internal sealed partial class RuleAudit
         if (guard > 0 && u.IsDefending) Sample("steadfast");
         if (level.Success && xp >= int.Parse(level.Groups[1].Value)) Sample("level");
         if (u.EmpowermentCount > 0 && text.Contains("已强化")) Sample("empowered");
+        steadfast[u.ObjectId] = guard;
+        bonus += extraPerBoon.GetValueOrDefault(p) * u.BoonCount;
         var temporary = u.UntilEndOfTurnPowerModifiers.Sum(m => m.PowerDelta);
         Check("temporaryLedger", temporary == u.UntilEndOfTurnPowerModifier, no);
         var value = ink + u.BoonCount + bonus + temporary + aura + (u.IsAttacking ? attack : 0) + (u.IsDefending ? guard : 0);

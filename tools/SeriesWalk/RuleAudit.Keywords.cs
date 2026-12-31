@@ -13,6 +13,7 @@ internal sealed partial class RuleAudit
     private void ResetKeywords()
     {
         confirmed.Clear();
+        extraPerBoon.Clear();
         conquests.Clear();
         playedHere.Clear();
         lostUnit.Clear();
@@ -25,6 +26,12 @@ internal sealed partial class RuleAudit
 
     private int Queued(string id, string effect) => events.Count(e => e.Kind == "TRIGGER_QUEUED"
         && Text(e,"sourceObjectId") == id && Text(e,"effectKind") == effect);
+
+    // CN 317.2.c expires all turn-limited grants together. Longer-lived
+    // printed/attached keywords must not count as temporary grants here.
+    private static bool HasTemporaryStats(CardObjectState unit) =>
+        unit.UntilEndOfTurnPowerModifiers.Count != 0 || Stunned(unit) || Grants(unit).Any()
+        || unit.UntilEndOfTurnEffects.Any(t => t.StartsWith("BASE_MIGHT_THIS_TURN:"));
 
     private void Keywords()
     {
@@ -54,15 +61,16 @@ internal sealed partial class RuleAudit
                     foreach (var c in Board(after))
                     {
                         if (before.CardObjects.TryGetValue(c.ObjectId,out var old) && old.ObjectGeneration == c.ObjectGeneration
-                            && (old.UntilEndOfTurnPowerModifiers.Count > 0 || Stunned(old)
-                                || old.UntilEndOfTurnEffects.Any(t => t.StartsWith("BASE_MIGHT_THIS_TURN:"))))
-                            Check("expiry", !Stunned(c) && c.UntilEndOfTurnPowerModifiers.Count == 0
-                                && !c.UntilEndOfTurnEffects.Any(t => t.StartsWith("BASE_MIGHT_THIS_TURN:")), c.CardNo ?? "");
+                            && HasTemporaryStats(old))
+                            Check("expiry", !HasTemporaryStats(c), c.CardNo ?? "");
                     }
                     break;
                 case "BASE_MIGHT_SET_UNTIL_END_OF_TURN" when cards.TryGetValue(Text(e,"cardNo") ?? "", out var change):
                     var printed = Regex.Match(change.CardEffect,@"基础战力在本回合内变为(\d+)");
                     if (printed.Success) Check("baseSet",Number(e,"baseMight") == int.Parse(printed.Groups[1].Value),change.CardNo);
+                    break;
+                case "STACK_ITEM_RESOLVED" when before.StackItems.FirstOrDefault(t => t.StackItemId == Text(e,"stackItemId")) is { } resolved:
+                    ResolvedModifier(resolved);
                     break;
                 case "CARD_DISCARDED":
                     discarded.Add(p);
@@ -73,10 +81,14 @@ internal sealed partial class RuleAudit
                         seenCards.Add(no);
                         if (face.CardEffect.Contains("{{鼓舞"))
                         {
-                            var item = after.StackItems.FirstOrDefault(t => t.SourceObjectId == id && t.CardNo == no
-                                && before.StackItems.All(old => old.StackItemId != t.StackItemId));
-                            if (item != null) Check("inspire", item.PlayedAfterAnotherCardThisTurn
-                                == confirmed.Any(c => c.Player == p && c.Id != id), no);
+                            var receipt = events.FirstOrDefault(t => t.Kind == "COST_PAID" && Text(t,"sourceObjectId") == id
+                                && Text(t,"paymentWindow") == "PLAY_CARD");
+                            var another = confirmed.Any(c => c.Player == p && c.Id != id);
+                            // A separately queued skill has no declaration flag.
+                            if (face.CardName is "垃圾场小霸王" or "德莱厄斯" && face.CardEffect.Contains("当你打出我时"))
+                                Check("inspire", Queued(id,"CAPTURED_UNIT_EVENT_ABILITY") == (another ? 1 : 0),no);
+                            else if (receipt != null && after.StackItems.FirstOrDefault(t => t.StackItemId == Text(receipt,"playId")) is { } item)
+                                Check("inspire", item.PlayedAfterAnotherCardThisTurn == another, no);
                         }
                         if (face.CardCategoryName == "装备") equipmentPlayed.Add(p);
                         if (face.CardCategoryName is "装备" or "单位" or "英雄单位" && p == before.TurnPlayerId
@@ -122,7 +134,10 @@ internal sealed partial class RuleAudit
                     foreach (var source in Board(after).Where(c => Field(after,c) == field))
                     {
                         if (e.Kind == "BATTLEFIELD_HELD" && source.ControllerId != p && Symbol(Printed(source),"部署") > 0)
-                            Check("deployHold", Queued(source.ObjectId,"DEPLOYMENT_OPPONENT_HELD_DESTROY") == 1, source.CardNo!);
+                            Check("deployHold", events.Count(t => t.Kind == "TRIGGER_QUEUED"
+                                && Text(t,"sourceObjectId") == source.ObjectId && Text(t,"controllerId") == source.ControllerId
+                                && Text(t,"effectKind") == "HOLD_DEPLOYMENT_OPPONENT_HELD_DESTROY"
+                                && Text(t,"triggeredByEventKind") == "BATTLEFIELD_HELD") == 1, source.CardNo!);
                         if (source.ControllerId == p && Unit(source) && Symbol(Printed(source),"狩猎") > 0)
                             Check("huntTrigger", Queued(source.ObjectId,"HOLD_EXPERIENCE") > 0, source.CardNo!);
                     }
@@ -142,14 +157,30 @@ internal sealed partial class RuleAudit
     // CN 808.1–2. Each independent line triggers, including attached lower text.
     private void LastBreath(CardObjectState dead)
     {
-        if (dead.AttachedRuleText != null || Printed(dead).Contains("如果此处没有其他友方单位")) return;
+        if (dead.AttachedRuleText != null) return;
         int lines = Regex.Count(Printed(dead),@"(?m)^\s*\{\{绝念>?}}");
         if (dead.EmpowermentCount > 0 && Printed(dead).Contains("{{已强化>}}{{>绝念>}}")) lines++;
         var board = Board(before).ToArray();
+        var conditional = false;
+        if (lines > 0 && Printed(dead).Contains("如果我为{{强力}}单位"))
+        {
+            if (!calculated.TryGetValue(dead.ObjectId,out var printed)) return;
+            conditional = true;
+            if (printed < 5) lines--;
+        }
+        if (lines > 0 && (Printed(dead).Contains("未处于落单状态") || Printed(dead).Contains("如果此处没有其他友方单位")))
+        {
+            conditional = true;
+            var alone = !board.Any(c => Unit(c) && c.ObjectId != dead.ObjectId && c.ControllerId == dead.ControllerId
+                && Field(before,c) == Field(before,dead));
+            if (alone == Printed(dead).Contains("未处于落单状态")) lines--;
+        }
         foreach (var gear in board.Where(c => c.AttachedToObjectId == dead.ObjectId))
             if (Lower.Value.TryGetValue(gear.CardNo ?? "",out var box)) lines += Symbol(box.LowerText,"绝念");
-        if (lines == 0) return;
+        if (lines == 0 && !conditional) return;
         var expected = lines * (1 + board.Count(c => c.ControllerId == dead.ControllerId && Printed(c).Contains("你的所有{{绝念}}效果")));
+        if (conditional) Sample("conditionalLastBreath");
+        if (expected > 1) Sample("multipleLastBreath");
         var actual = events.Count(t => t.Kind == "TRIGGER_QUEUED" && Text(t,"sourceObjectId") == dead.ObjectId
             && Text(t,"triggeredByEventKind") == "UNIT_DESTROYED");
         Check("lastBreath", expected == actual, $"{dead.CardNo} {actual}/{expected}");

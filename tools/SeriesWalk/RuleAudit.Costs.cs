@@ -82,7 +82,7 @@ internal sealed partial class RuleAudit
             var text = Printed(c);
             if (c.AttachedRuleText != null || c.GrantedTags?.Any(t => t.StartsWith("法盾")) == true
                 || text.Contains("如果我变为{{强力}}单位")) return null;
-            var value = Symbol(text,"法盾");
+            var value = Symbol(text,"法盾") + Granted(c,"法盾");
             if (text.Contains("等级3>}} 我获得{{S}}+1和{{法盾}}") && before.PlayerExperience.GetValueOrDefault(c.ControllerId!) >= 3) value++;
             if (c.EmpowermentCount > 0 && text.Contains("已强化>}} 我获得{{S}}+1和{{法盾2}}")) value += 2;
             if (c.EmpowermentCount > 0 && text.Contains("已强化>}} 我获得{{法盾}}")) value++;
@@ -113,7 +113,7 @@ internal sealed partial class RuleAudit
         var spell = face.CardCategoryName == "法术";
         var unit = face.CardCategoryName is "单位" or "英雄单位";
         var no = face.CardNo;
-        if (echo.Length > 0 || face.CardEffect.Contains("{{回响"))
+        if (echo.Length > 0 || spell && face.CardEffect.Contains("{{回响"))
             Check("echoRepeats", item?.EffectRepeatCount == 1 + echo.Length && echo.Distinct().Count() == echo.Length, no);
         if (before.PendingEffectPlay != null || !before.CardObjects.TryGetValue(sourceId,out var source)
             || (before.ObjectLocations.GetValueOrDefault(source.ObjectId)?.Zone is not ("HAND" or "CHAMPION") && !reveal)) return;
@@ -128,7 +128,7 @@ internal sealed partial class RuleAudit
             Check("printedMana", Number(e,"baseMana") == (face.Energy ?? 0), no);
         if (tax == null || choices.Any(c => !c.StartsWith("HASTE_READY") && !c.StartsWith("ECHO")
             && !c.StartsWith("PRINTED_POWER:") && c != "STANDBY_REVEAL_0")
-            || Regex.IsMatch(face.CardEffect,"无视.*费用|替代费用|额外费用[，：]|额外支付(?!.*活跃)|另[外需]支付")) return;
+            || Regex.IsMatch(face.CardEffect,"无视.*费用|替代费用|额外费用[，：](?!以重复)|额外支付(?!.*活跃)|另[外需]支付")) return;
 
         var fields = Fields(before).Select(id => before.CardObjects[id]).ToArray();
         int Owned(string line) => fields.Count(f => f.ControllerId == player && Printed(f).Contains(line));

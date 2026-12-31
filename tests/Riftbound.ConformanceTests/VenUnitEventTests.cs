@@ -46,6 +46,50 @@ public sealed class VenUnitEventTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData("OGN·087/298", true)]
+    [InlineData("OGN·087/298", false)]
+    [InlineData("VEN·048", true)]
+    [InlineData("VEN·048", false)]
+    public async Task CaptainAndThePlayedUnitsDrawCanResolveInEitherOrder(string unit, bool captainFirst)
+    {
+        var game = new Driver(AddHandCard(InBase("VEN·121"), "PLAY", unit, "P1"));
+        await game.PlayQuoted("P1", new PlayCardCommand("PLAY", unit, []));
+        Assert.Contains(CommandTypes.OrderTriggers, game.PromptFor("P1").EnabledActions());
+        var captain = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "UNIT");
+        var draw = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "PLAY");
+        Assert.Equal("PLAY", captain.UnitEvent!.Other!.Binding.ObjectId);
+        Assert.Empty(game.State.PlayerZones["P1"].Hand);
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: captainFirst
+            ? [captain.TriggerId, draw.TriggerId] : [draw.TriggerId, captain.TriggerId]));
+
+        await game.Top();
+        Assert.Equal(captainFirst ? 5 : 3, game.State.CardObjects["UNIT"].Power);
+        Assert.Equal(captainFirst ? 0 : 1, game.State.PlayerZones["P1"].Hand.Count);
+        await game.Top();
+        Assert.Equal(5, game.State.CardObjects["UNIT"].Power);
+        Assert.Single(game.State.PlayerZones["P1"].Hand);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task AUnitPlayObserverWithAPaymentOrdersBeforeConfirmation()
+    {
+        var game = new Driver(AddHandCard(InBase("UNL-109/219"), "PLAY", "OGN·087/298", "P1"));
+        await game.PlayQuoted("P1", new PlayCardCommand("PLAY", "OGN·087/298", []));
+        var observer = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "UNIT");
+        var draw = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "PLAY");
+        Assert.Null(game.State.PendingPayment);
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: [observer.TriggerId, draw.TriggerId]));
+        await UnitPlayObserverTestPosition.PayRose(game);
+        await game.Top();
+        Assert.Equal(1, game.State.PlayerExperience["P1"]);
+        Assert.Empty(game.State.PlayerZones["P1"].Hand);
+        await game.Top();
+        Assert.Single(game.State.PlayerZones["P1"].Hand);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task CaptainDoesNotObserveOpponentsAndDoesNotBuffANewIncarnation()
     {
