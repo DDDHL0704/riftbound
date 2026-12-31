@@ -10,6 +10,9 @@ public sealed class TargetSelectionDrawTests
 {
     private const string Jar = "SFD·142/221";
     private const string Wheel = "SFD·144/221";
+    private const string Dancer = "SFD·195/221";
+    private const string Irelia = "SFD·057/221";
+    private const string Warp = "RAD·051/167";
     private const string Boost = "SFD·034/221";
 
     private static MatchState Position(string card)
@@ -18,6 +21,112 @@ public sealed class TargetSelectionDrawTests
             "SPELL", Boost, "P1");
 
     private static Task Pay(Driver game, bool accept = true) => IreliaTargetSelectionTriggerTests.Pay(game, accept);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DreamTreeCountsTheFirstSpellEvenWhenPayingRecallsItsTarget(bool brush)
+    {
+        const string glory = "OGN·207/298";
+        var field = OfficialBattlefieldReplacementTests.Position(battlefield: "OGN·292/298");
+        var state = brush ? (await OfficialBattlefieldReplacementTests.CreateBrush(field)).State
+            : (await OfficialBattlefieldReplacementTests.Conquer(OfficialBattlefieldReplacementTests.WithoutLegend(field))).State;
+        Assert.True(P6TokenFactoryCatalog.TryGetByCardNo(P6TokenFactoryCatalog.ZaunMinionTokenCardNo, out var factory));
+        var minion = factory.CreateObject("MINION", "P1", "P1");
+        state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
+            ["MINION"] = minion with { Power = 2, BoonCount = 1, Damage = 1, Tags = [.. minion.Tags, CardObjectTags.Boon] } } };
+        state = RadUnitEffectTestFixture.Place(state, "MINION", "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.Put(state, "GLASS", "OGN·077/298", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "GLORY", glory, "P1", "HAND");
+        var game = new Driver(RadGearTestPosition.Put(state, "NEXT", Boost, "P1", "HAND"));
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo(glory, out var behavior));
+        var cost = Assert.Single(CoreRuleEngine.BoonPlayCostChoices(game.State, "P1", behavior)).Id;
+
+        await game.Act("P1", new PlayCardCommand("GLORY", glory, ["MINION"], OptionalCosts: [cost]));
+        Assert.Contains("GLASS", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Contains("MINION", game.State.PlayerZones["P1"].Base);
+        Assert.True(game.State.CardObjects["MINION"].IsExhausted);
+        Assert.Contains("BATTLEFIELD_FRIENDLY_SPELL_DRAW_USED:P1:BF", game.State.UntilEndOfTurnEffects);
+        if (!brush)
+        {
+            Assert.Equal(TriggerKinds.BattlefieldFriendlySpellDraw, game.State.StackItems[^1].SpellContext?.Kind);
+            await game.Top();
+            Assert.Contains("DRAW1", game.State.PlayerZones["P1"].Hand);
+        }
+        Assert.Equal("GLORY", Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("NEXT", Boost, ["UNIT"]));
+        Assert.Equal("NEXT", Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.Top();
+        Assert.Equal(brush ? 0 : 1, game.Events().Count(e => e.Event.Kind == "CARD_DRAWN"));
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(Jar)]
+    [InlineData(Wheel)]
+    [InlineData(Dancer)]
+    [InlineData(Irelia)]
+    public async Task TargetingTriggersSurviveReturningTheOnlyFriendlyUnitAsPayment(string observer)
+    {
+        var self = observer is Jar or Irelia;
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "ALLY",
+            self ? observer : "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        if (!self) state = RadGearTestPosition.Put(state, "SOURCE", observer, "P1", observer == Dancer ? "LEGEND" : "BASE");
+        var game = new Driver(RadGearTestPosition.Put(state, "SPELL", Warp, "P1", "HAND"));
+        var generation = game.State.CardObjects["ALLY"].ObjectGeneration;
+        await game.Act("P1", new PlayCardCommand("SPELL", Warp, ["ALLY"], OptionalCosts: ["RETURN_FRIENDLY_UNIT:ALLY"]));
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Hand);
+        Assert.True(game.State.CardObjects["ALLY"].ObjectGeneration > generation);
+        Assert.DoesNotContain("\"ALLY\"", JsonSerializer.Serialize(game.SnapshotFor("P2").Stack));
+        Assert.Equal(2, game.State.StackItems.Count);
+        var trigger = game.State.StackItems[^1];
+        Assert.Equal(self ? "ALLY" : "SOURCE", trigger.SourceObjectId);
+        if (self) Assert.Equal("HIDDEN", Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGER_QUEUED").Event.Payload["sourceObjectId"]);
+        if (observer == Irelia) Assert.Equal(generation, trigger.FieldContext!.SourceGeneration);
+        else Assert.Equal(new ObjectBinding("ALLY", generation), trigger.UnitEvent!.Other!.Binding);
+        if (observer is Wheel or Dancer) await Pay(game);
+        await game.Top();
+        Assert.Equal(observer is Jar or Wheel ? 1 : 0, game.Events().Count(e => e.Event.Kind == "CARD_DRAWN"));
+        await game.Top();
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Hand);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task NeitherRejectedPlayNorReturningJarAsCostAloneCountsAsTargetingHim()
+    {
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create("OGN·292/298"), "JAR", Jar, "P1", "BATTLEFIELD", "BF");
+        state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        state = RadGearTestPosition.Put(state, "SPELL", Warp, "P1", "HAND");
+        // CN 357.3: another friendly unit can pay, so the target may not.
+        await RadGearTestPosition.Reject(state, "P1", new PlayCardCommand("SPELL", Warp, ["JAR"], OptionalCosts: ["RETURN_FRIENDLY_UNIT:JAR"]));
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("SPELL", Warp, ["ENEMY"], OptionalCosts: ["RETURN_FRIENDLY_UNIT:JAR"]));
+        Assert.Contains("JAR", game.State.PlayerZones["P1"].Hand);
+        Assert.Single(game.State.StackItems);
+        Assert.DoesNotContain("BATTLEFIELD_FRIENDLY_SPELL_DRAW_USED:P1:BF", game.State.UntilEndOfTurnEffects);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task WheelSeesUdyrTargetHimselfBeforeHisBoonCostDestroysHim()
+    {
+        var state = RadGearTestPosition.Put(Position(Wheel), "ALLY", "OGN·157/298", "P1", "BATTLEFIELD", "BF");
+        state = CommonTriggerTimingTests.Change(state, "ALLY", c => c with {
+            Power = 7, BoonCount = 1, Damage = 6, Tags = [.. c.Tags, CardObjectTags.Boon] });
+        var game = new Driver(state);
+        await game.Act("P1", new ActivateAbilityCommand("ALLY", "CONSUME_BOON_STUN_UNIT", ["ALLY"]));
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal("SOURCE", game.State.StackItems[^1].SourceObjectId);
+        await Pay(game);
+        await game.Top();
+        Assert.Contains("P1-D0", game.State.PlayerZones["P1"].Hand);
+        await game.Top();
+        Assert.DoesNotContain("STUNNED", game.State.CardObjects["ALLY"].UntilEndOfTurnEffects);
+        await game.Replay();
+    }
 
     [Fact]
     public async Task JarDrawsWhenItsControllerConfirmsItAsASpellTargetBeforeThatSpellResolves()

@@ -67,7 +67,8 @@ public sealed partial class CoreRuleEngine
             do { trigger = UnitEventTrigger(observation, tick, ordinal++, "TARGET_CONFIRMED"); }
             while (queue.Any(item => item.TriggerId == trigger.TriggerId)
                 || state.StackItems.Any(item => item.StackItemId == "ordered-" + trigger.TriggerId));
-            queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
+            queue.Add(trigger);
+            events.Add(RedactQueuedUnitEventSource(state, trigger, BuildTriggerQueuedEvent(trigger)));
         }
     }
 
