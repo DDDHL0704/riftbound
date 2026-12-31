@@ -180,4 +180,76 @@ public sealed class BattlefieldStepTimingTests
         Assert.True(closed < Sequence(game, "MAIN_PHASE_BEGAN"));
         await game.Replay();
     }
+
+    // CN 315.2–4, 323.7–12. In each case the same Ambush interrupts the
+    // remaining turn-start tasks. Only a battle during Hold is in the beginning phase.
+    [Theory]
+    [InlineData("CHANNEL", true)]  // Imperial Willow's Hold
+    [InlineData("DRAW", false)]   // the eighth rune makes Yi mighty
+    [InlineData("MAIN", false)]   // Frozen Gem after the normal draw
+    public async Task AmbushDeathUsesThePhaseOfTheInterruptedTask(string next, bool beginning)
+    {
+        var state = Create("OGN·280/298") with { TurnPlayerId = "P2", ActivePlayerId = "P2",
+            RunePools = new Dictionary<string, RunePool> { ["P1"] = RunePool.Empty, ["P2"] = RunePool.Empty } };
+        state = CommonTriggerTimingTests.Change(state, "OTHER", field => field with { ControllerId = null });
+        state = Place(state, "ENEMY", "P2", "MAIN_DECK");
+        state = Put(state, "ALLY", "UNL-172/219", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "SHARD", "UNL-174/219", "P1", "BASE");
+        state = Put(state, "RENGAR", "UNL-120/219", "P2", "HAND");
+        if (next == "MAIN") state = Put(state, "GEM", "UNL-074/219", "P1", "BASE");
+        if (next == "DRAW")
+        {
+            state = Put(state, "YI", "OGS·004/024", "P1", "BASE");
+            state = Put(state, "FIORA", "SFD·205/221", "P1", "LEGEND");
+            for (var i = 0; i < 6; i++) state = Put(state, "READY" + i, "UNL-R01", "P1", "BASE");
+        }
+        foreach (var id in new[] { "R1", "R2" }) state = Put(state, id, "UNL-R01", "P1", "RUNE_DECK");
+        var runes = Enumerable.Range(0, 6).Select(i => "RED" + i).ToArray();
+        foreach (var id in runes) state = Put(state, id, "UNL-R04", "P2", "BASE");
+
+        var game = new Driver(state);
+        await game.Act("P2", new EndTurnCommand());
+        Assert.Equal("BF", Assert.Single(game.State.StackItems).SourceObjectId);
+        if (!beginning)
+        {
+            await game.Top();
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            if (next == "DRAW")
+            {
+                var skill = Assert.Single(game.State.StackItems).MightySkill!;
+                Assert.Equal(("YI", 4, 8), (skill.Unit.ObjectId, skill.BeforeMight, skill.AfterMight));
+            }
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow,
+                next == "MAIN" ? ["ALLY"] : choice.LegalObjectIds.Take(1).ToArray()));
+            Assert.Equal(next == "MAIN" ? "GEM" : "FIORA", Assert.Single(game.State.StackItems).SourceObjectId);
+        }
+        await Until(game, () => game.State.PriorityPlayerId == "P2");
+        await game.TapRunes("P2", runes.Take(5));
+        await game.Act("P2", new RecycleRuneCommand(runes[5]));
+        await game.Act("P2", new PlayCardCommand("RENGAR", "UNL-120/219", [], Destination: "BATTLEFIELD:BF"));
+        await Until(game, () => game.State.FocusPlayerId != null);
+        await PassTheFocus(game);
+        Assert.Equal(next, game.State.TurnStartStep);
+        Assert.Equal(next == "MAIN" ? 2 : 1, game.State.PlayerZones["P1"].Hand.Count);
+        Assert.Equal(next == "MAIN" ? 5 : 3, CoreRuleEngine.ResolveCurrentFieldUnitPower(game.State, game.State.CardObjects["ALLY"]));
+        Assert.Equal(6, CoreRuleEngine.ResolveCurrentFieldUnitPower(game.State, game.State.CardObjects["RENGAR"]));
+        await game.Act("P2", new DeclareBattleCommand("BF", ["RENGAR"], ["ALLY"], ["COMBAT_ASSIGNMENT"]));
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(beginning, game.State.DeathLedger!.StartPhaseUnitControllers?.Contains("P1") == true);
+        Assert.Equal(beginning ? 1 : 0, game.Events().Count(e => e.Event.Kind == "TRIGGER_QUEUED"
+            && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "SHARD")));
+        if (beginning)
+        {
+            await Until(game, () => game.State.PendingRuleChoice != null);
+            await HousecleaningChoiceTests.Choose(game, "P2", "RENGAR");
+        }
+        await Until(game, () => game.State.Phase == MatchPhases.Main);
+        Assert.Equal(beginning ? null : "P2", game.State.BattlefieldStates["BF"].ControllerId);
+        Assert.Equal(beginning ? 0 : 1, game.State.PlayerScores["P2"]);
+        Assert.Equal(beginning, game.State.PlayerZones["P2"].Graveyard.Contains("RENGAR"));
+        Assert.Equal(state.PlayerZones["P1"].MainDeck.Take(beginning ? 4 : 3), game.State.PlayerZones["P1"].Hand);
+        Assert.Single(game.Events(), e => e.Event.Kind == "BATTLEFIELD_HELD");
+        Assert.Single(game.Events(), e => e.Event.Kind == "MAIN_PHASE_BEGAN");
+        await game.Replay();
+    }
 }

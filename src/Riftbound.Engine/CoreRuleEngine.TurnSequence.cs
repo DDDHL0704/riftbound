@@ -27,6 +27,13 @@ public sealed partial record DelayedResourceGain(string Id, string ControllerId,
 
 public sealed partial class CoreRuleEngine
 {
+    // CN 315.1–4. The cursor names the next task. While a chain or battle
+    // runs, START follows readying, SCORE and CHANNEL follow the two beginning
+    // steps, DRAW follows channeling, and S5_DRAW and MAIN belong to the draw.
+    private static bool IsOwnBeginningPhase(MatchState state, string controller)
+        => state.Phase == MatchPhases.TurnStart && state.TurnPlayerId == controller
+            && state.TurnStartStep is "SCORE" or "CHANNEL";
+
     private static ResolutionResult ResolveTurnStart(MatchState state, bool advanceTick = true)
     {
         var next = state with { Tick = state.Tick + (advanceTick ? 1 : 0), Phase = MatchPhases.TurnStart,

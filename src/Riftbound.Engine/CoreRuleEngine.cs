@@ -22838,7 +22838,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (stackItem.LastBreathDraw is not null) return ResolveCapturedLastBreathDraw(state, stackItem);
         var cardNo = stackItem.CardNo;
         var count = UnitDestroyedTriggerSpecRules.TryGetTrigger(cardNo, UnitDestroyedTriggerSpecRules.IsLastBreathDrawOneTrigger, out var spec)
-            ? state.Phase == MatchPhases.TurnStart && state.TurnPlayerId == stackItem.ControllerId && spec.OwnBeginningDrawCount is { } own
+            ? IsOwnBeginningPhase(state, stackItem.ControllerId) && spec.OwnBeginningDrawCount is { } own
                 ? own : spec.DrawCount.GetValueOrDefault(1) : 1;
         return ResolveLastBreathDrawStackItem(state, stackItem, count);
     }
