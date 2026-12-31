@@ -22,18 +22,23 @@ public sealed partial class CoreRuleEngine
         !IsImmediateResourceTrigger(trigger)
         && !string.Equals(trigger.EffectKind, P4ActivatedAbilityCatalog.BlueSentinelResourceAbilityEffectKind, StringComparison.Ordinal);
 
-    private static ResolutionResult CaptureDeathTriggerSources(MatchState before, ResolutionResult result)
+    private static ResolutionResult PrepareTriggerHandoff(MatchState before, ResolutionResult result)
     {
-        if (!result.Accepted) return result;
+        if (!result.Accepted || result.State.TriggerQueue.Count == 0) return result;
         var prior = before.TriggerQueue.Select(t => t.TriggerId).ToHashSet(StringComparer.Ordinal);
         var timing = before.StackItems.LastOrDefault()?.TimingContext;
         if (timing is not (TimingStates.SpellDuelOpen or TimingStates.NeutralClosed))
             timing = before.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : null;
+        var duelClosed = timing == TimingStates.SpellDuelOpen && result.Events.Any(e => e.Kind == "SPELL_DUEL_CLOSED");
         var triggers = result.State.TriggerQueue.Select(trigger => {
             var captured = CaptureDeathTriggerSource(trigger, before.CardObjects, result.State.CardObjects);
+            if (prior.Contains(captured.TriggerId)) return captured;
+            // CN 348.2：对决关闭后才结算控制权。新触发入链时按当时的窗口决定去处，不能恢复刚关闭的对决。
+            if (duelClosed)
+                return captured.TimingContext == TimingStates.SpellDuelOpen ? captured with { TimingContext = "" } : captured;
             // Post-resolution death collectors run after the old stack-local
             // inheritance pass. Preserve the same chain for their new skills.
-            return !prior.Contains(captured.TriggerId) && captured.TriggeredByEventKind == TriggerTimings.UnitDestroyed
+            return captured.TriggeredByEventKind == TriggerTimings.UnitDestroyed
                 && IsImmediateTrigger(captured) && string.IsNullOrWhiteSpace(captured.TimingContext) && timing is not null
                     ? captured with { TimingContext = timing } : captured;
         }).ToArray();
