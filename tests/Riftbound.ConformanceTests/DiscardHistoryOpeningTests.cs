@@ -22,7 +22,8 @@ public sealed class DiscardHistoryOpeningTests
         var cards = new[] { Soul, Ram, Grenade, source };
         var game = await Game.Start("discard-history", "OGN·276/298", "OGN·294/298",
             p1Roles: ("OGN·251/298", observer), p1MainCards: cards.SelectMany(n => Enumerable.Repeat(n, 3)).ToArray(),
-            catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
+            seed: Game.EarlyPairsSeed);
 
         IEnumerable<string> Hand(string no) =>
             game.State.PlayerZones["P1"].Hand.Where(id => game.State.CardObjects[id].CardNo == no);

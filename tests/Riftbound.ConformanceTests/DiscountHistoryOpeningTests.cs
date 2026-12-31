@@ -18,10 +18,12 @@ public sealed class DiscountHistoryOpeningTests
         string orianna, string sivir, int copies, bool fullPriceFirst)
     {
         var cards = new[] { orianna, sivir, Anomaly, Seal };
+        // Two copies of playsets one, three and four in the first ten draws.
         var game = await Game.Start("paid-power-discounts", "OGN·276/298", "OGN·294/298",
             p1Roles: ("OGN·263/298", "OGN·121/298"),
             p1MainCards: cards.SelectMany(n => Enumerable.Repeat(n, 3)).ToArray(),
-            catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
+            seed: 42136);
 
         IEnumerable<string> Hand(string no) =>
             game.State.PlayerZones["P1"].Hand.Where(id => game.State.CardObjects[id].CardNo == no);

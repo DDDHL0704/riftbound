@@ -17,7 +17,8 @@ public sealed class CopiedBattleScoreOpeningTests
         var roles = ("OGN·259/298", "OGN·205/298");
         var game = await Game.Start($"copied-score-{dies}", fieldNo, "OGN·294/298",
             p1Roles: roles, p1MainCards: [draven, draven, draven, song, song, song],
-            p2Roles: roles, p2MainCards: [challenger, challenger, challenger]);
+            p2Roles: roles, p2MainCards: [challenger, challenger, challenger],
+            seed: Game.EarlyPairsSeed);
         var field = game.Battlefield("P1", fieldNo);
         IEnumerable<string> Hand(string player, string no) =>
             game.State.PlayerZones[player].Hand.Where(id => game.State.CardObjects[id].CardNo == no);

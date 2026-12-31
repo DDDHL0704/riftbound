@@ -19,7 +19,8 @@ public sealed class KaynHistoryOpeningTests
         var roles = ("SFD·185/221", "SFD·148/221");
         var game = await Game.Start("kayn-immunity", "OGN·276/298", "OGN·294/298", p1Roles: roles, p2Roles: roles,
             catalog: await OfficialCardCatalog.LoadRuntimeAsync(), p1MainCards: [kayn, kayn, kayn, Ready, Ready, Ready, Hit, Hit, Hit],
-            p2MainCards: [Song, Song, Song]);
+            p2MainCards: [Song, Song, Song],
+            seed: Game.EarlyPairsSeed);
         IEnumerable<string> Hand(string player, string no) => game.State.PlayerZones[player].Hand
             .Where(id => game.State.CardObjects[id].CardNo == no);
         CardObjectState[] Runes(string player) => game.State.PlayerZones[player].Base.Select(id => game.State.CardObjects[id])

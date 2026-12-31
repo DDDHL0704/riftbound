@@ -21,7 +21,8 @@ public sealed class InspireResolutionOpeningTests
     {
         var game = await Game.Start($"inspire-{react}-{reply}", "OGN·276/298", "OGN·294/298",
             p1Roles: ("OGN·253/298", Darius), p1MainCards: [Unit, Unit, Unit, Spell, Spell, Spell, Reaction, Reaction, Reaction],
-            p2Roles: ("UNL-189/219", "UNL-082/219"), p2MainCards: [Counter, Counter, Counter, Take, Take, Take]);
+            p2Roles: ("UNL-189/219", "UNL-082/219"), p2MainCards: [Counter, Counter, Counter, Take, Take, Take],
+            seed: Game.EarlyPairsSeed);
         string? Hand(string player, string no) =>
             game.State.PlayerZones[player].Hand.FirstOrDefault(id => game.State.CardObjects[id].CardNo == no);
         CardObjectState[] Ready(string player) => game.State.PlayerZones[player].Base.Select(id => game.State.CardObjects[id])

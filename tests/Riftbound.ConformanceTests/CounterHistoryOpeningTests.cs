@@ -16,10 +16,12 @@ public sealed class CounterHistoryOpeningTests
     [InlineData(true, 3)]
     public async Task CounteredSpellsCountForSandsAndGuardAndSpendTheNextSpellBonus(bool counterFirst, int damage)
     {
+        // Two Traps from the fourth playset and both opposing counters by turn six.
         var game = await Game.Start("counter-history", "OGN·276/298", "OGN·294/298",
             p1Roles: ("SFD·185/221", Draven), p2Roles: ("UNL-189/219", "UNL-082/219"),
             p1MainCards: [Tome, Tome, Tome, Guard, Guard, Guard, Ray, Ray, Ray, Trap, Trap, Trap],
-            p2MainCards: [Sands, Sands, Sands, Deny, Deny, Deny], catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            p2MainCards: [Sands, Sands, Sands, Deny, Deny, Deny], catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
+            seed: 1669);
         IEnumerable<string> Hand(string player, string no) => game.State.PlayerZones[player].Hand
             .Where(id => game.State.CardObjects[id].CardNo == no);
         CardObjectState[] Ready(string player) => game.State.PlayerZones[player].Base.Select(id => game.State.CardObjects[id])

@@ -19,7 +19,8 @@ public sealed class StandbyHistoryOpeningTests
     {
         var game = await Game.Start("hidden-history", "OGN·276/298", "OGN·297/298", p1Roles: (legend, "RAD·109/167"),
             p1MainCards: [Monk, Monk, Monk, Ally, Ally, Ally, Cub, Cub, Cub], p2Roles: ("UNL-189/219", "UNL-082/219"),
-            p2MainCards: [Study, Study, Study], catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            p2MainCards: [Study, Study, Study], catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
+            seed: Game.EarlyPairsSeed);
         IEnumerable<string> Hand(string player, string no) => game.State.PlayerZones[player].Hand
             .Where(id => game.State.CardObjects[id].CardNo == no);
         IEnumerable<string> Runes(string player) => game.State.PlayerZones[player].Base

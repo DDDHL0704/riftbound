@@ -18,7 +18,8 @@ public sealed class ExhaustionHistoryOpeningTests
         string[] allies = ["OGN·210/298", "OGN·096/298", "OGN·216/298", "SFD·155/221"];
         var game = await Game.Start("simultaneous-taps", "OGN·276/298", "OGN·294/298",
             p1Roles: ("RAD·151/167", singer), p1MainCards: allies.SelectMany(n => Enumerable.Repeat(n, 3)).ToArray(),
-            catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
+            seed: Game.EarlyPairsSeed);
         IEnumerable<string> Hand() => game.State.PlayerZones["P1"].Hand.Where(id => allies.Contains(game.State.CardObjects[id].CardNo));
         CardObjectState[] Runes() => game.State.PlayerZones["P1"].Base.Select(id => game.State.CardObjects[id])
             .Where(c => !c.IsExhausted && c.Tags.Contains(CardObjectTags.RuneCard)).ToArray();
