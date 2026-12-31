@@ -113,25 +113,14 @@ public sealed class RadExclusiveEquipmentTests
         await game.Act("P1", new MoveUnitCommand("UNIT", "BATTLEFIELD:BF", "BATTLEFIELD:OTHER", ["ROAM"]));
         await Choose(game, mode);
         var generation = game.State.CardObjects["UNIT"].ObjectGeneration;
+        var afterOpening = game.Fork();
         await game.Act("P1", new PlayCardCommand("RECALL", "OGN·104/298", ["UNIT"]));
         await game.Top();
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand);
         Assert.True(game.State.CardObjects["UNIT"].ObjectGeneration > generation);
         Assert.DoesNotContain(CardObjectTags.UnitCard, game.State.CardObjects["UNIT"].Tags);
-        Assert.True(CoreRuleEngine.TryReadBattleResponseDeclarationContext(game.State, "OTHER", out var battle));
-        Assert.Equal(generation, Assert.Single(battle.PublicObjectBindings!, b => b.ObjectId == "UNIT").Generation);
-        const string prefix = "BATTLE_RESPONSE_DECLARATION_CONTEXT:";
-        foreach (var forgedGeneration in new long?[] { null, game.State.CardObjects["UNIT"].ObjectGeneration,
-            game.State.CardObjects["UNIT"].ObjectGeneration + 1 })
-        {
-            var bindings = battle.PublicObjectBindings!.Where(b => b.ObjectId != "UNIT").ToList();
-            if (forgedGeneration is { } value) bindings.Add(new("UNIT", value));
-            var forgedBattle = battle with { PublicObjectBindings = bindings };
-            var marker = prefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(forgedBattle)));
-            var forged = game.State with { UntilEndOfTurnEffects = game.State.UntilEndOfTurnEffects
-                .Where(e => !e.StartsWith(prefix, StringComparison.Ordinal)).Append(marker).ToArray() };
-            Assert.Contains("invalid battle response declaration", OfficialInsightAndSpellLockTests.Errors(forged));
-        }
+        // CN 309, 323.7–13, 340.2, 466.2.c: recall removed the only attacker before roles existed.
+        Assert.False(CoreRuleEngine.TryReadBattleResponseDeclarationContext(game.State, "OTHER", out _));
         Assert.Single(game.State.StackItems);
         var firstEvent = game.Events().Length;
         await game.Top();
@@ -139,7 +128,31 @@ public sealed class RadExclusiveEquipmentTests
         Assert.DoesNotContain(game.Events().Skip(firstEvent), e => e.Event.Kind == "DAMAGE_APPLIED");
         Assert.Equal(mode == "DRAW", game.State.PlayerZones["P1"].Hand.Contains("P1-DRAW-1"));
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "SPELL_DUEL_STARTED" or "BATTLE_ROLES_ESTABLISHED");
         await game.Replay();
+
+        // Once the duel opens, recall must preserve the generation recorded at declaration.
+        await afterOpening.Top();
+        Assert.True(afterOpening.State.SpellDuelState.IsActive);
+        await afterOpening.Act("P1", new PlayCardCommand("RECALL", "OGN·104/298", ["UNIT"]));
+        await afterOpening.Top();
+        Assert.Contains("UNIT", afterOpening.State.PlayerZones["P1"].Hand);
+        Assert.True(afterOpening.State.CardObjects["UNIT"].ObjectGeneration > generation);
+        Assert.True(CoreRuleEngine.TryReadBattleResponseDeclarationContext(afterOpening.State, "OTHER", out var battle));
+        Assert.Equal(generation, Assert.Single(battle.PublicObjectBindings!, b => b.ObjectId == "UNIT").Generation);
+        const string prefix = "BATTLE_RESPONSE_DECLARATION_CONTEXT:";
+        foreach (var forgedGeneration in new long?[] { null, afterOpening.State.CardObjects["UNIT"].ObjectGeneration,
+            afterOpening.State.CardObjects["UNIT"].ObjectGeneration + 1 })
+        {
+            var bindings = battle.PublicObjectBindings!.Where(b => b.ObjectId != "UNIT").ToList();
+            if (forgedGeneration is { } value) bindings.Add(new("UNIT", value));
+            var forgedBattle = battle with { PublicObjectBindings = bindings };
+            var marker = prefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(forgedBattle)));
+            var forged = afterOpening.State with { UntilEndOfTurnEffects = afterOpening.State.UntilEndOfTurnEffects
+                .Where(e => !e.StartsWith(prefix, StringComparison.Ordinal)).Append(marker).ToArray() };
+            Assert.Contains("invalid battle response declaration", OfficialInsightAndSpellLockTests.Errors(forged));
+        }
+        await afterOpening.Replay();
     }
 
     [Fact]

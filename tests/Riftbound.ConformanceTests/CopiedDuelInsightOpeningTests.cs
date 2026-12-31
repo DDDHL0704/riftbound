@@ -117,16 +117,15 @@ public sealed class CopiedDuelInsightOpeningTests(ITestOutputHelper output)
     {
         using var fixture = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "copied-duel-insight-openings.json")));
         var row = fixture.RootElement.GetProperty("branches").EnumerateArray().Single(b => b.GetProperty("songs").GetInt32() == songs);
-        var run = new Opening(songs, format); var entries = row.GetProperty("acceptedCommands").EnumerateArray().ToArray();
-        for (var i = 0; i < entries.Length; i++)
-        {
-            var command = GameCommandJsonMapper.Map(entries[i].GetProperty("rawCommand"));
-            if (i == 6 || command is AssembleEquipmentCommand or MoveUnitCommand or PlayCardCommand { CardNo: "UNL-079/219" or "SFD·059/221" }) await run.Cold();
-            await run.Submit(entries[i].GetProperty("playerId").GetString()!, command);
-        }
+        var run = new Opening(songs, format);
+        await CopiedDuelInsightOpening.Play(row, () => run.State, run.Submit, run.Cold);
         Assert.Equal(songs == 1 ? 36 : 49, run.Frame().Commands.Count);
         Assert.Equal(songs + 1, run.State.TriggerQueue.Count); Assert.Equal(songs, run.State.TriggerQueue.Count(t => t.InsightContext?.Origin is not null));
         Assert.Equal(row.GetProperty("host").GetString(), run.State.TriggerQueue[0].SourceObjectId);
+        var duel = Assert.Single(run.Events(), e => e.Tick == run.State.Tick && e.Event.Kind == "SPELL_DUEL_STARTED");
+        var source = run.State.TriggerQueue[0].SourceObjectId;
+        Assert.Equal(Enumerable.Range(0, songs + 1).Select(ordinal => StackObjectRules.TriggerId("insight-duel",
+            duel.Tick, new { index = duel.Order, source, ordinal })).Order(), run.State.TriggerQueue.Select(t => t.TriggerId).Order());
         return run;
     }
     internal sealed class Opening : IMatchJournal

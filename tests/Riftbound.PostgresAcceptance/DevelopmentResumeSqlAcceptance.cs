@@ -76,6 +76,11 @@ internal static class DevelopmentResumeSqlAcceptance
 
             var baseline = seeded.State with { RoomId = resumedRoom, RuleInputs = RuleInputIdentity.Current };
             await store.CreateResumeBaselineAsync(originalRoom, baseline, default);
+            // A copied baseline still uses the original full prompt format until the first new command.
+            var copied = await recoveries.LoadAsync(resumedRoom, default);
+            Check(copied is { IsConsistent: true } && copied.PlayerViews.Count == 2
+                && copied.PlayerViews.Values.All(view => view.Prompt?.Inspection is not null),
+                "Cold recovery lost a full prompt on the copied baseline.");
             var registry = NewRegistry();
             var resumed = await registry.CreateDevelopmentResumeAsync(resumedRoom, baseline, default);
             Check(resumed.HasPassword && (await players.ReadRoomMetadataAsync(resumedRoom, default)).Lock is not null,

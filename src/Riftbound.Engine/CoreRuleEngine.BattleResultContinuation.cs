@@ -20,9 +20,24 @@ public sealed record BattleResultContinuation(string BattlefieldId, string Attac
     public bool AttackerRecalledByBattleCleanup { get; init; }
 }
 
+public sealed partial record MatchState
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ObjectBinding>? BattleWinnersThisTurn { get; init; }
+}
+
 public sealed partial class CoreRuleEngine
 {
     internal const string CleanupRecallNoResultReason = "BATTLE_CLEANUP_ATTACKER_RECALL";
+
+    private static ResolutionResult CollectActionEffects(MatchState state, ResolutionResult result, int roleEventOffset = 0)
+    {
+        var collected = CollectResolutionEffects(state, result, roleEventOffset);
+        var pending = ConfirmCollectedTriggers(state, collected);
+        var ended = AdvanceEndStep(state, pending, roleEventOffset);
+        var advanced = AdvanceTurnStartSequence(state, ended, roleEventOffset);
+        return FinishResolutionEffects(state, collected, advanced);
+    }
 
     private static ResolutionResult CollectResolutionEffects(MatchState state, ResolutionResult result, int roleEventOffset = 0)
     {
@@ -55,8 +70,9 @@ public sealed partial class CoreRuleEngine
             result = QueueSivirRuneRecycles(result);
             result = QueueRecycledCardBoons(result);
             result = QueueReflexiveDuels(RecordDeathObservers(state, RecordDelayedDestruction(state, RecordDamageDestruction(state, RecordAttachmentObservers(state, RecordMovementObservers(ApplyNestedDestructionContinuations(result)))))));
+            result = QueueInsightEventTriggers(FinalizeTokenDepartures(state, result), roleEventOffset);
             var collected = QueueTempered(state, RecordDrawTriggers(state, ResolveImmediateResourceTriggers(state, ApplyFriendlyEquipmentStaticPowerRecompute(
-                QueueUnitEntryTriggers(state, QueueCreatedTokenReady(QueueReflexiveCopies(QueueBattlefieldReturnTriggers(QueueDeathRevealTriggers(QueueInsightEventTriggers(FinalizeTokenDepartures(state, result)))))))))));
+                QueueUnitEntryTriggers(state, QueueCreatedTokenReady(QueueReflexiveCopies(QueueBattlefieldReturnTriggers(QueueDeathRevealTriggers(result)))))))));
             // New field objects need their current incarnation before role and
             // Mighty observers capture bindings. The final pass is idempotent
             // and also binds stack items created by those observers.
@@ -82,14 +98,22 @@ public sealed partial class CoreRuleEngine
             collected = BindDeckConfirmationOrder(state, collected);
             // CN 317.2.f: retire the resolved skill before expiry clears its grant and consumption.
             collected = RecordUnitEventTurnPlayHistory(state, collected);
-            var completed = RecordCardPlayHistory(state, RefreshRuleDerivedKeywordLayers(ApplyObjectContinuity(state,
-                PrepareTriggerConfirmation(AdvanceTurnStartSequence(AdvanceEndStep(AdvanceObservedDeckPlays(PrepareTriggerConfirmation(PublishPendingTriggers(PrepareTriggerHandoff(state,
-                    RecordCombatMightSourceLocations(state, RecordDistributionSourceLocations(state, collected))))))))))));
-            // Checked target intents may become confirmed while earned skills
-            // are published. Observe those selections before opening responses.
-            completed = QueueSelfActionObservers(collected.State, completed);
-            return RecordArmamentAttachmentTurnHistory(state, NormalizeTurnEffectMarkers(StampNewTriggerQueueTimes(state,
-                RecordUnitEventSourceFacts(state, RecordEnemyUnitTargets(state, RecordBattlefieldScoringActions(PrepareTriggerConfirmation(PublishPendingTriggers(completed))))))));
+            return collected;
+    }
+
+    private static ResolutionResult ConfirmCollectedTriggers(MatchState state, ResolutionResult collected)
+        => AdvanceObservedDeckPlays(PrepareTriggerConfirmation(PublishPendingTriggers(PrepareTriggerHandoff(state,
+            RecordCombatMightSourceLocations(state, RecordDistributionSourceLocations(state, collected))))));
+
+    private static ResolutionResult FinishResolutionEffects(MatchState state, ResolutionResult collected, ResolutionResult advanced)
+    {
+        var completed = RecordCardPlayHistory(state, RefreshRuleDerivedKeywordLayers(ApplyObjectContinuity(state,
+            PrepareTriggerConfirmation(advanced))));
+        // Checked target intents may become confirmed while earned skills
+        // are published. Observe those selections before opening responses.
+        completed = QueueSelfActionObservers(collected.State, completed);
+        return RecordArmamentAttachmentTurnHistory(state, NormalizeTurnEffectMarkers(StampNewTriggerQueueTimes(state,
+            RecordUnitEventSourceFacts(state, RecordEnemyUnitTargets(state, RecordBattlefieldScoringActions(PrepareTriggerConfirmation(PublishPendingTriggers(completed))))))));
     }
 
     // MatchState uses a sorted set of turn markers when deserializing. Publish
@@ -241,6 +265,11 @@ public sealed partial class CoreRuleEngine
         {
             PlayerZones = zones, CardObjects = cards, ObjectLocations = ReconcileObjectLocations(resultState.ObjectLocations, zones),
             PendingBattleResult = continuation, TriggerQueue = resultState.TriggerQueue.Concat(queued).ToArray(),
+            // CN 468.3.c, 124, 446.1. Each survivor inherits the win, even before
+            // gaining a first-win ability. Capture all current skills before recording it.
+            BattleWinnersThisTurn = winner is null ? resultState.BattleWinnersThisTurn
+                : (resultState.BattleWinnersThisTurn ?? []).Union((winner == attacker ? liveAttackers : liveDefenders)
+                    .Select(id => new ObjectBinding(id, resultState.CardObjects[id].ObjectGeneration))).ToArray(),
             UntilEndOfTurnEffects = scoreObservations.Aggregate(resultState.UntilEndOfTurnEffects,
                 (effects, captured) => AddUntilEndOfTurnEffect(effects, captured.UsedMarker)),
             TimingState = TimingStates.NeutralClosed, FocusPlayerId = null, PriorityPlayerId = null,
@@ -326,7 +355,7 @@ public sealed partial class CoreRuleEngine
             state = state with { UntilEndOfTurnEffects = state.UntilEndOfTurnEffects
                 .Where(effect => effect != BattlefieldTaskMarkers.BattleSkipped(continuation.BattlefieldId)
                     && effect != BattlefieldTaskMarkers.SpellDuelCompleted(continuation.BattlefieldId)).ToArray() };
-        // CN 468.7.c, 323.4/9: collect expiry deaths and their triggers before StartDuelAfterChain checks the next battle.
+        // CN 468.7.c, 323.4/9: collect expiry deaths and their triggers before checking the next battle.
         return Rebuild(state, events);
 
         ResolutionResult Rebuild(MatchState next, IReadOnlyList<GameEvent> allEvents)

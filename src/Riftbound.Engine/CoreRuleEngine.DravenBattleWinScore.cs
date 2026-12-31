@@ -43,12 +43,14 @@ public sealed partial class CoreRuleEngine
                 || !resultState.PlayerZones.TryGetValue(winnerPlayerId, out var zones) || !zones.Battlefields.Contains(id)
                 || !resultState.ObjectLocations.TryGetValue(id, out var location)
                 || location.Zone != "BATTLEFIELD" || location.BattlefieldObjectId != battlefieldId) continue;
+            var unit = new ObjectBinding(id, card.ObjectGeneration);
+            if (resultState.BattleWinnersThisTurn?.Contains(unit) == true) continue;
             // CN 383.1.b, 479.3.c: one first win for the unit, one trigger for each
             // skill it has at that moment. Only apply the shared marker after capture.
             foreach (var text in AttachedRuleTextRules.Instances(resultState, card))
             {
                 if (!IsDravenBattleWinScorePrinting(text.CardNo)) continue;
-                var context = new DravenBattleWinScoreContext(new(id, card.ObjectGeneration), text.CardNo,
+                var context = new DravenBattleWinScoreContext(unit, text.CardNo,
                     winnerPlayerId, battlefieldId, resultTick, role, resultState.TurnNumber) { Origin = text.Origin };
                 var marker = DravenBattleWinScoreUsedMarker(context);
                 if (resultState.UntilEndOfTurnEffects.Contains(marker, StringComparer.Ordinal)) continue;

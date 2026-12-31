@@ -164,6 +164,8 @@ public sealed class RadFirstPermanentBattlefieldTests
     {
         const string gear = "RAD·108/167";
         var state = Put(Position(), "OTHER", "OGN·294/298", "BATTLEFIELD", "OTHER");
+        // The equipment can deploy on either field. Only BF is controlled for the next unit.
+        state = CommonTriggerTimingTests.Change(state, "OTHER", field => field with { ControllerId = null });
         state = Put(state, "GEAR", gear, "HAND");
         var game = new Driver(Put(state, "BASE-GEAR", "RAD·012/167", "HAND"));
         var baseGear = PlayRequirement(game, "BASE-GEAR");

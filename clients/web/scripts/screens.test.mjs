@@ -102,6 +102,48 @@ test("a tournament's page says when it stands as it was read before", async (t) 
   page.close();
 });
 
+test("when the time to be back at a tournament's table runs out, the page asks whether there is still a way in", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 0 });
+  const table = { tournamentId: "C", round: 1, table: 1, attempt: 1, roomId: "RB-1", opponent: "bob", entered: true };
+  const detail = (disconnectDeadline) => ({ tournament: CUP, pairings: [], standings: [], entrants: [], myMatch: disconnectDeadline && { ...table, disconnectDeadline } });
+  const soon = new Date(3000).toISOString();
+  /** The time in the row, and what it does as it ends. */
+  const clockOf = (row) => {
+    const call = run(row.type, row.props);
+    const { type, props } = call.parts().find((x) => x.type.name === "Countdown");
+    call.close();
+    const clock = run(type, props);
+    t.after(() => clock.close());
+    return clock;
+  };
+  const passes = async (ms) => (flushSync(() => t.mock.timers.tick(ms)), await settle());
+  // The first answer after the end still has the table, the browser's clock being ahead: it is not asked again and again.
+  const answers = [detail(soon), detail(soon), detail(null)];
+  const reads = t.mock.method(client, "getTournament", async () => answers.shift());
+  const page = run(ui.TournamentPage, { id: "C", state: { ...client.state, handle: "ann" }, onClose() {} });
+  t.after(() => page.close());
+  const row = () => page.parts().find((x) => x.type.name === "TournamentCall");
+  await settle();
+  const { type, props } = row();
+  clockOf(row());
+  await passes(2000);
+  assert.equal(reads.mock.callCount(), 1);
+  await passes(1000);
+  await passes(5000);
+  assert.deepEqual([reads.mock.callCount(), Boolean(row())], [2, true]);
+  for (const heard of client.signedInListeners) heard();
+  await settle();
+  assert.deepEqual([reads.mock.callCount(), row()], [3, undefined]);
+
+  // In the lobby and beside a game that is watched, it is the player's own table that is read again.
+  const own = t.mock.method(client, "checkTournament", async () => {});
+  clockOf({ type, props: { target: { ...props.target, disconnectDeadline: new Date(Date.now() + 1000).toISOString() } } });
+  assert.equal(own.mock.callCount(), 0);
+  await passes(1000);
+  await passes(5000);
+  assert.equal(own.mock.callCount(), 1);
+});
+
 test("a report takes as many characters as it counts, an emoji being one and the space around it none", () => {
   const panel = run(ui.ReportPanel, { onClose() {} });
   const type = (value) => {

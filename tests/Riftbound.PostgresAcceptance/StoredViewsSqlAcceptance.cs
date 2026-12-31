@@ -42,6 +42,11 @@ internal static class StoredViewsSqlAcceptance
             await Act(first, new MulliganCommand([]));
             await Act(first == alice ? bob : alice, new MulliganCommand([]));
             await StoredOnce();
+            Check(await Scalar("""
+                select count(*) from action_prompts where match_id=@room and payload->>'rebuildDisplay'='true'
+                    and payload ? 'candidates' and payload ? 'promptId' and payload ? 'snapshotTick'
+                    and not (payload ?| array['view','contract','objectContexts','inspection','serverFlow'])
+                """) == 2, "Both seats must keep the original validation inputs without storing display projections.");
 
             // A long game: both players only end their turns, so the store sees nothing but real accepted steps.
             for (var turn = 0; turn < 20; turn++) await PassTurn();
@@ -186,6 +191,9 @@ internal static class StoredViewsSqlAcceptance
                     Check(JsonSerializer.Serialize(cold.SnapshotFor(player)) == JsonSerializer.Serialize(snapshot)
                         && JsonSerializer.Serialize(cold.PromptFor(player)) == JsonSerializer.Serialize(live.PromptFor(player)),
                         $"{moment}: a restart changed what {player} sees.");
+                    Check(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(frame.PlayerViews[player].Prompt, JsonSerializerOptions.Web),
+                        JsonSerializer.SerializeToElement(live.PromptFor(player), JsonSerializerOptions.Web)),
+                        $"{moment}: the stored and rebuilt prompt differs from the live prompt for {player}.");
                 }
                 return frame;
             }
