@@ -27,6 +27,7 @@ const ids = (list: unknown) => (Array.isArray(list) ? list.map(text) : []);
 /**
  * With several units on a side the damage is dealt out only after the battle was declared, and comes later. Who fought is
  * told at the end of the battle, that is with the damage; one without any might deals none, and nothing is told of it.
+ * One that left before it came to blows (驭风而行) is named there all the same.
  */
 function clashesIn(events: GameEvent[]): Clash[] {
   const blows = events.filter(isBlow);
@@ -34,13 +35,20 @@ function clashesIn(events: GameEvent[]): Clash[] {
     if (kind !== "BATTLE_CLEANUP_COMPLETED") return [];
     const battle = (payload?.continuation ?? {}) as Record<string, unknown>;
     const field = text(battle.battlefieldId);
+    const stood = new Set([
+      ...ids(battle.survivingAttackerObjectIds),
+      ...ids(battle.survivingDefenderObjectIds),
+      ...blows.flatMap(({ payload: p = {} }) => (p.battlefieldId === field ? [text(p.sourceObjectId), text(p.targetObjectId)] : [])),
+      ...events.flatMap((e) => (e.kind === "UNIT_RECALLED_TO_BASE" && e.payload?.battlefieldId === field ? [text(e.payload.targetObjectId)] : [])),
+    ]);
     const sides = [ids(battle.attackerObjectIds), ids(battle.defenderObjectIds)].map((side) =>
-      side.map((id) => {
+      side.filter((id) => stood.has(id)).map((id) => {
         const taken = blows.map((e) => e.payload!).filter((p) => p.targetObjectId === id && p.battlefieldId === field);
         const sum = (key: string) => taken.reduce((n, p) => n + Math.max(Number(p[key]) || 0, 0), 0);
         return { id, damage: sum("damage"), kept: sum("preventedDamage") };
       }),
     );
+    if (sides.some((side) => !side.length)) return [];
     const fighters = sides.flatMap((side) => side.map((f) => ({ ...f, spared: side.every((s) => !s.damage && !s.kept) })));
     return [{ field, fighters }];
   });

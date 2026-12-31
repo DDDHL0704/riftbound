@@ -2,7 +2,7 @@ import type { GameEvent, Snapshot } from "../../../game/types";
 import { byOid, centre } from "../../Stage";
 import { MEET } from "../battle/charge";
 import { still } from "../board";
-import { tellEvent } from "../gpu";
+import { soundEvent, tellEvent } from "../gpu";
 import type { Kind } from "../kind";
 import type { Scene } from "../kit";
 import type { Moments } from "../plan";
@@ -12,7 +12,7 @@ import { LANDS, noPointsComing, pointsSent } from "./score";
 
 type Point = { x: number; y: number };
 
-/** Seconds after the two sides met: the light that takes the battlefield does not run over that. */
+/** Seconds after the two sides met: the light that takes the battlefield does not run over that. It is heard when it would be without. */
 const AFTER_CLASH = 0.12;
 
 /** Battlefields that are conquered or held, and points on their way to the score. */
@@ -33,6 +33,7 @@ export class Conquests implements Kind {
       const place = (id: string) => () => fieldBox(scene, id) ?? fields.get(id)!;
       for (const { event, field, mine, held } of taken) {
         const tell = () => this.tell(event);
+        if (fought.has(field)) this.sound(scene, event);
         if (place(field)()) scene.layer.play(held ? new Guard(scene, place(field), mine, tell) : new Pillar(scene, place(field), mine, tell, fought.has(field) ? MEET + AFTER_CLASH : 0));
         else this.tell(event, false);
       }
@@ -56,6 +57,18 @@ export class Conquests implements Kind {
     for (const event of this.due.keys()) this.tell(event, false);
   }
 
+  private sound({ layer }: Scene, event: GameEvent) {
+    const at = layer.now + MIDDLE;
+    layer.play({
+      frame: (now) => {
+        if (now < at) return true;
+        if (this.due.has(event)) soundEvent(event);
+        return false;
+      },
+      end() {},
+    });
+  }
+
   private send(p: Points) {
     pointsSent(p.player, p.amount);
     // Should the frames stop coming, the score is right all the same.
@@ -68,10 +81,12 @@ export class Conquests implements Kind {
     this.tell(p.event);
   }
 
-  /** Its stamp, number and sound: once, now. */
+  /** Its stamp, number and sound: once, now. A stamp that nobody sees would still be up as the page is back. */
   private tell(event: GameEvent, lit = true) {
     const from = this.due.get(event) ?? null;
-    if (this.due.delete(event)) tellEvent(event, lit, from);
+    if (!this.due.delete(event)) return;
+    if (document.hidden) soundEvent(event);
+    else tellEvent(event, lit, from);
   }
 }
 

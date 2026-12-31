@@ -1,6 +1,6 @@
 import type { Snapshot } from "../../../game/types";
 import { boxOf, unitOn } from "../../Stage";
-import { still } from "../board";
+import { lies, still } from "../board";
 import type { Kind } from "../kind";
 import { rand, times, type Box, type Scene } from "../kit";
 import type { Rgb } from "../layer";
@@ -23,12 +23,16 @@ type Met = { stood: Stood[]; at: Box; wide: number; power: number };
 
 /** Two sides that run into each other, and the units that fall: they break to pieces. */
 export class Fallen implements Kind {
+  /** Those whose likeness is still at it, while the cards themselves are back in the base unseen. */
+  private away = new Set<Charge>();
+
   constructor(private neighbours: Neighbours) {}
 
-  before(plans: Moments[], _was: Snapshot, _now: Snapshot, scene: Scene | null) {
+  before(plans: Moments[], was: Snapshot, _now: Snapshot, scene: Scene | null) {
     this.neighbours.before(scene);
     const rows: Rows = new Map();
-    const met = plans.flatMap((p) => p.clashes).flatMap(({ fighters }) => meet(scene, fighters) ?? []);
+    // Only those that stand there: several steps can come at once, and one of them may have brought a unit there.
+    const met = plans.flatMap((p) => p.clashes).flatMap(({ field, fighters }) => meet(scene, fighters.filter((f) => lies(was, f.id) === field)) ?? []);
     const reach = new Map(met.flatMap((m) => m.stood.map((s) => [s.id, s.reach])));
     const fallen = plans.flatMap((p) => p.fallen);
     const cards = fallen.flatMap((id) => {
@@ -72,6 +76,15 @@ export class Fallen implements Kind {
     };
   }
 
+  /** No unit may be there without being seen as the player reaches for the cards, or has to choose among them. */
+  used() {
+    for (const charge of this.away) charge.land();
+    this.away.clear();
+  }
+  asked() {
+    this.used();
+  }
+
   /** One that does not fall runs at the others as well, and it is seen what that did to it. */
   private stand(scene: Scene, { id, el, box, card, reach, side, damage, kept, spared }: Stood) {
     const now = unitOn(id);
@@ -79,6 +92,7 @@ export class Fallen implements Kind {
     if (!now || (now !== el && !card)) return;
     const charge = new Charge(scene, now, now === el ? null : card, box, reach);
     scene.layer.play(charge);
+    if (now !== el) this.away.add(charge);
     if (damage || kept || spared) scene.layer.play(new Blow(scene, () => charge.at(), side, damage, kept, MEET));
   }
 }

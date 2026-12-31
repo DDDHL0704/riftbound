@@ -60,18 +60,22 @@ function draw(board) {
   for (const [id, zone] of lies) if (!units.has(id)) units.set(id, unit(id, zone, null, Number(id.at(-1)) + (zone === "B-FIELD" ? 4 : 0)));
 }
 
-/** Plays a recording up to its `nth` battle and that one with all it brings; what is seen of it, and when, in seconds after the board changed. */
-function battle(name, nth = 0) {
+/**
+ * Plays a recording up to its `nth` battle and that one with all it brings (`during`: in each frame); what is seen of it, and when, in
+ * seconds after the board changed. Nothing without such a battle. `behind`: the page shows all that led to it at once.
+ */
+function battle(name, nth = 0, during = () => {}, behind = false) {
   const [first, ...steps] = JSON.parse(readFileSync(new URL(`../src/dev/recorded/${name}.json`, import.meta.url), "utf8"));
   units.clear();
   let board = { snapshot: first.snapshot, prompt: first.prompt };
   draw(board);
-  const playing = [], seen = [], whose = new WeakMap();
+  const playing = [], seen = [], last = {}, whose = new WeakMap();
   const layer = {
     now: 0,
     spare: false,
     speck() {},
     draw(look) {
+      last[look] = layer.now;
       if (!seen.some(([l]) => l === look)) seen.push([look, layer.now]);
     },
     play(effect, { by } = {}) {
@@ -90,13 +94,20 @@ function battle(name, nth = 0) {
       frame(layer.now);
     }
   };
+  let [missed, waiting] = [[], board];
   for (const { events, change } of steps) {
-    const next = merge(board, change);
-    const plans = [planMoments(events, "你", () => undefined)];
+    const next = (waiting = merge(waiting, change));
+    const plan = planMoments(events, "你", () => undefined);
+    const plans = [...missed, plan];
+    if (behind && !plan.clashes.length) {
+      missed = plans;
+      continue;
+    }
+    missed = [];
     const before = new Map(units);
     const start = battles.before(plans, board.snapshot, next.snapshot, scene);
     draw((board = next));
-    if (!plans[0].clashes.length || nth-- > 0) continue;
+    if (!plan.clashes.length || nth-- > 0) continue;
     start(scene);
     const kinds = playing.map((e) => e.constructor.name).sort();
     const breaking = playing.filter((e) => e.constructor.name === "Shatter").map((e) => e.begun);
@@ -105,10 +116,11 @@ function battle(name, nth = 0) {
     const atStart = hidden();
     let shownAt = 0;
     run(4, (now) => {
+      during(now, battles);
       way.push([now, Object.fromEntries([...units].map(([id, el]) => [id, el.getBoundingClientRect().y]))]);
       if (hidden().length) shownAt = now;
     });
-    return { clashes: plans[0].clashes, kinds, breaking, seen: Object.fromEntries(seen), way, jolts, before, hidden: atStart, shownAt, after: { playing: playing.length, cards: cards.size, hidden: hidden(), moved: [...units.values()].filter((el) => el.style.transform).length } };
+    return { clashes: plan.clashes, kinds, breaking, seen: Object.fromEntries(seen), last, way, jolts, before, hidden: atStart, shownAt, after: { playing: playing.length, cards: cards.size, hidden: hidden(), moved: [...units.values()].filter((el) => el.style.transform).length } };
   }
 }
 const nothingLeft = { playing: 0, cards: 0, hidden: [], moved: 0 };
@@ -131,7 +143,7 @@ test("as the server sends it: who fights at a battlefield and what that does to 
 });
 
 test("a unit that takes no damage because others took it all was not run into in vain, and one that all is kept from is hurt by none of it", () => {
-  const battle = { battlefieldId: "f", attackerObjectIds: ["a"], defenderObjectIds: ["b", "c", "d"] };
+  const battle = { battlefieldId: "f", attackerObjectIds: ["a"], defenderObjectIds: ["b", "c", "d"], survivingAttackerObjectIds: ["a"], survivingDefenderObjectIds: ["c", "d"] };
   const blow = (sourceObjectId, targetObjectId, damage, rest = {}) => ["DAMAGE_APPLIED", { sourceObjectId, targetObjectId, damage, combatRole: "ATTACKER", battlefieldId: "f", ...rest }];
   const plan = (...events) => planMoments(events.map(([kind, payload]) => ({ kind, description: "", payload })), "me", () => undefined);
   const { clashes } = plan(blow("a", "b", 3), blow("a", "c", 0, { preventedDamage: 2 }), ["BATTLE_CLEANUP_COMPLETED", { continuation: battle }]);
@@ -191,4 +203,33 @@ test("as the server sends it: one that is run into by a unit without might is no
 
 test("those that fall run at the others as well, and break as they meet, not before", () => {
   for (const [nth, many] of [[0, 1], [1, 5]]) assert.deepEqual(battle("clash", nth).breaking, Array(many).fill(MEET));
+});
+
+test("a unit that is back in its base, and is still seen to come there, is seen there at once as the player reaches for the cards or has to choose", () => {
+  // Until then a click goes through it: it may lie over another card, and nothing shows there.
+  assert.match(readFileSync(new URL("../src/styles/gpufx.css", import.meta.url), "utf8"), /\.obj\[data-entering="back"\][^{]*\{\s*pointer-events: none/);
+  for (const act of ["used", "asked"]) {
+    const { hidden, shownAt, after } = battle("stopped", 1, (now, battles) => {
+      if (!now) assert.equal(units.get("A-BASE-2").dataset.entering, "back");
+      if (now > 0.3) battles[act]();
+    });
+    assert.deepEqual([hidden, shownAt < 0.32, after], [["A-BASE-2"], true, nothingLeft], act);
+  }
+});
+
+test("the wound goes with its unit, and ends as that leaves: another card may lie there next", () => {
+  const { last } = battle("clash");
+  assert.ok(last.scar > 1.5);
+  const left = battle("clash", 0, (now) => {
+    if (now > 0.6) units.get("A-BASE-1").getBoundingClientRect = () => ({ left: 0, top: 0, x: 0, y: 0, width: 0, height: 0 });
+  });
+  assert.ok(left.last.scar < 0.65, `until ${left.last.scar}`);
+});
+
+test("as the server sends it: the only defender leaves (驭风而行) before it comes to blows, and is named at the end of the battle all the same: nobody runs into anybody", () => {
+  assert.equal(battle("leaves"), undefined);
+});
+
+test("a page that is behind shows a unit get to the battlefield and fight in one go: it did not stand there, and the other one only breaks", () => {
+  assert.deepEqual(battle("clash", 0, undefined, true).kinds, ["Shatter"]);
 });

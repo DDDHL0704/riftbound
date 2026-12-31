@@ -50,3 +50,15 @@ type Hear = (event: GameEvent, lit: boolean, from: { x: number; y: number } | nu
 const hearers = new Set<Hear>();
 export const onTold = (hear: Hear) => (hearers.add(hear), () => void hearers.delete(hear));
 export const tellEvent: Hear = (event, lit, from) => hearers.forEach((hear) => hear(event, lit, from));
+
+/** Its sound alone: before it is told, or instead of that where nobody sees the page. */
+type Sound = (event: GameEvent) => void;
+const sounds = new Set<Sound>();
+const sounded = new WeakSet<GameEvent>();
+export const onSound = (sound: Sound) => (sounds.add(sound), () => void sounds.delete(sound));
+export const soundEvent: Sound = (event) => {
+  if (sounded.has(event)) return;
+  sounded.add(event);
+  for (const sound of sounds) sound(event);
+};
+export const wasHeard = (event: GameEvent) => sounded.has(event);

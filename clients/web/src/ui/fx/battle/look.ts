@@ -143,8 +143,8 @@ export class Blow implements Effect {
 
   constructor(
     { layer }: Scene,
-    /** It may be moved while this shows. */
-    private where: () => Box,
+    /** It may be moved while this shows. Null once it has left: this ends then, or it would show on what lies there next. */
+    private where: () => Box | null,
     /** The side the blow comes from: 1 from below, -1 from above. */
     private side: 1 | -1,
     private damage: number,
@@ -172,6 +172,7 @@ export class Blow implements Effect {
     const t = now - this.begun;
     if (t < 0) return true;
     const at = this.where();
+    if (!at) return false;
     const half = extent(at);
     if (!this.met) this.burst(layer, at, half[1]);
     const { side, damage, kept, seed } = this;

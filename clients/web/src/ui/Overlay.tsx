@@ -15,7 +15,7 @@ import { setStopAtEveryWindow, useStopAtEveryWindow } from "./table/hooks";
 import { pointAt, pointsIn, TOP, type Point } from "./scoring";
 import { flash, unitOn } from "./Stage";
 import { pointSource } from "./fx/conquer/plan";
-import { claim, onTold, setTeller, type Blow } from "./fx/gpu";
+import { claim, onSound, onTold, setTeller, wasHeard, type Blow } from "./fx/gpu";
 import type { Color } from "./fx/spell/plan";
 
 const TEMPO: { action: string; label: string }[] = [
@@ -249,6 +249,18 @@ export function EventFx({ meId }: { meId: string }) {
       for (const el of document.querySelectorAll(".fx-hit")) el.classList.remove("fx-hit");
     };
     setTeller({ tell, wipe });
+    const sound = (e: GameEvent, point: Point | undefined) => {
+      const p = e.payload ?? {};
+      if (point) cue(point.player === meId ? "score-me" : "score-opp");
+      if (e.kind === "CARD_PLAYED") cue(p.playerId === meId ? "play" : "play-opp");
+      else if (e.kind === "DAMAGE_APPLIED" && Number(p.damage) > 0) cue("hit");
+      else if (e.kind === "UNIT_DESTROYED") cue("destroy");
+      else if (e.kind === "STACK_ITEM_ADDED" && (Array.isArray(p.targetObjectIds) ? p.targetObjectIds.length : p.targetObjectId))
+        cue(p.controllerId === meId ? "cast" : "cast-opp");
+      else if (e.kind === "BATTLE_DECLARED") cue("clash");
+      else if (e.kind === "BATTLEFIELD_CONQUERED") cue(p.playerId === meId ? "conquer" : "conquer-opp");
+      else if (e.kind === "BATTLEFIELD_HELD") cue("hold");
+    };
     const rise = (next: Fx[]) => {
       if (!next.length) return;
       setItems((cur) => [...cur, ...next]);
@@ -290,15 +302,7 @@ export function EventFx({ meId }: { meId: string }) {
       for (const e of events) {
         const p = e.payload ?? {};
         const point = points.get(e);
-        if (point) cue(point.player === meId ? "score-me" : "score-opp");
-        if (e.kind === "CARD_PLAYED") cue(p.playerId === meId ? "play" : "play-opp");
-        else if (e.kind === "DAMAGE_APPLIED" && Number(p.damage) > 0) cue("hit");
-        else if (e.kind === "UNIT_DESTROYED") cue("destroy");
-        else if (e.kind === "STACK_ITEM_ADDED" && (Array.isArray(p.targetObjectIds) ? p.targetObjectIds.length : p.targetObjectId))
-          cue(p.controllerId === meId ? "cast" : "cast-opp");
-        else if (e.kind === "BATTLE_DECLARED") cue("clash");
-        else if (e.kind === "BATTLEFIELD_CONQUERED") cue(p.playerId === meId ? "conquer" : "conquer-opp");
-        else if (e.kind === "BATTLEFIELD_HELD") cue("hold");
+        if (!wasHeard(e)) sound(e, point);
         if (e.kind === "DAMAGE_APPLIED" && Number(p.damage) > 0) {
           const pos = at(p.targetObjectId, p.battlefieldId);
           push(String(p.targetObjectId), pos, `−${p.damage}`, "damage");
@@ -325,9 +329,11 @@ export function EventFx({ meId }: { meId: string }) {
       rise(next);
     };
     const unhear = onTold((event, lit, from) => show([event], [], pointsIn([event], new Map()), () => false, lit, from));
+    const unsound = onSound((event) => sound(event, pointsIn([event], new Map()).get(event)));
     return () => {
       unsubscribe();
       unhear();
+      unsound();
       setTeller(null);
     };
   }, [meId]);

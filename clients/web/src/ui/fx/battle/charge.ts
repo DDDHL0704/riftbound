@@ -26,26 +26,35 @@ export class Charge implements Effect {
     this.begun = scene.layer.now;
     if (!gone) return;
     this.copy = putUp(scene, gone);
-    el.dataset.entering = "";
+    el.dataset.entering = "back";
   }
 
-  /** Where it is now, and when this is over, too: those beside it may have gone, and it moves up. */
-  at() {
-    const at = !this.copy && boxOf(this.el);
-    return at ? still(this.scene, at) : this.box;
+  /** Where it is now, and when this is over, too: those beside it may have gone, and it moves up. Null once it has left there itself. */
+  at(): Box | null {
+    if (this.copy) return this.box;
+    const at = boxOf(this.el);
+    return at && still(this.scene, at);
+  }
+
+  /** The card itself is what counts now, wherever its likeness has got to. */
+  land() {
+    if (this.copy) this.end();
   }
 
   frame(now: number) {
     const { el, copy, gone, scene, reach } = this;
     const t = now - this.begun;
     const y = reach * (t < MEET ? leap(t / MEET) : 1 - out((t - MEET) / BACK));
+    if (gone && !copy) return false;
     if (!copy || !gone) {
       el.style.transform = `translateY(${y}px)`;
       return t < MEET + BACK;
     }
     const to = boxOf(el);
-    const way = to ? inOut((t - MEET - BACK * 0.6) / HOME) : 0;
-    const end = to ? still(scene, to) : gone.box;
+    // It has gone on from there already.
+    if (!to) return false;
+    const way = inOut((t - MEET - BACK * 0.6) / HOME);
+    const end = still(scene, to);
     this.box = { x: mix(gone.box.x, end.x, way), y: mix(gone.box.y + y, end.y, way), w: mix(gone.box.w, end.w, way), turn: mix(gone.box.turn, end.turn, way) };
     copy.style.width = `${this.box.w}px`;
     putAt(copy, gone, this.box);
