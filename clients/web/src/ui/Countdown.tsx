@@ -12,18 +12,16 @@ export function useSecondsLeft(deadline: number | undefined) {
   return deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0;
 }
 
-const LATE_S = 120;
-
 /**
- * The time left until a moment the server named, in ember for the last two minutes, and `over` once it has passed.
+ * The time left until a moment the server named, in ember for the last `late` seconds, and `over` once it has passed.
  * `children` are words that go with the figures where the place alone does not say what they count.
  */
-export function Countdown({ until, over = null, children }: { until?: string | null; over?: ReactNode; children?: ReactNode }) {
+export function Countdown({ until, late = 120, over = null, children }: { until?: string | null; late?: number; over?: ReactNode; children?: ReactNode }) {
   const left = useSecondsLeft(until ? Date.parse(until) : undefined);
   if (!until || (!left && !over)) return null;
   const text = clockText(left * 1000);
   return (
-    <span className={`countdown${left < LATE_S ? " is-late" : ""}`} role="timer" aria-label={left && !children ? `还剩 ${text}` : undefined}>
+    <span className={`countdown${left < late ? " is-late" : ""}`} role="timer" aria-label={left && !children ? `还剩 ${text}` : undefined}>
       {left ? (
         <>
           {text}

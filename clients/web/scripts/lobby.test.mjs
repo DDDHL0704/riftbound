@@ -50,9 +50,9 @@ test("a player is told of the time to arrive at a tournament's table only until 
   for (const n of [5, -1]) assert.equal(call({ arrivalDeadline: minutes(n), entered: true, preparationDeadline: minutes(8) }), "第 2 轮对手 乙回到对局");
 });
 
-test("a tournament's room shows the time left to get ready, once, while it is running", () => {
-  const snapshot = { tick: 1, players: { 甲: { id: "甲" }, 乙: { id: "乙" } }, timing: { roomStatus: "SEATING" } };
-  const clocks = (preparationDeadline, more = {}) => {
+test("a room shows the time left to get ready, once, while it is running: a tournament's, and one the queue paired", () => {
+  const clocks = (preparationDeadline, more = {}, matchmakingReadyDeadlineUtc) => {
+    const snapshot = { tick: 1, players: { 甲: { id: "甲" }, 乙: { id: "乙" } }, timing: { roomStatus: "SEATING" }, matchmakingReadyDeadlineUtc };
     const state = { ...client.state, phase: "room", roomId: "RB-1", handle: "甲", tournamentMatch: { roomId: "RB-1", entered: true, arrivalDeadline: minutes(3), preparationDeadline }, ...more };
     const html = renderToStaticMarkup(React.createElement(SetupScreen, { state, snapshot, prompt: null }));
     return [...html.matchAll(/<span class="countdown( is-late)?" role="timer"[^>]*>([^<]*)</g)].map(([, late, text]) => [text, Boolean(late)]);
@@ -63,6 +63,11 @@ test("a tournament's room shows the time left to get ready, once, while it is ru
   assert.equal(clocks(minutes(1.5))[0][1], true);
   // Before both have arrived there is none; past it the server decides; and another room is not the tournament's.
   assert.deepEqual([clocks(null), clocks(minutes(-1)), clocks(minutes(9), { roomId: "RB-2" }), clocks(null, { tournamentMatch: null })], [[], [], [], []]);
+  // A pairing has three minutes, of which the last is late; once both are ready the server sends no such time.
+  const paired = (by) => clocks(null, { tournamentMatch: null }, by);
+  const [[whole, soon], ...others] = paired(minutes(1.8));
+  assert.match(whole, /^1:4[78]$/);
+  assert.deepEqual([soon, others, paired(minutes(0.8))[0][1], paired(minutes(-1)), paired(undefined)], [false, [], true, [], []]);
 });
 
 test("signing out is not on the lobby's top line; the settings have it", () => {

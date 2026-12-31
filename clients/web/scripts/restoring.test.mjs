@@ -304,3 +304,39 @@ test("a room is opened once at a time, and not while the server is out of reach"
   assert.equal(lobby.parts().find((x) => x.type.name === "PracticeTray").props.disabled, true);
   lobby.close();
 });
+
+test("a search to make again waits in the lobby with its button, and any other word goes by itself", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const searches = t.mock.method(client, "searchAgain", async () => {});
+  const again = { queue: "ranked", deck: {} };
+  const app = run(ui.App, {});
+  const passes = (ms) => flushSync(() => t.mock.timers.tick(ms));
+  flushSync(() => client.toast("这局已经结束了。", "info"));
+  assert.equal(app.text(), "这局已经结束了。");
+  passes(5000);
+  assert.equal(app.text(), "");
+  flushSync(() => client.toast("房间已关闭。", "info", again));
+  passes(60_000);
+  assert.equal(app.text(), "房间已关闭。重新匹配");
+  app.press("重新匹配");
+  assert.deepEqual(searches.mock.calls[0].arguments, [again]);
+  // Searching already, the button is gone and the words follow.
+  flushSync(() => client.set({ phase: "matchmaking" }));
+  assert.equal(app.text(), "房间已关闭。");
+  passes(5000);
+  assert.equal(app.text(), "");
+  app.close();
+});
+
+test("the unfinished games are read again when the server closes one of them", async (t) => {
+  let games = [{ roomId: ROOM, players: ["ann", "bob"], updatedAt: 0, canRecoverDirectly: true }];
+  t.mock.method(client, "listUnfinished", async () => games);
+  const list = run(ui.Unfinished, { handle: "ann", closed: null, disabled: false });
+  await settle();
+  assert.ok(list.button("回到对局"));
+  games = [];
+  list.draw({ closed: ROOM });
+  await settle();
+  assert.equal(list.button("回到对局"), undefined);
+  list.close();
+});

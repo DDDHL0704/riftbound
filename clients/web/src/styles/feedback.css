@@ -60,6 +60,13 @@
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   cursor: pointer;
 }
+/* The gap is the words' own, so that a button on the next line starts where they do. */
+.toast > span:not(:last-child) {
+  margin-right: 12px;
+}
+.toast > .conn__leave {
+  margin-left: 0;
+}
 .toast--info {
   border-color: var(--glacier);
 }

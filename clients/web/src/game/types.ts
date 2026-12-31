@@ -255,6 +255,8 @@ export type Snapshot = {
   openingSetup?: OpeningSetup | null;
   /** In a quick or ranked room, the deck the viewer queued with (#1096); the room is seated with it and only asks to ready. */
   queuedDeck?: (OpeningDeck & { sideboard?: string[] | null }) | null;
+  /** In a quick or ranked room, when it closes unless both are ready (#1718); gone once they are. */
+  matchmakingReadyDeadlineUtc?: string | null;
   /** The room lets its players rewind the current game by mutual consent (player-made rooms only). */
   rewindAllowed?: boolean;
   /** How many steps of the current game a rewind can go back before; the steps are read when they are to be shown. */

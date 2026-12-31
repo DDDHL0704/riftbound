@@ -207,7 +207,7 @@ export type ClientState = {
   prompt: Prompt | null;
   log: LogEntry[];
   pending: boolean;
-  toast: { id: number; text: string; tone: "error" | "info" } | null;
+  toast: { id: number; text: string; tone: "error" | "info"; again?: Search } | null;
   connectionNote: string;
   /**
    * Recent event batches in arrival order. Several batches can land before React renders,
@@ -218,6 +218,8 @@ export type ClientState = {
   restoring: boolean;
   /** The unfinished game this player asked to go back to from the lobby, until the seat is given, refused or no longer wanted (cancelEntry). */
   entering: { roomId: string } | null;
+  /** The last room the server closed while this page was not in it: the unfinished games are read again. */
+  closed: string | null;
   /**
    * What the log lacks of the current game after a reload or a drop: being read, not all read (`failed`), or `unread`,
    * for a match that is over, whose record is read when the player asks for it.
@@ -446,22 +448,18 @@ function randomKey() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// The room a quick match put this tab in: its setup readies with the lobby's deck (SetupScreen).
-const QUICK_KEY = "riftbound.web.quickRoom";
-function markQuickRoom(roomId: string) {
-  try {
-    sessionStorage.setItem(QUICK_KEY, roomId);
-  } catch {
-    /* the room then waits for the ready button */
-  }
-}
+// What this tab last searched for a match with, and the room that came of it: its setup readies with the lobby's deck
+// (SetupScreen), and a room closed because not both got ready offers the same search again.
+const SEARCH_KEY = "riftbound.web.search";
+type Search = { queue: "quick" | "ranked"; deck: PreconstructedDeck };
+type Searched = Partial<Search> & { roomId?: string };
+const searched = () => readJson<Searched>(() => sessionStorage, SEARCH_KEY);
+const keepSearch = (search: Searched) => writeJson(() => sessionStorage, SEARCH_KEY, search);
 export function isQuickRoom(roomId: string) {
-  try {
-    return Boolean(roomId) && sessionStorage.getItem(QUICK_KEY) === roomId;
-  } catch {
-    return false;
-  }
+  return Boolean(roomId) && searched()?.roomId === roomId;
 }
+// Why a room of the queue was closed before its game (#1718): it counts for nothing, and the player may search again.
+const NOT_READY = "MATCHMAKING_READY_TIMEOUT";
 
 /** On this machine a page and its server have an address each, so the player may name another server. */
 export const picksServer = () => import.meta.env.DEV || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
@@ -599,6 +597,7 @@ export class GameClient {
       history: null,
       restoring: false,
       entering: null,
+      closed: null,
     };
   }
 
@@ -732,8 +731,9 @@ export class GameClient {
     this.set({ log: [...this.state.log, ...entries.map((e) => ({ ...e, id: ++seq }))] });
   }
 
-  toast(text: string, tone: "error" | "info" = "error") {
-    this.set({ toast: { id: ++seq, text, tone } });
+  /** `again`: the search this offers to make once more; such a word stays until the player takes it or presses it away. */
+  toast(text: string, tone: "error" | "info" = "error", again?: Search) {
+    this.set({ toast: { id: ++seq, text, tone, again } });
   }
 
   /**
@@ -1013,10 +1013,16 @@ export class GameClient {
       void forgetPutOut(this.ns, { server: this.state.server, handle: this.state.handle, key: this.key, method: this.method });
       void this.toSignIn(m?.reason || SIGNED_OUT);
     });
-    connection.on("RoomClosed", (m: { roomId?: string; reason?: string }) => {
-      if (!m?.roomId || m.roomId !== this.state.roomId) return;
-      this.leaveRoom();
-      this.toast(m.reason || "这局已经结束了。", "info");
+    connection.on("RoomClosed", (m: { roomId?: string; reason?: string; reasonCode?: string }) => {
+      if (!m?.roomId) return;
+      const here = m.roomId === this.state.roomId;
+      if (here) this.leaveRoom();
+      else this.set({ closed: m.roomId });
+      // A player who was paired but is not in the room is told in the lobby.
+      const unready = m.reasonCode === NOT_READY;
+      if (!here && !(unready && this.state.phase === "lobby")) return;
+      const { roomId, queue, deck } = (unready && searched()) || {};
+      this.toast(m.reason || "这局已经结束了。", "info", roomId === m.roomId && queue && deck ? { queue, deck } : undefined);
     });
     connection.onreconnecting((error) => {
       lost = { reason: error?.message.slice(0, 256) || null, at: Date.now(), hidden: document.hidden, offline: navigator.onLine === false };
@@ -1286,7 +1292,7 @@ export class GameClient {
    * otherwise the player has to. When the server has said why there is no seat, that is what the player reads.
    */
   private async joinMatched(roomId: string) {
-    markQuickRoom(roomId);
+    keepSearch({ ...searched(), roomId });
     const refusal = await this.askSeat(roomId, "JoinRoom", roomId, this.state.handle, null);
     if (!refusal || this.state.phase === "room") return;
     if (this.state.phase === "matchmaking") this.set({ phase: "lobby", queue: null, queued: false });
@@ -1728,6 +1734,10 @@ export class GameClient {
     return (await this.connection?.invoke<RoomPage | null>("ListPublicMatchesWithOptions", query).catch(() => null)) ?? null;
   }
 
+  searchAgain({ queue, deck }: Search) {
+    return this.enqueue(queue, deck);
+  }
+
   quickMatch(deck: PreconstructedDeck) {
     return this.enqueue("quick", deck);
   }
@@ -1744,6 +1754,7 @@ export class GameClient {
   private async enqueue(queue: "quick" | "ranked", deck: PreconstructedDeck) {
     this.cancelEntry();
     keepFor(SEATED_KEY, this.owner(), null);
+    keepSearch({ queue, deck });
     this.set({ phase: "matchmaking", queue, queued: false });
     let refused: number | null = null;
     const status = await this.connection!

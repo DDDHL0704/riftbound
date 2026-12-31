@@ -489,3 +489,59 @@ test("a drop is told to the server once, when the seat is back, and the way in f
   await drops(new Error("cut"));
   assert.deepEqual(told(), []);
 });
+
+test("a pairing called off for not getting ready is said once, at its table or in the lobby, with the same search to make again", async () => {
+  const DECK = { id: "d", name: "", description: "", legendCardNo: "L", championCardNo: "C", mainDeck: ["M"], runeDeck: ["R"], battlefields: ["B"], sideboard: ["S"] };
+  const WHY = "准备时间已到，仍有玩家未准备。";
+  const closes = (more = {}) => hub.heard.get("RoomClosed")({ roomId: ROOM, reason: WHY, reasonCode: "MATCHMAKING_READY_TIMEOUT", ...more });
+  const said = ({ state }) => [state.phase, state.toast?.text, state.toast?.again];
+  /** Paired by this search, the player sits in the new room. */
+  const paired = async (queue) => {
+    const client = await atTable(board("FINISHED"));
+    client.leaveRoom();
+    hub.answers.JoinRoom = hub.answers.Reconnect = seat(board("WAITING"));
+    hub.answers.EnqueueMatchmaking = hub.answers.EnqueueRankedMatchmaking = () => ({ state: "QUEUED" });
+    await client[`${queue}Match`](DECK);
+    hub.tell("Matchmaking", { state: "MATCHED", roomId: ROOM });
+    await settle();
+    assert.equal(client.state.roomId, ROOM);
+    return client;
+  };
+  for (const [queue, method] of [["quick", "EnqueueMatchmaking"], ["ranked", "EnqueueRankedMatchmaking"]]) {
+    const offer = ["lobby", WHY, { queue, deck: DECK }];
+    const client = await paired(queue);
+    closes();
+    assert.deepEqual(said(client), offer);
+    const { id } = client.state.toast;
+    hub.calls = [];
+    await client.searchAgain(client.state.toast.again);
+    assert.deepEqual([client.state.phase, client.state.queue], ["matchmaking", queue]);
+    const [[, , { sideboard, mainDeck }]] = hub.calls.filter(([name]) => name === method);
+    assert.deepEqual([mainDeck, sideboard], [["M"], ["S"]]);
+    // Searching again, the old pairing is no longer news.
+    closes();
+    assert.equal(client.state.toast.id, id);
+
+    // Back in the lobby before that, and at the table again after a reload.
+    const gone = await paired(queue);
+    gone.leaveRoom();
+    closes();
+    assert.deepEqual([...said(gone), gone.state.closed], [...offer, ROOM]);
+    await paired(queue);
+    const loaded = await page();
+    closes();
+    assert.deepEqual(said(loaded), offer);
+  }
+
+  // Paired on another page of the player's, there is no search here to make again; and a room closed for another reason says so only at its table.
+  const other = await paired("quick");
+  other.leaveRoom();
+  closes({ roomId: "RB-2" });
+  assert.deepEqual([...said(other), other.state.closed], ["lobby", WHY, undefined, "RB-2"]);
+  other.dismissToast();
+  closes({ roomId: "RB-3", reasonCode: "OPPONENT_UNAVAILABLE" });
+  assert.deepEqual([other.state.toast, other.state.closed], [null, "RB-3"]);
+  const table = await paired("quick");
+  closes({ reasonCode: "OPPONENT_UNAVAILABLE" });
+  assert.deepEqual(said(table), ["lobby", WHY, undefined]);
+});
