@@ -29,6 +29,13 @@ class SeriesWalkTests(unittest.TestCase):
         self.assertIn('12 中断 InvalidOperationException', messages[0])
         self.assertIn('2/7 score', messages[1])
 
+    def test_limited_summary_reports_prompt_mismatch_even_without_rule_failures(self):
+        for mode in ('sealed', 'draft'):
+            self.assertEqual(['rules', mode], walk.MODES['rules ' + mode])
+            messages = walk.summarize('rules ' + mode, range(1, 2), [
+                'DONE {"seed":1,"failures":{},"examples":[],"limited":{"signals":["2/7 missing reaction"]}}'])
+            self.assertEqual(['1 提示不符 1 项 2/7 missing reaction'], messages)
+
     def test_pairs_and_battlefields(self):
         pairs = walk.summarize('pairs', range(1, 3), [
             'DIFF 1 88 alice/MOVE_UNIT mirror field', 'PAIR 2 standard 55 0 {}', 'PAIR 1 sealed 120 1 {}'])
