@@ -90,11 +90,12 @@ internal sealed partial class RuleAudit
                             else if (receipt != null && after.StackItems.FirstOrDefault(t => t.StackItemId == Text(receipt,"playId")) is { } item)
                                 Check("inspire", item.PlayedAfterAnotherCardThisTurn == another, no);
                         }
-                        if (face.CardCategoryName == "装备") equipmentPlayed.Add(p);
-                        if (face.CardCategoryName is "装备" or "单位" or "英雄单位" && p == before.TurnPlayerId
-                            && Text(e,"destination") is { } dest && dest.StartsWith("BATTLEFIELD:")) usedSites.Add(dest[12..]);
-                        if (face.CardCategoryName is "装备" or "单位" or "英雄单位" && Text(e,"destination")?.StartsWith("BATTLEFIELD:") == true)
+                        if (IsGear(face)) equipmentPlayed.Add(p);
+                        if ((IsGear(face) || IsUnit(face)) && Text(e,"destination") is { } dest && dest.StartsWith("BATTLEFIELD:"))
+                        {
+                            if (p == before.TurnPlayerId) usedSites.Add(dest[12..]);
                             playedHere.Add(p);
+                        }
                     }
                     confirmed.Add((p,id));
                     break;

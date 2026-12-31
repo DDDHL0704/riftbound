@@ -1,6 +1,19 @@
 using Riftbound.ConformanceTests;
 using Riftbound.CardCatalog;
 
+if (args is ["ward"])
+{
+    var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+    foreach (var source in ActivatedWardWalk.Sources)
+    {
+        var audit = new RuleAudit(catalog);
+        await ActivatedWardWalk.Play(source, audit.Step);
+        Console.WriteLine($"WARD {source} {audit.Report(424242, null)}");
+        if (!audit.Passed || audit.SkillShields != 1) return 1;
+    }
+    return 0;
+}
+
 // Residues 0/1/2 select standard single, standard series and sealed series.
 if (args.FirstOrDefault() == "prompts")
 {
@@ -33,7 +46,7 @@ if (args.FirstOrDefault() == "rules")
 {
     var limited = args.Length >= 2 && args[1] is "sealed" or "draft";
     if (args is not ["rules", "single" or "series" or "sealed" or "draft", var first, var count, ..]
-        || args.Length > (limited ? 5 : 4)
+        || args.Length > (limited || args[1] == "single" ? 5 : 4)
         || !int.TryParse(first, out var start) || !int.TryParse(count, out var seriesCount)
         || start < 0 || seriesCount < 1 || (long)start + seriesCount > int.MaxValue)
     {
@@ -49,7 +62,14 @@ if (args.FirstOrDefault() == "rules")
         Console.WriteLine("POOL " + System.Text.Json.JsonSerializer.Serialize(pool.Select(c => c.CardNo)));
     }
     var errors = 0;
-    var targets = args.Length == 5 ? File.ReadAllLines(args[4]).ToHashSet() : new HashSet<string>();
+    var targets = args.Length == 5 ? File.ReadLines(args[4]).Select(s => s.Trim()).Where(s => s.Length > 0).ToHashSet()
+        : new HashSet<string>();
+    var plan = !limited && targets.Count > 0 ? new ConstructedTargets(catalog, targets) : null;
+    if (plan != null)
+    {
+        var (games, included) = plan.Coverage(start);
+        Console.WriteLine($"PLAN first={start} games={games} included={included}/{targets.Count}");
+    }
     if (limited) LimitedCoverage.Catalog(catalog);
     // A one-series run must reproduce the reported seed with the same preferences.
     var batch = seriesCount > 1 && targets.Count > 0 && args[1] == "sealed"
@@ -62,6 +82,7 @@ if (args.FirstOrDefault() == "rules")
         try
         {
             if (limited) await walk.PlayLimited(args[1], targets, audit.Step);
+            else if (plan != null) await walk.PlayPreferred(plan, audit.Step);
             else await walk.PlayStandard(args[1] == "series", audit.Step);
             Console.WriteLine($"DONE {audit.Report(seed, limited ? walk.LimitedSummary() : null)}");
             if (!audit.Passed || walk.HasPromptMismatch) Interlocked.Increment(ref errors);

@@ -114,7 +114,9 @@ public sealed partial class SeriesWalk(int seed)
         foreach (var player in Players)
         {
             if (format == "standard")
-                (decks[player], sideboards[player]) = Constructed(catalog, player == "alice");
+                (decks[player], sideboards[player]) = targetPlan is null
+                    ? Constructed(catalog, player == "alice")
+                    : (targetPlan.Deck(seed, player == "alice" ? 0 : 1), []);
             else
             {
                 var pool = State.PlayerSealedPools![player];
@@ -487,6 +489,7 @@ public sealed partial class SeriesWalk(int seed)
             }
             if (limitedSet == null && actions.Contains(CommandTypes.PlayCard))
             {
+                if (targetPlan != null && await PreferredPlay(state, prompt) is { } reaction) return reaction;
                 var response = TokenRecoveryWalkTests.Choose(state, prompt, random);
                 if (response is PlayCardCommand && (await new CoreRuleEngine().ResolveAsync(state,
                     new("walk", prompt.PlayerId, response.CmdType), response, default)).Accepted) return response;
@@ -522,6 +525,7 @@ public sealed partial class SeriesWalk(int seed)
             }
             if (limitedSet == null && actions.Contains(CommandTypes.PlayCard))
             {
+                if (targetPlan != null && await PreferredPlay(state, prompt) is { } play) return play;
                 var engine = new CoreRuleEngine();
                 for (var i = 0; i < 5; i++)
                 {

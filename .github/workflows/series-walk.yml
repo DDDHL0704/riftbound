@@ -12,6 +12,10 @@ on:
         description: 起始种子
         type: number
         required: true
+      preferred_cards:
+        description: '优先牌号（rules single / sealed / draft，逗号或空白分隔）'
+        type: string
+        required: false
       count:
         description: 连续种子数
         type: number
@@ -37,6 +41,7 @@ env:
   FIRST_SEED: ${{ inputs.first_seed }}
   SEED_COUNT: ${{ inputs.count }}
   SHARDS: ${{ inputs.shards }}
+  PREFERRED_CARDS: ${{ inputs.preferred_cards }}
   DOTNET_NOLOGO: '1'
 
 jobs:

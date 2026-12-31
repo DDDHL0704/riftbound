@@ -107,7 +107,7 @@ internal sealed partial class RuleAudit
             || u.UntilEndOfTurnPowerModifiers.Count != old.UntilEndOfTurnPowerModifiers.Count + 1) return;
         var delta = u.UntilEndOfTurnPowerModifiers[^1];
         if (delta.ChosenNegativeMight != null || !cards.TryGetValue(delta.SourceCardNo ?? "",out var source)
-            || source.CardCategoryName != "法术") return;
+            || !IsSpell(source)) return;
         var match = Regex.Match(source.CardEffect,@"(?:让|给予)(?:一名|两名)(?:友方|敌方)?单位在?本回合内\{\{S}}([+-]\d+)");
         if (!match.Success || Regex.Count(source.CardEffect,@"\{\{S}}[+-]") != 1) return;
         var expected = int.Parse(match.Groups[1].Value);

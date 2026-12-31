@@ -18,6 +18,11 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
     private string actor = "";
 
     private readonly HashSet<string> played = [], fields = [];
+    // CN 133.1–3, 178.2–3. Signature cards keep their types and a unit/gear has both.
+    private static bool IsSpell(OfficialCard c) => c.CardCategoryNameList.Any(t => t is "法术" or "专属法术");
+    private static bool IsGear(OfficialCard c) => c.CardCategoryNameList.Any(t => t is "装备" or "专属装备");
+    private static bool IsUnit(OfficialCard c) => c.CardCategoryNameList.Any(t => t is "单位" or "英雄单位" or "专属单位");
+
     public string Report(int seed, object? limited) => JsonSerializer.Serialize(new { seed, steps, games, legends, colors,
         counts, failures, examples, limited, played, fields, seenCards, samples });
     public bool Passed => failures.Count == 0;
@@ -141,6 +146,9 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
         Windows(command, result);
         Numbers();
         Costs();
+        if (command is LegendActCommand activation && Shield(actor, activation.TargetObjectIds) is int tax
+            && after.StackItems.LastOrDefault()?.LegendUnitEffect is { } effect && (tax > 0 || effect.SpellshieldTaxPower > 0))
+            Check("skillShield", effect.SpellshieldTaxPower == tax, $"{effect.SpellshieldTaxPower}/{tax}");
         Keywords();
         Combat(command, result);
         BoardMight(result);
