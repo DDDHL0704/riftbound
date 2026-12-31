@@ -205,11 +205,15 @@ public static class SealedRoomPools
 
     internal static string? ViewError(MatchState state, SnapshotDto snapshot, string? viewerPlayerId)
     {
-        if (snapshot.OpeningRule != CityOpeningRules.Rule(state)
-            || MatchStateHasher.HashValue(snapshot.OpeningSetup) != MatchStateHasher.HashValue(
-                CityOpeningRules.View(state, viewerPlayerId)))
-            return "snapshot opening rule or private setup disagrees with its viewer";
         var sealedRoom = state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed;
+        var setup = CityOpeningRules.View(state, viewerPlayerId);
+        // Older constructed singles stored city setup without OwnDeck and no setup at all for tournament seats.
+        if (!sealedRoom && state.SessionOptions?.MatchBestOf == 1 && setup?.OwnDeck is not null
+            && snapshot.OpeningSetup?.OwnDeck is null)
+            setup = CityOpeningRules.Enabled(state) ? setup with { OwnDeck = null } : null;
+        if (snapshot.OpeningRule != CityOpeningRules.Rule(state)
+            || MatchStateHasher.HashValue(snapshot.OpeningSetup) != MatchStateHasher.HashValue(setup))
+            return "snapshot opening rule or private setup disagrees with its viewer";
         if (!(snapshot.DraftSets ?? []).SequenceEqual(state.SessionOptions?.DraftSets ?? [])
             || snapshot.TwoPlayerDraft != (state.SessionOptions?.TwoPlayerDraftVersion is not null)
             || (snapshot.Draft is not null || state.Draft is not null)
