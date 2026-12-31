@@ -9,6 +9,7 @@ import { SealedScreen, sealedSetupOpen } from "./ui/Sealed";
 import { DraftScreen } from "./ui/sealed/DraftScreen";
 import { Table } from "./ui/Table";
 import { Ambient } from "./ui/Ambient";
+import { SearchAgain, useToastEnds } from "./ui/SearchAgain";
 import { InviteNotice } from "./ui/Social";
 import { Watch } from "./ui/Watch";
 
@@ -29,13 +30,8 @@ export function App() {
     else if (client.hasAccount()) void client.resumeAccount();
   }, []);
 
-  // A search to make again waits in the lobby for the player, who may well be away.
   const again = state.phase === "lobby" && !state.watching ? state.toast?.again : undefined;
-  useEffect(() => {
-    if (!state.toast || again) return;
-    const t = setTimeout(() => client.dismissToast(), 4200);
-    return () => clearTimeout(t);
-  }, [state.toast, again]);
+  useToastEnds(state.toast, Boolean(again));
 
   let screen;
   if (state.phase === "offline" || state.phase === "connecting") screen = <LoginScreen state={state} />;
@@ -74,11 +70,7 @@ export function App() {
       {state.toast && (
         <div className={`toast toast--${state.toast.tone}`} role="alert" onClick={() => client.dismissToast()}>
           <span>{state.toast.text}</span>
-          {again && (
-            <button className="conn__leave" onClick={() => void client.searchAgain(again)}>
-              重新匹配
-            </button>
-          )}
+          {again && <SearchAgain again={again} server={state.server} />}
         </div>
       )}
     </>

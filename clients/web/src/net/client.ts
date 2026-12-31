@@ -448,15 +448,13 @@ function randomKey() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// What this tab last searched for a match with, and the room that came of it: its setup readies with the lobby's deck
-// (SetupScreen), and a room closed because not both got ready offers the same search again.
-const SEARCH_KEY = "riftbound.web.search";
-type Search = { queue: "quick" | "ranked"; deck: PreconstructedDeck };
-type Searched = Partial<Search> & { roomId?: string };
-const searched = () => readJson<Searched>(() => sessionStorage, SEARCH_KEY);
-const keepSearch = (search: Searched) => writeJson(() => sessionStorage, SEARCH_KEY, search);
+// The last room the queue paired this tab into: its setup readies with the lobby's deck (SetupScreen). `again` is the
+// search that found it, when that was this page's own: closed because not both got ready, the room offers it once more.
+const PAIRED_KEY = "riftbound.web.paired";
+export type Search = { queue: "quick" | "ranked"; deckId: string };
+const paired = () => readJson<{ roomId: string; again?: Search }>(() => sessionStorage, PAIRED_KEY);
 export function isQuickRoom(roomId: string) {
-  return Boolean(roomId) && searched()?.roomId === roomId;
+  return Boolean(roomId) && paired()?.roomId === roomId;
 }
 // Why a room of the queue was closed before its game (#1718): it counts for nothing, and the player may search again.
 const NOT_READY = "MATCHMAKING_READY_TIMEOUT";
@@ -552,6 +550,8 @@ export class GameClient {
   private endedInvites = new Map<string, InviteResult>();
   /** The last invitation this tab sent, until the server says how it ended; the screen may have let go of it by then. */
   private lastInvite: OutgoingInvite | null = null;
+  /** The deck of the search now under way (state.queue). */
+  private searchDeckId = "";
   private tournamentListeners = new Set<(summary: TournamentSummary) => void>();
   private key = "";
   private method: SignInMethod = "Authenticate";
@@ -731,7 +731,7 @@ export class GameClient {
     this.set({ log: [...this.state.log, ...entries.map((e) => ({ ...e, id: ++seq }))] });
   }
 
-  /** `again`: the search this offers to make once more; such a word stays until the player takes it or presses it away. */
+  /** `again`: the search this offers to make once more (SearchAgain). */
   toast(text: string, tone: "error" | "info" = "error", again?: Search) {
     this.set({ toast: { id: ++seq, text, tone, again } });
   }
@@ -1021,8 +1021,8 @@ export class GameClient {
       // A player who was paired but is not in the room is told in the lobby.
       const unready = m.reasonCode === NOT_READY;
       if (!here && !(unready && this.state.phase === "lobby")) return;
-      const { roomId, queue, deck } = (unready && searched()) || {};
-      this.toast(m.reason || "这局已经结束了。", "info", roomId === m.roomId && queue && deck ? { queue, deck } : undefined);
+      const pairing = unready ? paired() : null;
+      this.toast(m.reason || "这局已经结束了。", "info", pairing?.roomId === m.roomId ? pairing.again : undefined);
     });
     connection.onreconnecting((error) => {
       lost = { reason: error?.message.slice(0, 256) || null, at: Date.now(), hidden: document.hidden, offline: navigator.onLine === false };
@@ -1030,6 +1030,8 @@ export class GameClient {
       this.set({ connectionNote: "连接中断，正在重连…", restoring: this.state.phase === "room" && !this.matchOver() });
     });
     connection.onreconnected(async () => {
+      const drop = lost;
+      const took = tries;
       // A restarted server counts revisions from zero again; the count is sent anew once the seat is back.
       this.set({ connectionNote: "", spectators: null, conversations: cutShort(this.state.conversations) });
       // The search belonged to the dropped connection and ended with it. A pairing made before the drop is sent
@@ -1053,8 +1055,10 @@ export class GameClient {
       // Dropped as it was coming back from a reload, the page has only the token it kept.
       const token = this.state.session?.reconnectToken ?? loadSaved(this.ns)?.reconnectToken;
       if (!token || !(await this.takeSeatBack(this.state.roomId, token)) || this.ns) return;
+      // Dropped again meanwhile, it is the next return that is told.
+      if (lost !== drop) return;
       // Only the seat's return is told, by the player's own page and not by the computer it plays against. Nothing waits for it.
-      void connection.invoke("ReportDisconnect", lost.reason, Date.now() - lost.at, lost.hidden, lost.offline, tries).catch(() => undefined);
+      void connection.invoke("ReportDisconnect", drop.reason, Date.now() - drop.at, drop.hidden, drop.offline, took).catch(() => undefined);
     });
     // Only the live connection reports a drop; a connection replaced or refused (name taken) keeps its own note.
     connection.onclose(() => {
@@ -1135,6 +1139,8 @@ export class GameClient {
     if (this.state.watching) this.endWatch(false);
     // The rewind targets read before the connection dropped may be out of date; whoever shows them reads them again.
     this.set({ ...enterRoom(m.roomId, this.state), session, rewindList: null, phase: "room", queue: null, queued: false, entering: null });
+    // At a table there is no search to make again.
+    if (this.state.toast?.again) this.dismissToast();
     const { server, handle } = this.state;
     save(this.ns, { server, handle, key: this.key, roomId: m.roomId, reconnectToken: session.reconnectToken });
     keepFor(SEATED_KEY, this.owner(), m.roomId);
@@ -1292,7 +1298,13 @@ export class GameClient {
    * otherwise the player has to. When the server has said why there is no seat, that is what the player reads.
    */
   private async joinMatched(roomId: string) {
-    keepSearch({ ...searched(), roomId });
+    // The same pairing is sent again at a sign-in, when the page searches no more. One it did not search for itself may
+    // come from another page of the account, whose queue and deck it does not know.
+    if (paired()?.roomId !== roomId) {
+      const { phase, queue } = this.state;
+      const again = phase === "matchmaking" && queue ? { queue, deckId: this.searchDeckId } : undefined;
+      writeJson(() => sessionStorage, PAIRED_KEY, { roomId, again });
+    }
     const refusal = await this.askSeat(roomId, "JoinRoom", roomId, this.state.handle, null);
     if (!refusal || this.state.phase === "room") return;
     if (this.state.phase === "matchmaking") this.set({ phase: "lobby", queue: null, queued: false });
@@ -1734,10 +1746,6 @@ export class GameClient {
     return (await this.connection?.invoke<RoomPage | null>("ListPublicMatchesWithOptions", query).catch(() => null)) ?? null;
   }
 
-  searchAgain({ queue, deck }: Search) {
-    return this.enqueue(queue, deck);
-  }
-
   quickMatch(deck: PreconstructedDeck) {
     return this.enqueue("quick", deck);
   }
@@ -1754,7 +1762,7 @@ export class GameClient {
   private async enqueue(queue: "quick" | "ranked", deck: PreconstructedDeck) {
     this.cancelEntry();
     keepFor(SEATED_KEY, this.owner(), null);
-    keepSearch({ queue, deck });
+    this.searchDeckId = deck.id;
     this.set({ phase: "matchmaking", queue, queued: false });
     let refused: number | null = null;
     const status = await this.connection!

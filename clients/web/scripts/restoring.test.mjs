@@ -36,7 +36,7 @@ const all = {
       ? [
           'export { App } from "/src/App.tsx"; export { client } from "/src/net/client.ts"; export { Table } from "/src/ui/Table.tsx"; export { Rail } from "/src/ui/Rail.tsx";',
           'export { SetupScreen, LobbyScreen, Unfinished } from "/src/ui/Lobby.tsx"; export { ReportPanel } from "/src/ui/Account.tsx"; export { usePractice } from "/src/ai/practice.ts";',
-          'export { tapThenRecycle } from "/src/ui/table/runes.ts"; export { MatchTime } from "/src/ui/table/Clock.tsx";',
+          'export { tapThenRecycle } from "/src/ui/table/runes.ts"; export { saveDeck, deleteDeck } from "/src/game/decks.ts"; export { rememberDeck } from "/src/ui/DeckShelf.tsx"; export { MatchTime } from "/src/ui/table/Clock.tsx";',
         ].join("\n")
       : null,
 };
@@ -305,27 +305,67 @@ test("a room is opened once at a time, and not while the server is out of reach"
   lobby.close();
 });
 
+/** What the page offers with its word: the button is a part of its own. */
+const offers = () => {
+  const app = run(ui.App, {});
+  const part = app.parts().find((x) => x.type.name === "SearchAgain");
+  return { app, offer: part ? run(part.type, part.props) : app };
+};
+const OWN = { id: "own", name: "", custom: true, legendCardNo: "L", championCardNo: "C", mainDeck: Array(40).fill("C"), runeDeck: Array(12).fill("R"), battlefields: ["F", "G", "H"], sideboard: [] };
+const holds = (deck) => (ui.saveDeck(deck), ui.rememberDeck(deck.id));
+
 test("a search to make again waits in the lobby with its button, and any other word goes by itself", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const searches = t.mock.method(client, "searchAgain", async () => {});
-  const again = { queue: "ranked", deck: {} };
-  const app = run(ui.App, {});
   const passes = (ms) => flushSync(() => t.mock.timers.tick(ms));
-  flushSync(() => client.toast("这局已经结束了。", "info"));
-  assert.equal(app.text(), "这局已经结束了。");
+  holds(OWN);
+  client.toast("这局已经结束了。", "info");
+  const plain = offers().app;
+  assert.equal(plain.text(), "这局已经结束了。");
   passes(5000);
-  assert.equal(app.text(), "");
-  flushSync(() => client.toast("房间已关闭。", "info", again));
+  assert.equal(plain.text(), "");
+  plain.close();
+  client.toast("房间已关闭。", "info", { queue: "ranked", deckId: "own" });
+  const { app, offer } = offers();
   passes(60_000);
-  assert.equal(app.text(), "房间已关闭。重新匹配");
-  app.press("重新匹配");
-  assert.deepEqual(searches.mock.calls[0].arguments, [again]);
+  assert.equal(app.text(), "房间已关闭。");
+  assert.ok(offer.button("重新匹配"));
   // Searching already, the button is gone and the words follow.
   flushSync(() => client.set({ phase: "matchmaking" }));
-  assert.equal(app.text(), "房间已关闭。");
+  assert.equal(app.parts().some((x) => x.type === "button" || x.type.name === "SearchAgain"), false);
   passes(5000);
   assert.equal(app.text(), "");
-  app.close();
+  for (const page of [app, offer]) page.close();
+});
+
+test("the search made again takes the deck as it is now, and is not offered without it", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const sent = [];
+  for (const queue of ["quick", "ranked"]) t.mock.method(client, `${queue}Match`, async (deck) => void sent.push([queue, deck.mainDeck]));
+  holds(OWN);
+  const turned = { ...OWN, mainDeck: Array(40).fill("N") };
+  for (const queue of ["quick", "ranked"]) {
+    holds(OWN);
+    client.toast("房间已关闭。", "info", { queue, deckId: "own" });
+    const { app, offer } = offers();
+    flushSync(() => ui.saveDeck(turned));
+    offer.press("重新匹配");
+    assert.deepEqual(sent.splice(0), [[queue, turned.mainDeck]]);
+    // Another deck is picked in the lobby, and this one again.
+    flushSync(() => ui.rememberDeck("other"));
+    assert.equal(offer.button("重新匹配"), undefined);
+    flushSync(() => ui.rememberDeck("own"));
+    assert.ok(offer.button("重新匹配"));
+    flushSync(() => ui.saveDeck({ ...turned, mainDeck: ["N"] }));
+    assert.equal(offer.button("重新匹配"), undefined);
+    flushSync(() => ui.saveDeck(turned));
+    assert.ok(offer.button("重新匹配"));
+    flushSync(() => ui.deleteDeck("own"));
+    assert.equal(offer.button("重新匹配"), undefined);
+    // Without it, the words go by themselves.
+    flushSync(() => t.mock.timers.tick(5000));
+    assert.equal(app.text(), "");
+    for (const page of new Set([app, offer])) page.close();
+  }
 });
 
 test("the unfinished games are read again when the server closes one of them", async (t) => {
