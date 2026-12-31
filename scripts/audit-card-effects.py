@@ -1263,17 +1263,21 @@ def native_unit_activation_binding(card: dict, clause: dict, sources: Sources) -
             "item.NativeUnitActivation is { CeasedSource: null } native",
             "departed.Contains(native.Source.ObjectId) && ValidNativeUnitActivation(before, item)",
             "NativeUnitActivation = native with { CeasedSource = SelfAbilitySourceRules.Capture("],
-        "src/Riftbound.Engine/MatchSession.cs": [
-            "NativeUnitActivation = item.NativeUnitActivation",
-            "item.TargetedPowerAbility is not null || item.NativeUnitActivation is not null",
-            "item.TargetedPowerAbility is null && item.NativeUnitActivation is null"],
+        "src/Riftbound.Engine/MatchSession.cs": ["NativeUnitActivation = item.NativeUnitActivation"],
         "src/Riftbound.Engine/MatchRecovery/Authoritative.Resources.cs": [
             "if (!CoreRuleEngine.ValidNativeUnitActivation(authoritativeState, item))"],
         "src/Riftbound.Engine/MatchRecovery.cs": [
-            "stackItem.NativeUnitActivation is { CeasedSource: not null } && CoreRuleEngine.ValidNativeUnitActivation(authoritativeState, stackItem)",
-            "item.NativeUnitActivation is not null && CoreRuleEngine.ValidNativeUnitActivation(state, item)"],
+            "stackItem.NativeUnitActivation is { CeasedSource: not null } && CoreRuleEngine.ValidNativeUnitActivation(authoritativeState, stackItem)"],
     }
-    if all(all(token in sources.files.get(path, "") for token in tokens) for path, tokens in required.items()):
+    session = sources.files.get("src/Riftbound.Engine/MatchSession.cs", "")
+    recovery = sources.files.get("src/Riftbound.Engine/MatchRecovery.cs", "")
+    projection = first_method_source(session, "BuildStackItemSnapshotView")
+    if (all(all(token in sources.files.get(path, "") for token in tokens) for path, tokens in required.items())
+            and "VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer)" in first_method_source(session, "SkillSourceForViewer")
+            and "var source = SkillSourceForViewer(state, item, viewerPlayerId);" in projection
+            and '["sourceObjectId"] = source.ObjectId' in projection and '["effectKind"] = item.EffectKind' in projection
+            and "ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeStackItem, ProjectionViewers.Spectator)"
+                in first_method_source(recovery, "ValidateSpectatorSnapshotStackKeyedAuthoritativeValues")):
         return result("route", "印刷有色费用及共享付款；绑定来源代际、独立入链、消失凭据、隐私投影与恢复；目标复用共享代际校验", list(required))
     return result("missing", "有色费用已实现；仍缺少完整来源代际、离场续接、隐私投影或恢复消费者")
 
@@ -1986,7 +1990,8 @@ def stun_source_movement_route(card: dict, clause: dict, sources: Sources) -> di
             "source.ObjectGeneration != birth.Source.Generation", "battlefield.ObjectGeneration != field.Generation",
             "IsFaceUpNonStandbyUnit(source)", "TryMoveFieldUnitByEffect(state, zones, cards, locations, pools, source.ObjectId,",
             'new(item.ControllerId, "BATTLEFIELD", field.ObjectId)', "RunStateBasedCleanupLoop(state, zones, cards, item, pools,"]),
-        ("MatchRecovery.StunSourceMovement.cs", "HasCapturedStunSourceMovement", ["CoreRuleEngine.ValidFieldContextState(state, context,"]),
+        ("MatchRecovery.cs", "ValidateSpellContinuations", ["CoreRuleEngine.ValidFieldContextState(state, field,",
+            "CoreRuleEngine.IsStunObserverKind(field.Kind)", 'trigger.TriggeredByEventKind != "STATUS_EFFECT_APPLIED"']),
         ("MatchRecovery.StunSourceMovement.cs", "ValidateStunSourceMovementHistory", [
             "CoreRuleEngine.StunSourceMovementCaptureHash(entry.Context)", '"stunSourceMovementCaptureHash"',
             "command.Accepted", "command.CompletedTick == queued[0].Tick", '"stunningPlayerId"',
@@ -1995,7 +2000,10 @@ def stun_source_movement_route(card: dict, clause: dict, sources: Sources) -> di
             "selected.SequenceEqual(new[] { item.SourceObjectId })"]),
         ("MatchRecovery.cs", "ValidateFrame", ["ValidateStunSourceMovementHistory(authoritativeState, ruleCommands, ruleEvents, errors)"]),
         ("MatchRecovery.cs", "ValidateSpellContinuations", ["CoreRuleEngine.ValidStunSourceMovementStack(item)"]),
-        ("MatchRecovery.cs", "CapturedBattleSourceIsPrivate", ["HasCapturedStunSourceMovement(state, item)"]),
+        ("MatchRecovery.cs", "ValidateSpectatorSnapshotStackKeyedAuthoritativeValues", [
+            "ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeStackItem, ProjectionViewers.Spectator)"]),
+        ("MatchRecovery.cs", "ValidateSpectatorTriggerQueueKeyedAuthoritativeValues", [
+            "ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeTrigger.SourceObjectId, ProjectionViewers.Spectator)"]),
     ]
     for filename, name in [
             ("CoreRuleEngine.BorrowedExhaust.cs", "ResolveBorrowedExhaustStack"),
@@ -2617,24 +2625,18 @@ def paid_equipment_theft_route(card: dict, clause: dict, sources: Sources) -> di
             'new TriggerQueueItemState(StackObjectRules.TriggerId("tempered", result.State.Tick, new { index, context.Unit }),',
             'observed.Controller, context.Unit.ObjectId, TemperedEffect, ev.Kind)', 'queue.Add(trigger)']),
         ('StackObjectRules.cs', 'TriggerId', ['=> $"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}";']),
-        # 抽牌和百炼分走两个可见性分支，分别检查来源条件及实际投影。
+        # 抽牌与百炼走同一来源权限判断，链、队列及恢复都要实际消费它。
+        ('MatchSession.cs', 'SkillSourceForViewer', [
+            'VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer)']),
         ('MatchSession.cs', 'BuildStackItemSnapshotView', [
-            '|| item.TurnUnitPlayDraw is not null',
-            '? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)',
-            '|| item.Tempered is not null',
-            '? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;']),
-        ('MatchSession.cs', 'OrderTriggerSourceObjectIdForViewer', [
-            '|| trigger.TurnUnitPlayDraw is not null',
-            'return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);']),
-        ('MatchRecovery.cs', 'CapturedBattleSourceIsPrivate', [
-            '|| item.TurnUnitPlayDraw is not null', '|| item.Tempered is not null ||',
-            'IsHiddenObjectIdForSpectator(state, item.SourceObjectId)']),
+            'SkillSourceForViewer(state, item, viewerPlayerId)', '["sourceObjectId"] = source.ObjectId']),
+        ('MatchSession.cs', 'BuildTriggerQueueItemSnapshotView', [
+            'SkillSourceForViewer(state, item.SourceObjectId, viewerPlayerId)', '["sourceObjectId"] = source.ObjectId']),
+        ('MatchRecovery.cs', 'ValidateSpectatorSnapshotStackKeyedAuthoritativeValues', [
+            'ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeStackItem, ProjectionViewers.Spectator)']),
+        ('MatchRecovery.cs', 'ValidateSpectatorTriggerQueueKeyedAuthoritativeValues', [
+            'ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeTrigger.SourceObjectId, ProjectionViewers.Spectator)']),
     ])
-    # 前一个分支也调用相同的投影方法，不能用它证明百炼来源已脱敏。
-    exact = exact and bool(re.search(
-        r'\|\| trigger\.Tempered is not null \|\|[^;]*\)\s*'
-        r'return VisibleObjectIdForViewer\(state, trigger\.SourceObjectId, viewerPlayerId\);',
-        member('MatchSession.cs', 'OrderTriggerSourceObjectIdForViewer')))
     exact = exact and bool(re.search(
         r'var companions = state\.TriggerQueue\.Where\(t => CompanionPlayedUnit\(t\) is not null\s*'
         r'&& !before\.TriggerQueue\.Any\(old => old\.TriggerId == t\.TriggerId\)\)\.ToArray\(\)',
@@ -3338,7 +3340,7 @@ def battle_win_and_paid_combat_route(card: dict, clause: dict, sources: Sources)
                 'e.Event.Kind == "TRIGGER_QUEUED"', '"battleWinContext"', "HasOriginalCommand(origins.SingleOrDefault())"]),
             ("MatchRecovery.cs", "ValidateSpectatorSnapshotStackObjectReferences", [
                 "BattleResultRecoveryRules.IsCapturedSkill(authoritativeState, drawSkill)",
-                "!CapturedBattleSourceIsPrivate(authoritativeState, drawSkill)",
+                'ResolutionResult.SkillSourceForViewer(authoritativeState, original, ProjectionViewers.Spectator).ObjectId == "HIDDEN"',
                 "sourceReferences = knownObjectIds.Append(drawSkill.SourceObjectId)"]),
         ]
         if gold:
@@ -3467,9 +3469,11 @@ def held_next_unit_ready_boon_route(card: dict, clause: dict, sources: Sources) 
             '"UNIT_EVENT_TURN_PLAY_GRANT_CREATED"', '"UNIT_EVENT_TURN_PLAY_GRANT_USED"',
             '"UNIT_EVENT_TURN_PLAY_SKILL_CAPTURED"', '"UNIT_EVENT_TURN_PLAY_SKILL_RETIRED"',
             'UnitEventTurnPlaySkills(before)', 'UnitEventTurnPlaySkills(result.State)']),
-        ('CoreRuleEngine.cs', 'ResolveCoreAsync', ['CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId))']),
+        ('CoreRuleEngine.cs', 'ResolveCoreAsync', ['CollectActionEffects(state, RecordContests(state, result, intent.PlayerId))']),
         ('CoreRuleEngine.BattleResultContinuation.cs', 'CollectResolutionEffects', [
-            'collected = RecordUnitEventTurnPlayHistory(state, collected)', 'AdvanceEndStep(']),
+            'collected = RecordUnitEventTurnPlayHistory(state, collected)']),
+        ('CoreRuleEngine.BattleResultContinuation.cs', 'CollectActionEffects', [
+            'var collected = CollectResolutionEffects(state, result, roleEventOffset)', 'AdvanceEndStep(state, pending, roleEventOffset)']),
         ('MatchRecovery.UnitEventTurnPlayGrants.cs', 'ValidateUnitEventTurnPlayHistory', [
             'CurrentGameAcceptedEventBoundary(state, commands, events)', 'state.PendingRuleChoice?.Origin',
             'command.Accepted', 'expectedGrants.SetEquals(', 'expectedUses.SetEquals(', 'expectedSkills.SetEquals(',
@@ -3489,11 +3493,13 @@ def held_next_unit_ready_boon_route(card: dict, clause: dict, sources: Sources) 
     exact = exact and all(all(token in member(filename, name) for token in tokens)
         for filename, name, tokens in checks)
     collection = member('CoreRuleEngine.BattleResultContinuation.cs', 'CollectResolutionEffects')
+    action = member('CoreRuleEngine.BattleResultContinuation.cs', 'CollectActionEffects')
     ready_grants = 'QueueTurnUnitPlayBoons(state, collected)'
     legacy_ordering = 'DeferCompanionPermanentPlayOrdering(state, collected)'
     history = 'collected = RecordUnitEventTurnPlayHistory(state, collected)'
     exact = exact and ready_grants in collection and legacy_ordering in collection \
-        and collection.index(ready_grants) < collection.index(legacy_ordering) < collection.index(history) < collection.index('AdvanceEndStep(')
+        and collection.index(ready_grants) < collection.index(legacy_ordering) < collection.index(history) \
+        and action.index('CollectResolutionEffects(') < action.index('AdvanceEndStep(')
     factory = member('CoreRuleEngine.UnitEventTurnPlayGrants.cs', 'ResolveUnitEventTurnPlayGrant')
     exact = exact and all(token not in factory for token in ['state.CardObjects[item.SourceObjectId]',
         'IsObjectOnField(', 'CombatMightSourceLocation('])
@@ -3799,7 +3805,9 @@ def attack_armament_play_attachment_route(card: dict, clause: dict, sources: Sou
             'IsArmamentPlayAttachmentPermission(parent)', 'EffectPlaySourceZone: "HAND"',
             'EffectPlayMaximumManaCost: UnitEventSpec(parent.CardNo)!.Amount',
             'EffectPlayIgnoreBaseMana: true', 'EffectPlayIgnoreBasePower: true',
-            'EffectPlayOptional: false', 'EffectPlayRequiresArmament = true']),
+            'EffectPlayRequiresArmament = true']),
+        ('CoreRuleEngine.EffectPlay.cs', 'BeginEffectPlay', [
+            'var fromHand = sourceZone == "HAND"', 'fromHand && zones[actor].Hand.Count > 0', 'fromHand || behavior.EffectPlayOptional']),
         ('CoreRuleEngine.ArmamentPlayAttachment.cs', 'ArmamentEffectPlaySourceAllowed', [
             '!card.IsFaceDown', '!IsTokenObject(card)', 'OfficialArmamentCatalog.Find(card.CardNo)',
             'gear.PlaysSourceToBaseAsEquipment', 'EffectPlayCandidateCostAllowed(card, definition)']),
@@ -3827,7 +3835,11 @@ def attack_armament_play_attachment_route(card: dict, clause: dict, sources: Sou
         ('CoreRuleEngine.ArmamentPlayAttachment.cs', 'ValidArmamentPlayAttachmentPermission', [
             '!ValidUnitEvent(', '!ValidUnitEventTargets(parent)', 'pending.IgnoreAllCosts',
             'pending.DestinationPolicy != "ANY"', 'pending.SourceZone != "HAND"',
-            'parent.TriggerCost is null', 'ValidTriggerCostReceipt(state, parent)', 'expected.Count == pending.Sources.Count', 'pending.Sources.GetValueOrDefault(pair.Key, -1) == pair.Value']),
+            'parent.TriggerCost is null', 'ValidTriggerCostReceipt(state, parent)',
+            'ValidPrivateHandSources(state, pending, zones, definition)']),
+        ('CoreRuleEngine.EffectPlay.cs', 'ValidPrivateHandSources', [
+            '!pending.Optional || zones.Hand.Count == 0', 'EffectPlaySourceMatches(card, definition)',
+            'expected.Count == pending.Sources.Count', 'pending.Sources.GetValueOrDefault(pair.Key, -1) == pair.Value']),
         ('CoreRuleEngine.TriggerCosts.cs', 'LeadingTriggerCost', ['IsOptionalArmamentPlayEvent(optional)']),
         ('CoreRuleEngine.TriggerCosts.cs', 'TriggerCostChoices', ['IsOptionalArmamentPlayEvent(optionalPlay)']),
         ('MatchRecovery.ArmamentPlayAttachment.cs', 'ValidateArmamentPlayAttachmentConfirmationHistory', [
@@ -4178,7 +4190,7 @@ def armament_conditional_might_route(card: dict, clause: dict, sources: Sources)
                 'OfficialArmamentCatalog.Find(gear.CardNo)?.ConditionalMight?.Condition == "ATTACHED_THIS_TURN"',
                 'gear.UntilEndOfTurnEffects.Append(ArmamentAttachedThisTurn)',
                 'payload[PrivateArmamentAttachmentTurn] = new ObjectBinding(gearId, gear.ObjectGeneration)', '"EQUIPMENT_ATTACHED"']),
-            ('CoreRuleEngine.BattleResultContinuation.cs', 'CollectResolutionEffects', ['return RecordArmamentAttachmentTurnHistory(state, NormalizeTurnEffectMarkers(']),
+            ('CoreRuleEngine.BattleResultContinuation.cs', 'FinishResolutionEffects', ['return RecordArmamentAttachmentTurnHistory(state, NormalizeTurnEffectMarkers(']),
             (filename, 'RecordArmamentAttachmentTurnHistory', [
                 'if (!result.Accepted', 'result.Events.Select(', '!IsObjectOnField(before.PlayerZones, binding.ObjectId)',
                 'IsObjectOnField(result.State.PlayerZones, binding.ObjectId)', 'checked(prior.ObjectGeneration + 1)',
@@ -4827,7 +4839,11 @@ def standby_hand_base_cost_waiver_route(card: dict, clause: dict, sources: Sourc
     validity = member("CoreRuleEngine.StandbyHandPlay.cs", "ValidStandbyHandPlayHere")
     exact = exact and all(marker in validity for marker in ["ValidTriggerCostReceipt(state, parent)",
         'pending.SourceZone != "HAND" || pending.IgnoreAllCosts || !pending.IgnoreBaseMana || !pending.IgnoreBasePower',
-        "state.CardObjects[id].ObjectGeneration", "pending.Sources.Count"])
+        "ValidPrivateHandSources(state, pending, zones, definition)"])
+    hand_sources = member("CoreRuleEngine.EffectPlay.cs", "ValidPrivateHandSources")
+    exact = exact and all(marker in hand_sources for marker in ["!pending.Optional || zones.Hand.Count == 0",
+        "state.CardObjects[id].ObjectGeneration", "expected.Count == pending.Sources.Count",
+        "pending.Sources.GetValueOrDefault(pair.Key, -1) == pair.Value"])
     exact = exact and "CombatMightSourceLocation(state, parent.SourceObjectId, parent.UnitEvent!.SourceGeneration)" \
         in member("CoreRuleEngine.StandbyHandPlay.cs", "StandbyHandPlayHere")
     instruction = member("CoreRuleEngine.UnitEvents.cs", "ResolveUnitEventInstruction")

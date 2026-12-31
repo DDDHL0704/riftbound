@@ -4,16 +4,6 @@ namespace Riftbound.Engine;
 
 public static partial class MatchRecoveryValidator
 {
-    private static bool HasValidatedPublicBombRebuildEffect(
-        MatchState? state,
-        string? triggerId,
-        string? effectKind)
-        => state is not null
-            && effectKind == CoreRuleEngine.BombRebuildEffect
-            && state.TriggerQueue.Any(item => item.TriggerId == triggerId
-                && item.BombRebuild is not null
-                && CoreRuleEngine.ValidBombRebuildTrigger(state, item));
-
     private static void ValidateBombRebuildState(MatchState state, List<string> errors)
     {
         foreach (var marker in state.UntilEndOfTurnEffects?.Where(

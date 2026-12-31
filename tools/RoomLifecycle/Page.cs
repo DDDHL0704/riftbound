@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Net.WebSockets;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -9,7 +11,39 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
 {
     private readonly string key = Guid.NewGuid().ToString("N");
     private HubConnection hub = null!;
-    public string? PromptId { get; private set; }
+    private ClientWebSocket? socket;
+    private volatile WsServerMessage? prompt;
+    public WsServerMessage? CurrentPrompt => prompt;
+    public string? PromptId => prompt?.Payload is JsonElement json && json.TryGetProperty("promptId", out var id)
+        ? id.GetString() : null;
+    public ConcurrentQueue<(string Kind, string Room, string? Watch)> Events { get; } = new();
+
+    public async Task<JsonElement> ReadPrompt(string room)
+    {
+        prompt = null;
+        var snapshot = await Read(room);
+        await WaitFor(() => prompt?.ServerTick == snapshot.Tick);
+        Check(prompt?.ServerTick == snapshot.Tick, "missing contemporaneous prompt");
+        return (JsonElement)prompt!.Payload!;
+    }
+
+    public string[] PrivateValues() => [key, hub.ConnectionId!, credential!];
+
+    public async Task<string?> Disconnect(string how)
+    {
+        string? reason = null;
+        if (how == "stop") await hub.StopAsync(ct);
+        if (how == "abort")
+        {
+            var closed = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            hub.Closed += error => { closed.TrySetResult(error?.Message); return Task.CompletedTask; };
+            socket!.Abort();
+            reason = await closed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        }
+        await DisposeAsync();
+        return reason;
+    }
+
     private volatile SnapshotDto? latest;
     private volatile string? joined;
     private string? credential;
@@ -24,7 +58,17 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
 
     private async Task ConnectAs(bool register, string accountKey)
     {
-        hub = new HubConnectionBuilder().WithUrl(new Uri(api.Http.BaseAddress!, "/hubs/game"))
+        hub = new HubConnectionBuilder().WithUrl(new Uri(api.Http.BaseAddress!, "/hubs/game"), options =>
+        {
+            if (!api.Preflight) return;
+            // Keep the live socket so the network-loss case can break transport without a Hub close.
+            options.WebSocketFactory = async (context, token) =>
+            {
+                socket = new ClientWebSocket();
+                await socket.ConnectAsync(context.Uri, token);
+                return socket;
+            };
+        })
             .AddJsonProtocol(options =>
             {
                 options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -37,18 +81,29 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
         });
         hub.On<WsServerMessage>("Snapshot", message =>
         {
+            if (api.Preflight) Events.Enqueue(("snapshot", message.RoomId, null));
             if (message.RoomId == joined)
                 latest = ((JsonElement)message.Payload!).Deserialize<SnapshotDto>(JsonSerializerOptions.Web);
         });
         hub.On<WsServerMessage>("Prompt", message =>
         {
-            if (message.RoomId == joined)
-                PromptId = ((JsonElement)message.Payload!).TryGetProperty("promptId", out var id) ? id.GetString() : null;
+            if (api.Preflight) Events.Enqueue(("prompt", message.RoomId, null));
+            if (message.RoomId == joined) prompt = message;
         });
         hub.On<WsServerMessage>("Error", message =>
             { error = ((JsonElement)message.Payload!).GetProperty("code").GetString(); });
-        hub.On<RoomClosedDto>("RoomClosed", message => { Closure = message; });
-        hub.On<SpectatorEndedDto>("SpectatorEnded", message => { Revoked = message.WatchId; });
+        hub.On<RoomClosedDto>("RoomClosed", message =>
+        {
+            if (api.Preflight) Events.Enqueue(("closed", message.RoomId, null));
+            Closure = message;
+        });
+        if (api.Preflight) hub.On<SpectatorFrameDto>("SpectatorFrame", message =>
+            { Events.Enqueue(("frame", message.RoomId, message.WatchId)); });
+        hub.On<SpectatorEndedDto>("SpectatorEnded", message =>
+        {
+            if (api.Preflight) Events.Enqueue(("ended", message.RoomId, message.WatchId));
+            Revoked = message.WatchId;
+        });
         await api.Connect(hub, ct);
         var result = await Call<AuthResultDto>(register ? "Register" : "SignIn", name, accountKey);
         Check(result.Authenticated && result.Handle == name, $"login {name}: {result.Status}");

@@ -88,13 +88,19 @@ public sealed partial class CoreRuleEngine
 
     private static IReadOnlyDictionary<string, ActionPromptDto> EffectSelectionPrompts(MatchState state, PendingEffectPlayState p)
     {
-        var choice = new PendingCardChoiceState(p.ChoiceId, "EFFECT_PLAY", p.PlayerId, p.Optional ? 0 : 1, 1,
-            p.Sources.Keys.Order(StringComparer.Ordinal).ToArray(), [], "选择下一张要打出的牌。原效果结束后依次确认。",
+        var empty = p.Sources.Count == 0;
+        var choice = new PendingCardChoiceState(p.ChoiceId, "EFFECT_PLAY", p.PlayerId, p.Optional ? 0 : 1, empty ? 0 : 1,
+            p.Sources.Keys.Order(StringComparer.Ordinal).ToArray(), [],
+            empty ? "没有符合条件的手牌，请选择不打出。" : "选择下一张要打出的牌。原效果结束后依次确认。",
             p.Parent.SourceObjectId, p.Parent.EffectKind);
-        return state.Seats.Keys.ToDictionary(id => id, id => id == p.PlayerId
-            ? ActionPromptBuilder.Build(state with { PendingCardChoice = choice }, id, true, choice.Reason,
-                [CommandTypes.ChooseCards, CommandTypes.Surrender])
-            : ActionPromptBuilder.Build(state, id, false, "等待对手选择要打出的牌", ["WAIT", CommandTypes.Surrender]));
+        var own = ActionPromptBuilder.Build(state with { PendingCardChoice = choice }, p.PlayerId, true, choice.Reason,
+            [CommandTypes.ChooseCards, CommandTypes.Surrender], includePlayReasons: !empty);
+        if (empty)
+            own = own with { Candidates = own.Candidates!.Select(c => c.Action == CommandTypes.ChooseCards
+                ? c with { Label = "不打出" } : c).ToArray() };
+        var waiting = p.SourceZone == "HAND" ? WaitingForEffectPlay : "等待对手选择要打出的牌";
+        return state.Seats.Keys.ToDictionary(id => id, id => id == p.PlayerId ? own
+            : ActionPromptBuilder.Build(state, id, false, waiting, ["WAIT", CommandTypes.Surrender]));
     }
 
     private static ResolutionResult SelectEffectCard(MatchState state, PlayerIntent intent, GameCommand command, PendingEffectPlayState p)
@@ -141,13 +147,11 @@ public sealed partial class CoreRuleEngine
             return ValidRevealedHandPlay(state, p with { Parent = ActiveRepeatExecution(p.Parent) });
         if (!TryGetEffectPlayDefinition(p.Parent, out var b) || b.EffectPlaySourceZone != "HAND"
             || p.PlayerId != p.Parent.ControllerId || p.SourceZone != "HAND"
-            || p.Optional != b.EffectPlayOptional || p.IgnoreBaseMana != b.EffectPlayIgnoreBaseMana
+            || p.IgnoreBaseMana != b.EffectPlayIgnoreBaseMana
             || p.IgnoreBasePower != b.EffectPlayIgnoreBasePower || p.ManaReduction != b.EffectPlayManaReduction
             || p.DestinationPolicy != b.EffectPlayDestination || p.IgnoreAllCosts != b.EffectPlayIgnoreAllCosts
             || p.SourceOwners is not null || p.SourcePlayerId is not null || p.RevealedHand is not null) return false;
-        var eligible = state.PlayerZones[p.PlayerId].Hand.Where(id => EffectPlaySourceMatches(state.CardObjects[id], b));
-        return eligible.ToHashSet().SetEquals(p.Sources.Keys)
-            && p.Sources.All(s => state.CardObjects[s.Key].ObjectGeneration == s.Value);
+        return ValidPrivateHandSources(state, p, state.PlayerZones[p.PlayerId], b);
     }
 
     private static bool ValidEffectQueue(MatchState state, StackItemState parent, DeckPlaySequenceContext c)

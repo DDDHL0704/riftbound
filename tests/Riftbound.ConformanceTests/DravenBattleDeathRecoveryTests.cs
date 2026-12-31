@@ -92,7 +92,9 @@ public sealed class DravenBattleDeathRecoveryTests
         Assert.True(run.State.CardObjects["P1-UNIT"].ObjectGeneration > context.Source.Generation);
         Assert.Equal(context, Assert.Single(run.State.StackItems).DravenBattleDeathScore);
         var view = JsonSerializer.SerializeToElement(ResolutionResult.BuildSnapshots(run.State)["P2"], Json);
-        Assert.Equal("HIDDEN", view.GetProperty("stack").EnumerateArray().Single().GetProperty("sourceObjectId").GetString());
+        var row = view.GetProperty("stack").EnumerateArray().Single();
+        Assert.Equal("HIDDEN", row.GetProperty("sourceObjectId").GetString());
+        Assert.DoesNotContain("P1-UNIT", row.GetRawText());
         await run.Settle();
         Assert.Equal(1, run.State.PlayerScores["P2"]);
         run.Save("recycle-private-source-" + alternate);
@@ -176,7 +178,7 @@ public sealed class DravenBattleDeathRecoveryTests
         };
         var forged = run.State with { StackItems = [oldItem with {
             DravenBattleDeathScore = attack == "MISSING" ? null : changed, CardNo = changed.CardNo,
-            StackItemId = $"ordered-draven-death-score-{changed.DeathId}-{changed.Source.ObjectId}" }] };
+            StackItemId = "ordered-" + CoreRuleEngine.DravenBattleDeathTriggerId(changed) }] };
         var frame = run.Frame(forged);
         if (attack.StartsWith("COORDINATED", StringComparison.Ordinal))
             frame = frame with { Events = frame.Events.Select(e => e.Event.Kind == "TRIGGER_QUEUED"

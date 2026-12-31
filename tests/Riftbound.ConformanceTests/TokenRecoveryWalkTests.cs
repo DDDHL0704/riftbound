@@ -76,7 +76,7 @@ public sealed class TokenRecoveryWalkTests
                 Assert.Equal(move.Destination, moved.Event.Payload.GetValueOrDefault("destination") ?? moved.Event.Payload["destinationZone"]);
             }
             // Keep the original copy/departure prefix, then fight for the last point.
-            var command = step < CopySteps ? Choose(prompt, random) : Finish(game.State, prompt, moves, random);
+            var command = step < CopySteps ? Choose(game.State, prompt, random) : Finish(game.State, prompt, moves, random);
             var cold = await game.ActAndReadBack(prompt.PlayerId, command);
             if (cold.Status != MatchStatuses.Finished)
             {
@@ -137,10 +137,10 @@ public sealed class TokenRecoveryWalkTests
         var forward = moves.Where(m => m.Destination != "BASE").ToArray();
         if (forward.Length != 0) return Pick(random, forward);
         if (actions.Contains(CommandTypes.EndTurn)) return new EndTurnCommand();
-        return Choose(prompt, random);
+        return Choose(state, prompt, random);
     }
 
-    internal static GameCommand Choose(ActionPromptDto prompt, Random random)
+    internal static GameCommand Choose(MatchState state, ActionPromptDto prompt, Random random)
     {
         var actions = (prompt.Candidates ?? []).Where(c => c.Enabled).ToArray();
         var commands = new List<GameCommand>();
@@ -182,7 +182,9 @@ public sealed class TokenRecoveryWalkTests
                     if (moves.Length > 0) commands.Add(Pick(random, moves));
                     continue;
                 }
-                if (action.Action == "PLAY_CARD" && row["sourceZone"] is "GRAVEYARD") continue;
+                // Skip voluntary recasts, but an effect can require a play from the graveyard.
+                if (action.Action == "PLAY_CARD" && row["sourceZone"] is "GRAVEYARD"
+                    && state.PendingEffectPlay is null) continue;
                 var wanted = (int)row["minTargetCount"]!;
                 var selected = new List<string>();
                 var choices = JsonSerializer.SerializeToElement(row["targetChoicesByIndex"], JsonSerializerOptions.Web);
@@ -197,8 +199,13 @@ public sealed class TokenRecoveryWalkTests
                 {
                     var no = (string)row["cardNo"]!;
                     var echo = no == "UNL-200/219" && Choices("optionalCostChoices").Contains("ECHO");
+                    // An effect can require the unit to enter at a specific battlefield.
+                    // Omitting the destination would select BASE even when it isn't offered.
+                    var destination = row.GetValueOrDefault("effectPlayReason") is string
+                        && row.GetValueOrDefault("destinationChoices") is IEnumerable<ActionPromptChoiceDto> places
+                        && !places.Any(p => p.Id == "BASE") ? places.FirstOrDefault()?.Id ?? "" : "";
                     commands.Add(new PlayCardCommand(id, no, selected, row["mode"] as string ?? "",
-                        echo ? ["ECHO"] : [], RepeatChoices: echo ? [new("", selected)] : null));
+                        echo ? ["ECHO"] : [], Destination: destination, RepeatChoices: echo ? [new("", selected)] : null));
                 }
                 else
                 {

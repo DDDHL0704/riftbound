@@ -22,4 +22,6 @@ export interface Kind {
   finish?(past: boolean): void;
   /** The player uses the table. */
   used?(): void;
+  /** The player is to choose among the cards on the table. */
+  asked?(): void;
 }

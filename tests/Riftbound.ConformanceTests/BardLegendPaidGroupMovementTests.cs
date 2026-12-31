@@ -157,12 +157,18 @@ public sealed class BardLegendPaidGroupMovementTests
     [Theory, InlineData(false), InlineData(true)]
     public async Task OnlyCurrentlyEmptyAndUncontrolledFieldsAreOfferedAfterTheEntryCleanup(bool occupied)
     {
-        var state = Position();
-        if (occupied) state = RadGearTestPosition.Put(state, "OCCUPANT", "OGN·219/298", "P2", "BATTLEFIELD", "BF");
-        else state = state with { CardObjects = new Dictionary<string, CardObjectState>(state.CardObjects) {
-            ["BF"] = state.CardObjects["BF"] with { ControllerId = "P1" } } };
+        var state = RadGearTestPosition.Put(Position(), "OCCUPANT", "OGN·219/298", occupied ? "P2" : "P1", "BATTLEFIELD", "BF");
+        if (!occupied) state = CommonTriggerTimingTests.Change(state, "BF", field => field with { ControllerId = "P1" });
         Assert.False(CoreRuleEngine.IsOpenBattlefield(state, "BF"));
-        var game = new Driver(state); await Play(game); await ChooseUnits(game, "ALLY");
+        var game = new Driver(state);
+        if (!occupied)
+        {
+            // CN 309, 323.5: vacate the field in an action that returns to open play before Bard's skill.
+            await game.Act("P1", new MoveUnitCommand("OCCUPANT", "BATTLEFIELD", "BASE"));
+            Assert.Single(game.Events(), e => e.Event.Kind == "BATTLEFIELD_CONTROL_LOST");
+            Assert.Null(game.State.CardObjects["BF"].ControllerId);
+        }
+        await Play(game); await ChooseUnits(game, "ALLY");
         var request = game.State.PendingRuleChoice!.Request;
         if (occupied)
         {
@@ -171,8 +177,6 @@ public sealed class BardLegendPaidGroupMovementTests
         }
         else
         {
-            // CN323.5: the initial empty controlled field loses control in the
-            // opening cleanup, before this independent declaration is made.
             Assert.True(CoreRuleEngine.IsOpenBattlefield(game.State, "BF"));
             Assert.Contains(request.Options, option => option.Id == "BATTLEFIELD:BF");
         }

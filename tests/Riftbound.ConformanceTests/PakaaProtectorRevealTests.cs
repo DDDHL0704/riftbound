@@ -115,6 +115,8 @@ public sealed class PakaaProtectorRevealTests
             Assert.Empty(driver.State.PlayerZones["P1"].Hand);
             var pending = Assert.IsType<PendingEffectPlayState>(driver.State.PendingEffectPlay);
             var observed = pending.Parent.ObservedPlayPermission!.Context;
+            Assert.DoesNotContain("D0", observed.Id);
+            Assert.DoesNotContain("D0", pending.ChoiceId);
             Assert.Equal("VEN·033", observed.Instruction.Parent.CardNo);
             Assert.Equal(TriggerKinds.UnitMovedRevealTopDrawUnitOrTrashPower, observed.Instruction.Parent.MovementObserver!.Kind);
             Assert.Equal("REVEAL", observed.Instruction.Kind);
@@ -218,7 +220,7 @@ public sealed class PakaaProtectorRevealTests
     private static MatchState WithObservedContext(MatchState state, ObservedDeckPlayContext context)
     {
         var original = Assert.Single(state.ObservedDeckPlays!);
-        context = context with { Id = $"OBSERVED:{context.CapturedTick}:{context.Instruction.Parent.StackItemId}:{context.Instruction.ExecutionIndex}:{context.Card.ObjectId}" };
+        context = context with { Id = CoreRuleEngine.ObservedDeckPlayId(context.CapturedTick, context.Instruction, context.Card.ObjectId) };
         var pending = state.PendingEffectPlay!;
         return state with { ObservedDeckPlays = [context],
             StackItems = state.StackItems.Select(item => item.ObservedDeckPlay?.Id == original.Id

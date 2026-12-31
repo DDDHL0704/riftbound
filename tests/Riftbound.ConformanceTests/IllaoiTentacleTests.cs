@@ -37,7 +37,9 @@ public sealed class IllaoiTentacleTests
         Assert.Equal(14, game.State.RunePools["P1"].Mana); Assert.Empty(Tentacles(game.State));
         Assert.Equal(4, ArmamentMightTests.Might(game.State));
         Assert.Equal("PLAY", Assert.Single(game.State.StackItems).SourceUnitTokens!.Timing);
-        await game.Top(); var token = Assert.Single(Tentacles(game.State));
+        await game.Top();
+        await game.PlaceTokensInBase();
+        var token = Assert.Single(Tentacles(game.State));
         Assert.Equal(1, token.Power); Assert.True(token.IsExhausted); Assert.Contains("比尔吉沃特", token.Tags);
         Assert.Contains(token.ObjectId, game.State.PlayerZones["P1"].Base); Assert.Equal(5, ArmamentMightTests.Might(game.State));
         await game.Replay();
@@ -64,7 +66,9 @@ public sealed class IllaoiTentacleTests
         var game = new Driver(state); await game.Act("P1", new PlayCardCommand("HOST", no, []));
         await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["HOST"])); await game.Top();
         Assert.Contains("HOST", game.State.PlayerZones["P1"].Hand); Assert.Empty(Tentacles(game.State));
-        await game.Top(); Assert.Single(Tentacles(game.State)); Assert.Equal(4, game.State.CardObjects["HOST"].Power);
+        await game.Top();
+        await game.PlaceTokensInBase();
+        Assert.Single(Tentacles(game.State)); Assert.Equal(4, game.State.CardObjects["HOST"].Power);
         await game.Replay();
     }
 
@@ -117,6 +121,7 @@ public sealed class IllaoiTentacleTests
     {
         var state = AttackDamageDistributionTests.Spell(EmpowerTests.Position("VEN·109"), "KILL", "OGN·229/298", "P1");
         var game = new Driver(state); await game.Act("P1", new PlayCardCommand("HOST", "VEN·109", [])); await game.Top();
+        await game.PlaceTokensInBase();
         var token = Assert.Single(Tentacles(game.State));
         await game.Act("P1", new PlayCardCommand("KILL", "OGN·229/298", [token.ObjectId])); await game.Top();
         Assert.Empty(Tentacles(game.State)); Assert.Equal(4, ArmamentMightTests.Might(game.State)); await game.Replay();

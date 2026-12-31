@@ -34,8 +34,10 @@ public static partial class MatchRecoveryValidator
         var boundary = CurrentGameAcceptedEventBoundary(state, commands, events);
         var captures = events.Where(entry => entry.Sequence > boundary
             && entry.Event.Payload?.ContainsKey(CoreRuleEngine.BattlefieldUnitPlayCaptureHashKey) == true).ToArray();
-        if (captures.Length == 0 && current.Length == 0 && !frames.Any(frame => frame.UntilEndOfTurnEffects.Any(value =>
-            value.StartsWith(CoreRuleEngine.BattlefieldFirstEntryUsePrefix, StringComparison.Ordinal)))) return;
+        if (captures.Length == 0 && current.Length == 0
+            && !events.Any(entry => entry.Sequence > boundary && entry.Event.Payload?.ContainsKey(CoreRuleEngine.BattlefieldFirstEntryUseKey) == true)
+            && !frames.Any(frame => frame.UntilEndOfTurnEffects.Any(value =>
+                value.StartsWith(CoreRuleEngine.BattlefieldFirstEntryUsePrefix, StringComparison.Ordinal)))) return;
         bool Accepted(RecoveredEvent entry) => commands.Any(command => command.Accepted && command.CompletedTick == entry.Tick
             && command.StartedEventSequence < entry.Sequence && command.CompletedEventSequence >= entry.Sequence);
         foreach (var frame in frames)
@@ -95,8 +97,14 @@ public static partial class MatchRecoveryValidator
             {
                 if (entry.Event.Kind == "TURN_PLAYER_ADVANCED") { uses.Clear(); continue; }
                 if (entry.Event.Payload?.ContainsKey(CoreRuleEngine.BattlefieldFirstEntryUseKey) != true) continue;
-                if (!Accepted(entry) || entry.Event.Kind != "TRIGGER_QUEUED"
-                    || entry.Event.Payload?.ContainsKey(CoreRuleEngine.BattlefieldUnitPlayCaptureHashKey) != true
+                var captured = entry.Event.Kind == "TRIGGER_QUEUED"
+                    && entry.Event.Payload.ContainsKey(CoreRuleEngine.BattlefieldUnitPlayCaptureHashKey);
+                var brushPlay = entry.Event.Kind == "UNIT_PLAYED_TO_BATTLEFIELD"
+                    && CoreRuleEngine.TryBattlefieldPermanentPlay(entry.Event, out _, out var field)
+                    && frame.CardObjects.TryGetValue(field, out var source)
+                    && TryReadObjectString(entry.Event.Payload, CoreRuleEngine.BattlefieldFirstEntryUseKey, out var use)
+                    && use == CoreRuleEngine.BattlefieldFirstEntryUse(new(field, source.ObjectGeneration));
+                if (!Accepted(entry) || !(captured || brushPlay)
                     || !TryReadObjectInt(entry.Event.Payload, CoreRuleEngine.BattlefieldUnitPlayTurnKey, out var turn))
                 {
                     errors.Add("battlefield first-entry use lacks its original accepted capture");

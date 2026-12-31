@@ -213,6 +213,15 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         }
     }
 
+    internal static async Task LockRoomRemovalAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        string roomId, CancellationToken cancellationToken)
+    {
+        await using var guard = new NpgsqlCommand(
+            "select pg_advisory_xact_lock(hashtextextended(@room_id, 1))", connection, transaction);
+        guard.Parameters.AddWithValue("room_id", roomId);
+        await guard.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt,
         CancellationToken cancellationToken)
     {
@@ -224,12 +233,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
 
         // Serialize report submission with room removal. A report that commits first keeps
         // the journal below, while a removal that wins first prevents a new report.
-        await using (var guard = new NpgsqlCommand(
-            "select pg_advisory_xact_lock(hashtextextended(@room_id, 1))", connection, transaction))
-        {
-            guard.Parameters.AddWithValue("room_id", roomId);
-            await guard.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+        await LockRoomRemovalAsync(connection, transaction, roomId, cancellationToken).ConfigureAwait(false);
 
         // A result's foreign key also locks this row. Take the lock before checking for results
         // so the delete sees any result that committed while it was waiting.
@@ -349,7 +353,9 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         var identity = RuleInputIdentity.Current;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var clocks = sourceRoomId is not null && state.Status == MatchStatuses.InProgress
+        // Between games the last game's clock stays visible and paused until the next opening.
+        var clocks = sourceRoomId is not null && (state.Status == MatchStatuses.InProgress
+            || state is { Status: MatchStatuses.Seating, LastCompletedSeriesGame: not null })
             ? await ReadResumeClocksAsync(connection, transaction, sourceRoomId, state, cancellationToken).ConfigureAwait(false)
             : new Dictionary<long, MatchClockDto>();
         var clock = clocks.GetValueOrDefault(state.Tick);

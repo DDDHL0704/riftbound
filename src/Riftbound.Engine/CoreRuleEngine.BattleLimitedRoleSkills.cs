@@ -66,7 +66,7 @@ public sealed partial class CoreRuleEngine
             {
                 var context = new FieldTriggerContext(field.CardNo!, kind, field.ObjectGeneration, battlefield, focus)
                     { SourceLocation = new(scope.DefendingPlayerId, "BATTLEFIELD", battlefield) };
-                queue.Add(new($"battle-limited-{scope.StartedAtTick}-{scope.RoleEventOrder}-{battlefield}-{kind}", scope.DefendingPlayerId,
+                queue.Add(new(StackObjectRules.TriggerId("battle-limited", scope.StartedAtTick, new { scope.RoleEventOrder, battlefield, kind }), scope.DefendingPlayerId,
                     battlefield, FieldTriggerEffect, eventKind, TimingStates.SpellDuelOpen) { FieldContext = context });
             }
         return queue.ToArray();

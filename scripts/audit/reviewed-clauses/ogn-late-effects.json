@@ -1615,8 +1615,8 @@
         {
           "path": "src/Riftbound.Engine/MatchSession.cs",
           "contains": [
-            "VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId)",
-            "VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)"
+            "SkillSourceForViewer(state, item.SourceObjectId, viewerPlayerId)",
+            "SkillSourceForViewer(state, item, viewerPlayerId)"
           ]
         }
       ],

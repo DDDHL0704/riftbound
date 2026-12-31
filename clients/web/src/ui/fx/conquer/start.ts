@@ -1,7 +1,8 @@
 import type { GameEvent, Snapshot } from "../../../game/types";
 import { byOid, centre } from "../../Stage";
+import { MEET } from "../battle/charge";
 import { still } from "../board";
-import { tellEvent } from "../gpu";
+import { soundEvent, tellEvent } from "../gpu";
 import type { Kind } from "../kind";
 import type { Scene } from "../kit";
 import type { Moments } from "../plan";
@@ -11,6 +12,9 @@ import { LANDS, noPointsComing, pointsSent } from "./score";
 
 type Point = { x: number; y: number };
 
+/** Seconds after the two sides met: the light that takes the battlefield does not run over that. It is heard when it would be without. */
+const AFTER_CLASH = 0.12;
+
 /** Battlefields that are conquered or held, and points on their way to the score. */
 export class Conquests implements Kind {
   /** What has happened and is not told yet, in the order it happened; for a point, where on the screen it came from. */
@@ -19,6 +23,7 @@ export class Conquests implements Kind {
   before(plans: Moments[], _was: Snapshot, _now: Snapshot, old: Scene | null) {
     const taken = plans.flatMap((p) => p.taken);
     const points = plans.flatMap((p) => p.points);
+    const fought = new Set(plans.flatMap((p) => p.clashes.map((c) => c.field)));
     for (const { told } of plans) for (const event of told) this.due.set(event, null);
     for (const p of points) this.due.set(p.event, centre(byOid(p.from)));
     // A battlefield can give way to another the moment it is held, and a card that brought a point may be gone.
@@ -28,7 +33,8 @@ export class Conquests implements Kind {
       const place = (id: string) => () => fieldBox(scene, id) ?? fields.get(id)!;
       for (const { event, field, mine, held } of taken) {
         const tell = () => this.tell(event);
-        if (place(field)()) scene.layer.play(held ? new Guard(scene, place(field), mine, tell) : new Pillar(scene, place(field), mine, tell));
+        if (fought.has(field)) this.sound(scene, event);
+        if (place(field)()) scene.layer.play(held ? new Guard(scene, place(field), mine, tell) : new Pillar(scene, place(field), mine, tell, fought.has(field) ? MEET + AFTER_CLASH : 0));
         else this.tell(event, false);
       }
       points.forEach((p, i) => {
@@ -38,7 +44,8 @@ export class Conquests implements Kind {
         this.send(p);
         // Several at once come one after the other, as far as there is time for that.
         const lands = LANDS + Math.min(i, 1) * 0.04;
-        scene.layer.play(new Streak(scene, source, to, p.mine, taken.some((t) => t.field === p.from) ? MIDDLE : 0.05, lands, () => this.arrive(p)));
+        const leaves = fought.has(p.from) ? MEET : taken.some((t) => t.field === p.from) ? MIDDLE : 0.05;
+        scene.layer.play(new Streak(scene, source, to, p.mine, leaves, lands, () => this.arrive(p)));
       });
     };
   }
@@ -48,6 +55,18 @@ export class Conquests implements Kind {
     // A page nobody sees is still heard.
     if (past && !document.hidden) this.due.clear();
     for (const event of this.due.keys()) this.tell(event, false);
+  }
+
+  private sound({ layer }: Scene, event: GameEvent) {
+    const at = layer.now + MIDDLE;
+    layer.play({
+      frame: (now) => {
+        if (now < at) return true;
+        if (this.due.has(event)) soundEvent(event);
+        return false;
+      },
+      end() {},
+    });
   }
 
   private send(p: Points) {
@@ -62,10 +81,12 @@ export class Conquests implements Kind {
     this.tell(p.event);
   }
 
-  /** Its stamp, number and sound: once, now. */
+  /** Its stamp, number and sound: once, now. A stamp that nobody sees would still be up as the page is back. */
   private tell(event: GameEvent, lit = true) {
     const from = this.due.get(event) ?? null;
-    if (this.due.delete(event)) tellEvent(event, lit, from);
+    if (!this.due.delete(event)) return;
+    if (document.hidden) soundEvent(event);
+    else tellEvent(event, lit, from);
   }
 }
 

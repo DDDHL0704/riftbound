@@ -22,7 +22,7 @@ void main() {
 }`;
 
 type Dissolving = {
-  /** Seconds until it begins, and how long it takes. */
+  /** Seconds until it begins (Infinity: once it is hit), and how long it takes. */
   wait: number;
   lasts: number;
   /** When each place of the card goes, from 0 to 1 (burn.ts, burnMap). */
@@ -72,6 +72,7 @@ export class Dissolve implements Effect {
 
   hit(dx: number, dy: number) {
     this.blow = [dx, dy];
+    if (this.begun === Infinity) this.begun = this.scene.layer.now;
   }
 
   frame(now: number, layer: Layer) {

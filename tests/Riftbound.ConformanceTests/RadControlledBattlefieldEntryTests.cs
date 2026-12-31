@@ -24,7 +24,7 @@ public sealed class RadControlledBattlefieldEntryTests
     public static IEnumerable<object[]> ControlStates() => CardNumbers().SelectMany(row =>
         new[] { "P1", "P2" }.Select(controller => new[] { row[0], controller }));
     public static IEnumerable<object[]> TokenLocations() => CardNumbers().SelectMany(row =>
-        new[] { "base", "controlled", "enemy", "uncontrolled" }.Select(location => new[] { row[0], location }));
+        new[] { "base", "controlled", "enemy", "uncontrolled", "vacated" }.Select(location => new[] { row[0], location }));
 
     private static MatchState WithLegend(MatchState state, string no, string player = "P1")
         => state with {
@@ -196,13 +196,23 @@ public sealed class RadControlledBattlefieldEntryTests
     {
         var inBase = location == "base";
         var state = WithLegend(MovementTokenTests.Position("UNL-082/219", inBase ? "BASE" : "BATTLEFIELD"), no, "P2");
+        if (location == "uncontrolled")
+            state = CommonTriggerTimingTests.Change(state, "BF", field => field with { ControllerId = null });
         var moved = await MovementObserverAuditTests.Move(state);
         var responseState = location is "controlled" or "enemy"
             ? WithBattlefieldOccupant(moved.State, "BF", location == "controlled" ? "P2" : "P1") : moved.State;
         if (location == "uncontrolled") Assert.Null(responseState.CardObjects["BF"].ControllerId);
+        // CN 309, 323.5, 359.3.f.3: Lillia's skill plays the sprite at her origin before open cleanup.
+        if (location == "vacated")
+        {
+            Assert.Empty(responseState.BattlefieldStates["BF"].OccupantControllerIds);
+            Assert.Equal("P2", responseState.CardObjects["BF"].ControllerId);
+            Assert.Single(responseState.StackItems);
+        }
         var resolved = await OfficialGraveyardRecastTests.Top(responseState);
         var token = Assert.Single(MovementTokenTests.Tokens(resolved.State));
-        Assert.Equal(location != "controlled", token.IsExhausted);
+        Assert.Equal(location is not ("controlled" or "vacated"), token.IsExhausted);
+        if (location == "vacated") Assert.Equal("P2", resolved.State.CardObjects["BF"].ControllerId);
         Assert.Equal(inBase ? "BASE" : "BATTLEFIELD", resolved.State.ObjectLocations[token.ObjectId].Zone);
         Assert.Equal(inBase ? null : "BF", resolved.State.ObjectLocations[token.ObjectId].BattlefieldObjectId);
         OfficialGraveyardRecastTests.Restore(resolved.State);

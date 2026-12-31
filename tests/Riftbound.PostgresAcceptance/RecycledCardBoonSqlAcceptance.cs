@@ -47,11 +47,14 @@ internal static class RecycledCardBoonSqlAcceptance
                 for (var pass = 0; pass < 2; pass++) await Submit(current.PriorityPlayerId!, new PassPriorityCommand());
                 var deck = current.PendingCardChoice!;
                 await Submit("P1", new ChooseCardsCommand(deck.ChoiceId, deck.ChoiceWindow, ["TOP"]));
-                Check(current.PendingEffectPlay is not null && current.TriggerQueue.Count == 2, "Both earned triggers must wait for the original permanent confirmation.");
-                Check(current.TriggerQueue.Count(t => t.SourceObjectId == "KARMA" && t.FieldContext?.Kind == "RECYCLE_BOON") == 1,
-                    "Exactly one recycled-card Boon trigger must retain the original source.");
-                Check(current.TriggerQueue.Count(t => t.SourceObjectId == "HOST" && t.LastBreathDraw is not null) == 1,
-                    "The destroyed host's separately earned draw trigger must also be retained.");
+                // CN 337.1.b: death, pending play and recycling occur in that order on one chain.
+                Check(current.TriggerQueue.Count == 0 && current.StackItems.Count == 3
+                    && current.StackItems[0] is { SourceObjectId: "HOST", LastBreathDraw: not null }
+                    && current.StackItems[1] is { SourceObjectId: "TOP", DeckPlayPendingCard: not null }
+                    && current.StackItems[2] is { SourceObjectId: "KARMA", FieldContext.Kind: "RECYCLE_BOON" },
+                    "Retain exactly the host draw, pending permanent and recycling Boon in chronological order.");
+                Check(current.PendingEffectPlay is { SourceZone: "STACK" } pending && pending.Sources.Keys.SequenceEqual(["TOP"])
+                    && current.PendingCardChoice is null, "Only the permanent can be confirmed before the Boon target.");
                 await Submit("P1", new PlayCardCommand("TOP", "OGN·096/298", [], OptionalCosts: []));
                 Check(current.PlayerZones["P1"].Base.Contains("TOP"), "New permanent must enter before boon target confirmation.");
             } else {

@@ -9,7 +9,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class LegacyTryndamereTests
 {
-    // Accepted VEN·067 events on main e78a00e17 without the preview.
+    // Accepted VEN·067 events on main 928d76883 without the preview.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -18,8 +18,7 @@ public sealed class LegacyTryndamereTests
         using var scope = enabled ? Open(await Print()) : null;
         using var skill = enabled ? Survival() : null;
         const string cosmos = "VEN·067";
-        var game = new Driver(HandDiscardObserverTests.Put(VenUnitEntryBasicTests.Position(cosmos),
-            "EXTRA", "UNL-085/219", "P1", "BASE"));
+        var game = new Driver(VenSacrificeEquipmentTests.Position());
         await game.Act("P1", new PlayCardCommand("UNIT", cosmos, []));
         await game.Act("P1", new EndTurnCommand());
         await game.Act("P2", new EndTurnCommand());
@@ -28,7 +27,7 @@ public sealed class LegacyTryndamereTests
         await game.Top();
         Assert.Single(game.Events(), e => e.Event.Kind == "SCORE_GAINED");
         Assert.Null(game.State.CardPlays.AbilityPlays);
-        Assert.Equal("939ddcb8c46e7a1dfb4504e2d1bb08f98e7dbc471f10c516fe5342f24883a9e1",
+        Assert.Equal("5abb40c74fc460133719d9554168ddd6b0589b3d64949bc3146ff0b1061e4750",
             MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }

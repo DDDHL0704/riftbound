@@ -72,6 +72,18 @@ class DailyWorkflowTests(unittest.TestCase):
                         '-p test_main_l2_reuse.py']:
             self.assertIn(pattern, jobs['prepare'])
 
+    def test_walk_tools_only_compile_after_conformance_in_a_fresh_prepare(self):
+        prepare = self.jobs()['prepare']
+        plan, tools = prepare.split('- name: Compile SeriesWalk and RoomLifecycle\n', 1)
+        self.assertIn('scripts/l2-distributed.py prepare', plan)
+        step = tools.split('\n      - ', 1)[0]
+        self.assertIn("if: steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true'", step)
+        for project in ['SeriesWalk', 'RoomLifecycle']:
+            self.assertIn(f'dotnet build tools/{project} -c Release -m:1 --no-dependencies', step)
+        self.assertNotRegex(step, r'dotnet (run|test)')
+        self.assertIn('$SECONDS', step)
+        self.assertIn('$GITHUB_STEP_SUMMARY', step)
+
     def test_card_effect_audits_run_before_build_on_unverified_backend_changes(self):
         prepare = self.jobs()['prepare']
         audit = prepare.split('- name: Card effect audit safeguards\n', 1)[1].split('\n      - ', 1)[0]

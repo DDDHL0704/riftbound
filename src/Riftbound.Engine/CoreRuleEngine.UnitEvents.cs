@@ -138,6 +138,9 @@ public sealed partial class CoreRuleEngine
         // can move the source to a different location (CN 383.2.c).
         var observations = CaptureUnitEvents(zones, cards, friendly.Where(id => id != entered.ObjectId), "ANOTHER_UNIT_PLAYED")
             .Concat(CaptureUnitEvents(zones, cards, friendly, "FRIENDLY_UNIT_PLAYED"))
+            // CN 383.3.d: only the observers of this very unit share its play trigger's ordering window.
+            .Select(o => o with { Context = o.Context with { Other = new(new(entered.ObjectId, entered.ObjectGeneration),
+                entered.CardNo!, entered.CopyFaceTransitions?.Count ?? 0, entered.TokenFactoryCardNo) } })
             .Concat(CaptureUnitEvents(zones, cards, [entered.ObjectId], "PLAY")
                 .Where(o => !OfficialPrintedTimingRules.HasPlayTrigger(o.Context.CardNo)
                     || OfficialPrintedTimingRules.HasPlayTrigger(o.Context.CardNo, destinationZone == "BATTLEFIELD"))).ToArray();
@@ -493,6 +496,8 @@ public sealed partial class CoreRuleEngine
                 && PredictBindingMatches(state, other.Binding, other.CardNo, other.FaceRevision, c.CapturedTick, other.TokenFactoryCardNo)
                 && (CardBehaviorRegistry.TryGetByCardNo(other.CardNo, out var gear) && gear.PlaysSourceToBaseAsEquipment
                     || P6TokenFactoryCatalog.TryGetByCardNo(other.CardNo, out var token) && token.Tags.Contains(CardObjectTags.EquipmentCard))
+                : spec.Timing is "FRIENDLY_UNIT_PLAYED" or "ANOTHER_UNIT_PLAYED" ? c.Other is { Binding: not null } played
+                    && PredictBindingMatches(state, played.Binding, played.CardNo, played.FaceRevision, c.CapturedTick, played.TokenFactoryCardNo)
                 : spec.Effect == ReadySelectedEventUnit || IsFriendlyObservedUnitSpec(spec)
                     || spec.Timing == FriendlyUnitTargetedTiming || HasArmamentPlayAttachment(c) && c.ReflexiveTick is not null
                     ? c.Other is not null : c.Other is null)

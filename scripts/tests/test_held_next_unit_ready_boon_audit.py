@@ -143,7 +143,7 @@ class HeldNextUnitReadyBoonAuditTests(unittest.TestCase):
                 ('CoreRuleEngine.UnitEventTurnPlayGrants.cs','"UNIT_EVENT_TURN_PLAY_GRANT_USED"'),
                 ('CoreRuleEngine.UnitEventTurnPlayGrants.cs','"UNIT_EVENT_TURN_PLAY_SKILL_CAPTURED"'),
                 ('CoreRuleEngine.UnitEventTurnPlayGrants.cs','"UNIT_EVENT_TURN_PLAY_SKILL_RETIRED"'),
-                ('CoreRuleEngine.cs','CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId))'),
+                ('CoreRuleEngine.cs','CollectActionEffects(state, RecordContests(state, result, intent.PlayerId))'),
                 ('CoreRuleEngine.BattleResultContinuation.cs','RecordUnitEventTurnPlayHistory(state, collected)'),
                 ('MatchRecovery.UnitEventTurnPlayGrants.cs','CurrentGameAcceptedEventBoundary(state, commands, events)'),
                 ('MatchRecovery.UnitEventTurnPlayGrants.cs','expectedSkills.SetEquals('),

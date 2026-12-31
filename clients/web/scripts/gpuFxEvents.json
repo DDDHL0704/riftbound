@@ -1,5 +1,23 @@
 {
   "cards": {
+    "OGN·017/298": {"name": "钢铁弩炮", "category": "装备", "colors": ["red"], "cost": 3, "effect": "此牌以休眠状态进场。\n{{横置}}：对战场上的一名单位造成2点伤害。"},
+    "OGN·051/298": {"name": "烈阳盾卫", "category": "单位", "colors": ["green"], "cost": 3, "effect": "当你打出我时，眩晕一名单位。（使其在本回合内无法造成战斗伤害。）"},
+    "OGN·068/298": {"name": "凯特琳", "category": "英雄单位", "colors": ["green"], "cost": 3, "effect": "我在战斗中最后承担伤害。\n{{横置}}：对任意战场中的一个敌方单位造成等同于我战力的伤害。我必须位于战场中才能使用此技能。"},
+    "OGN·090/298": {"name": "懊悔法球", "category": "装备", "colors": ["blue"], "cost": 1, "effect": "{{横置}}：让一名单位在本回合内{{S}}-1，不得低于1{{S}}。"},
+    "OGN·092/298": {"name": "怒海大鲨炮", "category": "单位", "colors": ["blue"], "cost": 6, "effect": "当你打出我时，对战场上的一名敌方单位造成6点伤害。"},
+    "OGN·149/298": {"name": "食肉蛇藤", "category": "单位", "colors": ["orange"], "cost": 5, "effect": "当你打出我时，选择任意战场上的一名敌方单位，让我和这名单位相互以自身战力给对方造成伤害。"},
+    "OGN·184/298": {"name": "塞壬号", "category": "装备", "colors": ["purple"], "cost": 2, "effect": "支付{{1}}，{{横置}}：将战场上的一名友方单位移动到其所属的基地。"},
+    "OGN·190/298": {"name": "克格莫", "category": "英雄单位", "colors": ["purple"], "cost": 3, "effect": "{{绝念}}-对我所处战场上的所有单位各造成4点伤害。（当我被摧毁后，发动此效果。）"},
+    "OGN·259/298": {"name": "疾风剑豪", "category": "传奇", "colors": ["green", "purple"], "effect": "支付{{2}}，{{横置}}：在战场和其所属基地之间移动一名友方单位。"},
+    "OGS·018/024": {"name": "提伯斯", "category": "专属单位", "colors": ["red", "purple"], "cost": 8, "effect": "当你打出我时，对所有战场上的单位各造成3点伤害。"},
+    "RAD·003/167": {"name": "比港追捕者", "category": "单位", "colors": ["red"], "cost": 3, "effect": "当你打出我时，对最多两名单位各造成1点伤害。"},
+    "RAD·104/167": {"name": "无情潜伏者", "category": "单位", "colors": ["purple"], "cost": 5, "effect": "{{T}}：{{眩晕}}一名敌方单位。（使其在本回合内无法造成战斗伤害。）"},
+    "SFD·158/221": {"name": "流沙术士", "category": "单位", "colors": ["yellow"], "cost": 5, "effect": "当你打出我时，摧毁一名不高于3{{S}}的敌方单位。"},
+    "SFD·R03": {"name": "灵光符文", "category": "符文", "colors": ["blue"]},
+    "UNL-026/219": {"name": "泽拉斯", "category": "英雄单位", "colors": ["red"], "cost": 5, "effect": "支付{{红色}}，{{横置}}：对一名单位造成3点伤害。我必须位于战场中才能使用此技能。"},
+    "UNL-067/219": {"name": "破败大鲨炮", "category": "单位", "colors": ["blue"], "cost": 6, "effect": "{{绝念>}} 对一名敌方单位造成4点伤害。（当我被摧毁后，发动此效果。）"},
+    "UNL-084/219": {"name": "精灵女王", "category": "单位", "colors": ["blue"], "cost": 7, "effect": "当你打出我时或在你的开始阶段开始时，打出一名处于活跃状态的3{{S}}“精灵”到你的基地，它拥有{{瞬息}}。（在其控制者的下个开始阶段开始时，结算得分之前将其摧毁。）"},
+    "UNL-212/219": {"name": "冰霜要塞", "category": "战场", "colors": ["colorless"], "effect": "在每名玩家各自的开始阶段开始时，对此处的所有单位造成1点伤害。（此行动在得分前进行。）"},
     "OGN·008/298": {"name": "罪恶快感", "category": "法术", "colors": ["red"], "cost": 2, "effect": "{{迅捷}}（可在你的回合或法术对决中打出。）\n弃置一张手牌。对战场上的一名单位造成等同于被弃置手牌的法力费用的伤害。（无视其符能费用。）"},
     "OGN·041/298": {"name": "沃利贝尔", "category": "英雄单位", "colors": ["red"], "cost": 10, "effect": "{{法盾2}}（对手必须额外支付{{A}}{{A}}才能将我选为法术或技能的目标。）\n当我进攻时，对此处的敌方单位造成共计5点伤害，可在多名敌方单位之间分摊。"},
     "OGN·050/298": {"name": "符文禁锢", "category": "法术", "colors": ["green"], "cost": 2, "effect": "{{迅捷}}（可在你的回合或法术对决中打出。）\n眩晕一名单位。（使其在本回合内无法造成战斗伤害。）"},
@@ -41,6 +59,14 @@
     "SFD·077/221": {"name": "火箭轰击", "category": "法术", "colors": ["blue"], "cost": 4, "effect": "{{回响4蓝色}}（你可以选择支付此额外费用，以重复此法术效果，并做出不同的选择。）\n选择一个效果 — \n-对基地中的一名单位造成4点伤害。\n-摧毁一件装备。"}
   },
   "plays": {
+    "看不到来源的技能": [
+      [
+        {"kind":"PRIORITY_PASSED","payload":{"playerId":"me","priorityPlayerId":"me"}},
+        {"kind":"STACK_ITEM_RESOLVED","payload":{"stackItemId":"STACK-288-HIDDEN","controllerId":"opp","sourceObjectId":"HIDDEN","effectKind":"RAD_081_PLAY_MIGHT_RECYCLE_SELF","cardNo":null,"targetObjectIds":["B-HOME-1"]}},
+        {"kind":"POWER_MODIFIED_UNTIL_END_OF_TURN","payload":{"sourceObjectId":"HIDDEN","targetObjectId":"B-HOME-1","powerDelta":3,"appliedPowerDelta":3,"minimumPower":0,"resultingPower":5}},
+        {"kind":"CARDS_RECYCLED","payload":{"playerId":"opp","ownerPlayerId":"opp","sourceObjectId":"HIDDEN","cardIds":["HIDDEN"],"count":1,"destinationZone":"MAIN_DECK"}}
+      ]
+    ],
     "曼舞手雷": [
       [
         {"kind":"CARD_PLAYED","payload":{"playerId":"me","sourceObjectId":"A-HAND-1","cardNo":"UNL-020/219","mode":"","destination":"","spellManaPayment":{"source":{"objectId":"A-HAND-1","generation":1},"cardNo":"UNL-020/219","playerId":"me","playId":"STACK-6-A-HAND-1","mana":2,"turnNumber":5,"tick":6}}},

@@ -55,15 +55,11 @@ class PaidEquipmentTheftAuditTests(unittest.TestCase):
         for filename, token in [
             ('CoreRuleEngine.Tempered.cs', 'StackObjectRules.TriggerId("tempered", result.State.Tick, new { index, context.Unit })'),
             ('StackObjectRules.cs', 'MatchStateHasher.HashValue(occurrence)'),
-            ('MatchSession.cs', 'item.TurnUnitPlayDraw is not null'),
-            ('MatchSession.cs', 'trigger.TurnUnitPlayDraw is not null'),
-            ('MatchSession.cs', 'item.Tempered is not null'),
-            ('MatchSession.cs', 'trigger.Tempered is not null'),
-            ('MatchSession.cs', 'VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)'),
-            ('MatchSession.cs', 'VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId)'),
-            ('MatchSession.cs', '? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId'),
-            ('MatchRecovery.cs', 'item.TurnUnitPlayDraw is not null'),
-            ('MatchRecovery.cs', 'item.Tempered is not null'),
+            ('MatchSession.cs', 'VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer)'),
+            ('MatchSession.cs', 'SkillSourceForViewer(state, item, viewerPlayerId)'),
+            ('MatchSession.cs', 'SkillSourceForViewer(state, item.SourceObjectId, viewerPlayerId)'),
+            ('MatchRecovery.cs', 'SkillSourceForViewer(authoritativeState, authoritativeStackItem, ProjectionViewers.Spectator)'),
+            ('MatchRecovery.cs', 'SkillSourceForViewer(authoritativeState, authoritativeTrigger.SourceObjectId, ProjectionViewers.Spectator)'),
             ('MatchRecovery.cs', 'ValidatePermanentPlayOrderingHistory(authoritativeState, ruleCommands, ruleEvents, errors)'),
             ('MatchRecovery.PermanentPlayOrdering.cs', 'command.Accepted'),
             ('MatchRecovery.PermanentPlayOrdering.cs', '!pending.SetEquals('),
@@ -112,13 +108,13 @@ class PaidEquipmentTheftAuditTests(unittest.TestCase):
                 finally:
                     self.sources.files[path] = original
 
-    def test_another_visible_trigger_cannot_cover_a_missing_tempered_projection(self):
+    def test_the_stack_cannot_cover_a_missing_trigger_projection(self):
         path = 'src/Riftbound.Engine/MatchSession.cs'
-        before, condition, after = self.sources.files[path].partition('|| trigger.Tempered is not null')
-        projection = 'return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);'
+        before, name, after = self.sources.files[path].partition(' BuildTriggerQueueItemSnapshotView(')
+        projection = '["sourceObjectId"] = source.ObjectId'
         self.assertIn(projection, before)
         self.assertIn(projection, after)
-        self.sources.files[path] = before + condition + after.replace(projection, 'return trigger.SourceObjectId;', 1)
+        self.sources.files[path] = before + name + after.replace(projection, '["sourceObjectId"] = item.SourceObjectId', 1)
         self.assertEqual(['missing'] * 4, [item['status'] for item in self.outcomes()])
 
     def test_the_paired_text_and_original_scope_are_required(self):

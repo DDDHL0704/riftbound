@@ -46,10 +46,6 @@ public static partial class MatchRecoveryValidator
                 errors.Add("invalid captured unit conquest return stack");
     }
 
-    private static bool HasValidatedPublicUnitConquestReturnEffect(MatchState? state, string? triggerId, string? effect)
-        => state is not null && state.TriggerQueue.Any(trigger => trigger.TriggerId == triggerId
-            && trigger.EffectKind == effect && ValidUnitConquestReturnQueue(state, trigger));
-
     private static bool HasValidatedUnitConquestReturnQueueSource(MatchState? state, string? triggerId,
         string? controller, string? source, string? effect)
         => state is not null && state.TriggerQueue.Any(trigger => trigger.TriggerId == triggerId

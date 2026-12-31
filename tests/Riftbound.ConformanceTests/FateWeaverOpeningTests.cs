@@ -52,7 +52,9 @@ public sealed class FateWeaverOpeningTests(ITestOutputHelper output)
         var pending = current; var handCount = current.PlayerZones["P1"].Hand.Count;
         var tail = current.PlayerZones["P1"].MainDeck.Skip(4).ToArray();
         var expectedRest = choice.ContextObjectIds.Except(draw ? [spells[0]] : []).Order().ToArray();
+        AssertPrivateCounts();
         await Cold();
+        AssertPrivateCounts();
         var selected = new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, draw ? [spells[0]] : []);
         var expected = await engine.ResolveAsync(current, new("weaver-original-choice", "P1", selected.CmdType), selected, default);
         var result = await Submit("P1", "weaver-original-choice", JsonSerializer.SerializeToNode(selected, json)!.AsObject());
@@ -108,6 +110,17 @@ public sealed class FateWeaverOpeningTests(ITestOutputHelper output)
             var errors = MatchRecoveryValidator.Validate(initial.RoomId, sequence, commands, events, views, current, current.Tick, spectator);
             Assert.Empty(errors);
             return new(initial.RoomId, current.Tick, sequence, commands, events, views, errors, current, initial, spectator);
+        }
+        void AssertPrivateCounts()
+        {
+            var own = session.PromptFor("P1").View!.Metadata!;
+            Assert.Equal(choice.LegalObjectIds.Count, own["legalCount"]);
+            Assert.Equal(choice.RequiredCount, own["requiredCount"]);
+            Assert.Equal(choice.MaxCount, own["maxCount"]);
+            var waiting = session.PromptFor("P2").View!.Metadata!;
+            Assert.Equal("WAITING", waiting["serverCardChoiceState"]);
+            foreach (var key in new[] { "legalCount", "requiredCount", "maxCount", "legalObjectIds", "viewedCards" })
+                Assert.False(waiting.ContainsKey(key), key);
         }
         async Task Cold()
         {

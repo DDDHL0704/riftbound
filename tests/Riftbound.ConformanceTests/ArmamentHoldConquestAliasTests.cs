@@ -454,8 +454,12 @@ public sealed partial class ArmamentHoldConquestAliasTests
     public async Task CopiedConquestDamageKeepsItsTargetAndOpenBattlefieldConditionOnARealConquest()
     {
         var initial = WithCopiedPrintedSkill(Board("SFD·116/221"));
+        // SFD 116 requires an open battlefield before the conquest.
         initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+            ["BF"] = initial.CardObjects["BF"] with { ControllerId = null },
+            ["OTHER"] = initial.CardObjects["OTHER"] with { ControllerId = null },
             ["ENEMY"] = initial.CardObjects["ENEMY"] with { Power = 30 } } };
+        Assert.True(CoreRuleEngine.IsOpenBattlefield(initial, "OTHER"));
         var game = new Driver(initial); await Conquer(game);
         Assert.Equal(2, game.State.StackItems.Count);
         Assert.Single(game.State.StackItems, i => i.UnitConquest!.Origin is not null);

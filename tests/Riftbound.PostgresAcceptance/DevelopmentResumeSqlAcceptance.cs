@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Riftbound.Persistence;
@@ -14,6 +15,8 @@ internal static class DevelopmentResumeSqlAcceptance
         var originalRoom = "N-RESUME-SOURCE-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
         var resumedRoom = "N-RESUME-NEW-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
         var evictionRoom = "N-FINISHED-EVICTION-" + Guid.NewGuid().ToString("N").ToUpperInvariant();
+        var seriesRoom = RoomIdentifiers.Canonicalize("series-" + Guid.NewGuid().ToString("N"));
+        var betweenRoom = RoomIdentifiers.Canonicalize("between-" + Guid.NewGuid().ToString("N"));
         var engine = new CoreRuleEngine();
         var journal = new PostgresMatchJournal(dataSource);
         var players = new PostgresMatchPlayerStore(dataSource);
@@ -22,6 +25,7 @@ internal static class DevelopmentResumeSqlAcceptance
         var store = new PostgresDevelopmentMatchStore(dataSource);
         try
         {
+            await ResumeBetweenGames();
             var input = Guid.NewGuid().ToString("N");
             var password = RoomPassword.Create(new(Access: "password") { Password = input })!;
             var unsupported = new InMemoryMatchSessionRegistry(engine, NoopMatchJournal.Instance, recoveries, players);
@@ -225,8 +229,58 @@ internal static class DevelopmentResumeSqlAcceptance
         {
             await using var connection = await dataSource.OpenConnectionAsync();
             await using var command = new NpgsqlCommand("delete from matches where match_id = any(@rooms)", connection);
-            command.Parameters.AddWithValue("rooms", new[] { originalRoom, resumedRoom, evictionRoom });
+            command.Parameters.AddWithValue("rooms", new[] { originalRoom, resumedRoom, evictionRoom, seriesRoom, betweenRoom });
             await command.ExecuteNonQueryAsync();
+        }
+
+        async Task ResumeBetweenGames()
+        {
+            var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+            var deck = PreconstructedDeckCatalog.Build(catalog, OfficialDeckFormat.ChinaStandard20260724)
+                .First(d => OfficialDeckValidator.Validate(d.Decklist, catalog, OfficialDeckFormat.ChinaStandard20260724).IsValid)
+                .Decklist;
+            InMemoryMatchSessionRegistry Registry() => new(engine, journal, recoveries, players,
+                MatchSessionOptions.Default, timeProvider: TimeProvider.System);
+            var session = await Registry().GetOrCreateAsync(seriesRoom, MatchSessionOptions.ForConstructedSeries(), default);
+            string[] seats = ["alice", "bob"];
+            foreach (var p in seats) await session.EnsurePlayerAsync(p, default);
+            var step = 0;
+            var chooser = session.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId!;
+            await Act(chooser, new ChoosePlayOrderCommand(chooser == "alice"));
+            foreach (var p in seats) await Act(p, new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
+                deck.MainDeck, deck.RuneDeck, deck.Battlefields));
+            foreach (var p in seats) await Act(p, new ChooseSeriesBattlefieldCommand(deck.Battlefields[0]));
+            foreach (var p in seats) await Act(p, new ReadyCommand());
+            foreach (var p in seats) await Act(p, new MulliganCommand([]));
+            await Act("bob", new SurrenderCommand());
+            await Act("bob", new ChoosePlayOrderCommand(true));
+            var clock = session.SnapshotFor("alice").Clock;
+            Check(clock is { MatchRunning: false, MatchElapsedMs: > 0, RunningPlayerIds.Count: 0 },
+                "Game one should have a stopped clock during sideboarding.");
+
+            var saved = await store.FindUnfinishedAsync(seriesRoom, default);
+            Check(saved?.CanResume("alice") == true, "Could not resume the series between games.");
+            var moved = ResumedMatchState.In(betweenRoom, saved!.State!)!;
+            var resumed = await Registry().CreateDevelopmentResumeAsync(betweenRoom, moved,
+                token => store.CreateResumeBaselineAsync(seriesRoom, moved, token), default);
+            var cold = await Registry().GetOrCreateAsync(betweenRoom, default);
+            foreach (var room in new[] { resumed, cold })
+            foreach (var p in seats)
+                Check(MatchStateHasher.HashValue(clock) == MatchStateHasher.HashValue(room.SnapshotFor(p).Clock),
+                    "The imported room lost the paused game clock.");
+
+            async Task Act(string player, GameCommand command)
+            {
+                var raw = JsonSerializer.SerializeToElement(command, command.GetType(), JsonSerializerOptions.Web);
+                var id = $"series-{++step}";
+                var result = command switch
+                {
+                    SubmitDeckCommand submit => await session.SubmitDeckAsync(player, id, submit, raw, default),
+                    ReadyCommand => await session.ReadyAsync(player, id, raw, default),
+                    _ => await session.SubmitAsync(player, id, command, raw, default)
+                };
+                Check(result.Accepted, result.ErrorMessage ?? command.CmdType);
+            }
         }
 
         void Check(bool condition, string message)
@@ -308,14 +362,16 @@ internal static class DevelopmentResumeSqlAcceptance
             Check(await history.ExecuteScalarAsync() is false, "Dependent room rows were left behind.");
 
             var recovery = new PostgresMatchRecoveryStore(dataSource);
-            Check(await recovery.LoadAsync(sourceRoom.ToLowerInvariant(), default) is null,
-                "A recovery lookup matched a removed room with different casing.");
-            try
+            // Cold recovery checks the canonical closure even when the requested ID has different casing.
+            foreach (var id in new[] { sourceRoom, sourceRoom.ToLowerInvariant() })
             {
-                await recovery.LoadAsync(sourceRoom, default);
-                throw new InvalidOperationException("A cold lookup of a deleted room allowed reuse of its code.");
+                try
+                {
+                    await recovery.LoadAsync(id, default);
+                    throw new InvalidOperationException("A cold lookup of a deleted room allowed reuse of its code.");
+                }
+                catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound) { }
             }
-            catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound) { }
         }
         finally
         {

@@ -28,10 +28,14 @@ public sealed class ImposedMovementContinuationTests
         var next = driver.State.PendingRuleChoice!;
         Assert.Equal(1, next.Request.Preview!.RunePools["P1"].TotalPower);
         Assert.Equal("RUNE_DECK", next.Request.Preview.ObjectLocations["RUNE"].Zone);
+        var recycledGeneration = original.Origin.CardObjects["RUNE"].ObjectGeneration + 1;
+        Assert.Equal(recycledGeneration, driver.State.CardObjects["RUNE"].ObjectGeneration);
+        Assert.Equal(recycledGeneration, next.Request.Preview.CardObjects["RUNE"].ObjectGeneration);
         Assert.Contains(next.Request.Options, o => o.Id == "PAY");
         Assert.DoesNotContain(next.Request.Options, o => o.Id == "RECYCLE_RUNE:RUNE");
         await Decide(driver, pay ? "PAY" : "DECLINE");
         Assert.Null(driver.State.PendingRuleChoice);
+        Assert.Equal(recycledGeneration, driver.State.CardObjects["RUNE"].ObjectGeneration);
         Assert.Equal(pay ? 0 : 1, driver.State.RunePools["P1"].TotalPower);
         var movedIds = action == "effect" ? new[] { "D", "D2" } : ["A", "B"];
         foreach (var id in movedIds)

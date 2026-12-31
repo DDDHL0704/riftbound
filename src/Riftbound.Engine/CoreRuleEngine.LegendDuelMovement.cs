@@ -50,7 +50,7 @@ public sealed partial class CoreRuleEngine
         IReadOnlyList<string> optionalCosts, List<GameEvent> events)
     {
         var field = state.SpellDuelState.BattlefieldObjectId!;
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{sourceId}-DUEL-MOVE", player, sourceId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, sourceId, "DUEL-MOVE"), player, sourceId,
             ability.EffectKind, cardNo, targets, optionalCosts: optionalCosts,
             timingContext: StackTimingContextForNewStackItem(state)) {
             LegendDuelMovement = new(ability.AbilityId, state.CardObjects[sourceId].ObjectGeneration,

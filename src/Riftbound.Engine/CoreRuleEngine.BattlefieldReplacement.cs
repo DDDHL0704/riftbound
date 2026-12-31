@@ -9,7 +9,7 @@ public sealed partial class CoreRuleEngine
         string player, string field, long tick) => zones[player].LegendZone
         .Where(id => cards.TryGetValue(id, out var card) && card.ControllerId == player && !card.IsFaceDown
             && LegendCardHasIdentity(card.CardNo, IvernLegendIdentityId))
-        .Select(id => new TriggerQueueItemState($"conquest-brush-{tick}-{field}-{id}", player, id,
+        .Select(id => new TriggerQueueItemState(StackObjectRules.TriggerId("conquest-brush", tick, new { field, id }), player, id,
             "HOLD_IVERN", "BATTLEFIELD_CONQUERED") {
             HeldContext = new(cards[id].CardNo!, field, "IVERN", 1, cards[id].ObjectGeneration) });
 
@@ -21,7 +21,7 @@ public sealed partial class CoreRuleEngine
         {
             if (ev.Kind is not ("SCORE_GAINED" or "BATTLEFIELD_SCORE_REPLACED_BY_DRAW" or "SCORE_GAIN_PREVENTED")
                 || ev.Payload.GetValueOrDefault("battlefieldReturnContext") is not HeldTriggerContext context) continue;
-            var trigger = new TriggerQueueItemState($"brush-return-{result.State.Tick}-{index}-{context.BattlefieldObjectId}",
+            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("brush-return", result.State.Tick, new { index, context.BattlefieldObjectId }),
                 (string)ev.Payload["playerId"]!, context.BattlefieldObjectId, "HOLD_BRUSH_RETURN", "BATTLEFIELD_SCORED") { HeldContext = context };
             queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
         }
@@ -31,10 +31,16 @@ public sealed partial class CoreRuleEngine
     }
 
     private static CardObjectState? ReplacedBattlefieldCard(MatchState state, CardObjectState current)
+        => ReplacedBattlefieldCard(state.PlayerZones, state.CardObjects, current);
+
+    // CN 439.1.a, 439.7.b: a Brush keeps the battlefield's event history.
+    // Consult the replaced face for counting only, never for granting a trigger.
+    private static CardObjectState? ReplacedBattlefieldCard(IReadOnlyDictionary<string, PlayerZones> zones,
+        IReadOnlyDictionary<string, CardObjectState> cards, CardObjectState current)
         => current.ReplacedBattlefieldCard is { } origin
-            && state.CardObjects.TryGetValue(origin.ObjectId, out var card) && card.ObjectGeneration == origin.Generation
+            && cards.TryGetValue(origin.ObjectId, out var card) && card.ObjectGeneration == origin.Generation
             && card.ReplacedAtBattlefieldId == current.ObjectId && card.TokenFactoryCardNo is null
-            && IsBattlefieldCardObject(card) && state.PlayerZones.Values.Any(z => z.Banished.Contains(origin.ObjectId)) ? card : null;
+            && IsBattlefieldCardObject(card) && zones.Values.Any(z => z.Banished.Contains(origin.ObjectId)) ? card : null;
 
     // Core 439.1.a: the token is the same object as the card it replaced, so what that card already triggered goes on.
     private static bool BattlefieldIsOrWas(MatchState state, CardObjectState field, string? cardNo)

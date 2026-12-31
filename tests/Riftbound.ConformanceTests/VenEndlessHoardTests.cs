@@ -150,8 +150,15 @@ public sealed class VenEndlessHoardTests
     [Fact]
     public async Task AnIllegalStandbyEntryIsReplacedBeforeItCanEnterTheGraveyard()
     {
-        var game = new Driver(Put(Active(), "STANDBY", "OGN·057/298", "P1", "HAND"));
+        var initial = RadUnitEffectTestFixture.Place(Active(), "ALLY", "P1", "BATTLEFIELD", "BF");
+        initial = CommonTriggerTimingTests.Change(initial, "OTHER", field => field with { ControllerId = null });
+        var game = new Driver(Put(initial, "STANDBY", "OGN·057/298", "P1", "HAND"));
         await game.Act("P1", new HideCardCommand("STANDBY", "OGN·057/298", "BATTLEFIELD:BF", ["STANDBY_A"]));
+        Assert.Contains("STANDBY", game.State.BattlefieldStates["BF"].StandbyObjectIds);
+        // CN 323.5–6.a: losing the last guard sends the standby card through replacement now.
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BATTLEFIELD", "BASE"));
+        Assert.Null(game.State.BattlefieldStates["BF"].ControllerId);
+        Assert.Contains("STANDBY", game.State.PlayerZones["P1"].Banished);
         await game.Act("P1", new EndTurnCommand());
         await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
         Assert.Contains("STANDBY", game.State.PlayerZones["P1"].Banished);

@@ -30,7 +30,7 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult QueueLegendUnitToken(MatchState state, string player, string sourceId,
         string cardNo, LegendAbilityDefinition ability, List<GameEvent> events)
     {
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{sourceId}-TOKEN", player, sourceId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, sourceId, "TOKEN"), player, sourceId,
             ability.EffectKind, cardNo);
         var next = state with { Tick = state.Tick + 1, ActivePlayerId = player, TimingState = TimingStates.NeutralClosed,
             PriorityPlayerId = player, PassedPriorityPlayerIds = [], StackItems = state.StackItems.Append(item).ToArray() };

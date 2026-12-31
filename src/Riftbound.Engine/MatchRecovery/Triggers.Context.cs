@@ -189,43 +189,25 @@ public static partial class MatchRecoveryValidator
             $"spectator replay frame timing trigger queue count {spectatorCount} does not match authoritative state trigger queue count {authoritativeCount}; {FormatExpectedActualForRecovery(authoritativeCount, spectatorCount)}");
     }
 
-    // CN 393：来源回到手牌后仍要公开已产生的延迟技能，但不公开来源编号。
-    private static bool HasValidatedPublicDelayedEffect(MatchState? state, string? triggerId, string? effect)
-    {
-        if (state is null || effect is not (CoreRuleEngine.TurnUnitPlayBoonEffect or CoreRuleEngine.DelayedDestructionEffect
-                or CoreRuleEngine.DamageDestructionEffect or CoreRuleEngine.GraveyardPlayEffect)
-            || state.TriggerQueue.FirstOrDefault(t => t.TriggerId == triggerId && t.EffectKind == effect) is not { } item)
-            return false;
-        var source = item.SourceObjectId;
-        var player = item.ControllerId;
-        var card = item.SourceCardNo;
-        return effect switch
-        {
-            CoreRuleEngine.DelayedDestructionEffect => item.DelayedDestruction is { Destroyed: not null } delayed
-                && CoreRuleEngine.ValidDelayedDestruction(state, delayed, source, player, card),
-            CoreRuleEngine.DamageDestructionEffect => item.DamageDestruction is { DamagedUnit: not null } damage
-                && CoreRuleEngine.ValidDamageDestruction(state, damage, source, player, card),
-            CoreRuleEngine.GraveyardPlayEffect => item.GraveyardPlay is { } graveyard
-                && CoreRuleEngine.ValidGraveyardPlay(state, graveyard, source, player, card),
-            _ => item.TurnUnitPlayDraw is { } draw
-                ? CoreRuleEngine.ValidTurnUnitPlayDraw(state, draw, effect, source, player, card)
-                : CoreRuleEngine.ValidTurnUnitPlayBoon(state, item.TurnUnitPlayBoon, effect, source, player, card)
-        };
-    }
-
-    private static bool HasValidatedPublicEntryEffect(MatchState? state, string? triggerId, string? effect)
-        => state is not null && state.TriggerQueue.Any(item => item.TriggerId == triggerId && item.EffectKind == effect
-            && (item.UnitEntryContext is { } entry && CoreRuleEngine.ValidUnitEntryTrigger(entry, item.EffectKind, item.ControllerId, item.SourceCardNo)
-                || item.PermanentPlayStackItemId is not null && PermanentPlayTriggerRecoveryRules.ValidQueued(state, item)));
-
     private static void ValidateTriggerQueueSourceRedactionConsistency(
         string payloadLabel,
         string? sourceObjectId,
         string? sourceVisibility,
         string? effectKind,
         List<string> errors,
-        bool publicCapturedEffect = false)
+        MatchState? state, string? triggerId, string viewer)
     {
+        // 技能的合法性由权威队列校验。这里只核对该触发在当前视角能公开哪些字段。
+        var trigger = state?.TriggerQueue.FirstOrDefault(item => item.TriggerId == triggerId);
+        var matchesCapturedEffect = false;
+        if (state is not null && trigger is not null)
+        {
+            var source = ResolutionResult.SkillSourceForViewer(state, trigger.SourceObjectId, viewer);
+            matchesCapturedEffect = source.ObjectId == "HIDDEN" && effectKind == trigger.EffectKind;
+            if (sourceObjectId != source.ObjectId || sourceVisibility != source.Visibility || effectKind != trigger.EffectKind)
+                errors.Add($"{payloadLabel} source or effect differs from authoritative trigger {triggerId}");
+        }
+
         if (string.Equals(sourceVisibility, "HIDDEN", StringComparison.Ordinal))
         {
             if (sourceObjectId is not null
@@ -237,10 +219,10 @@ public static partial class MatchRecoveryValidator
 
             if (effectKind is not null
                 && !string.Equals(effectKind, "HIDDEN", StringComparison.Ordinal)
-                && !publicCapturedEffect)
+                && !matchesCapturedEffect)
             {
                 errors.Add(
-                    $"{payloadLabel} hidden effect kind must be redacted; {FormatExpectedActualForRecovery("HIDDEN", effectKind)}");
+                    $"{payloadLabel} hidden source effect lacks a matching public trigger; {FormatExpectedActualForRecovery(trigger?.EffectKind, effectKind)}");
             }
 
             return;
@@ -1504,7 +1486,9 @@ public static partial class MatchRecoveryValidator
         string? triggeredEventKind,
         List<string> errors)
     {
-        if (triggerId is null || !IsTeemoOnPlaySelfPowerTriggerForRecovery(triggerId, effectKind))
+        // 打出技能的排序记录由 ValidQueued 对照原链项和打出历史核验，和基地触发的编号、落点不同。
+        if (triggerId is null || triggerId.StartsWith(StackObjectRules.PermanentPlayOrderPrefix, StringComparison.Ordinal)
+            || !IsTeemoOnPlaySelfPowerTriggerForRecovery(triggerId, effectKind))
         {
             return;
         }

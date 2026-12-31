@@ -152,8 +152,9 @@ public sealed partial class CoreRuleEngine
             or TriggerKinds.UnitPaidManaSpellReadySelf;
 
     private static IReadOnlyList<TriggerQueueItemState> CaptureSpellTriggers(MatchState state,
-        StackItemState played, CardBehaviorDefinition behavior, out IReadOnlyList<string> markers, bool targetSelection = false)
+        StackItemState played, CardBehaviorDefinition behavior, out IReadOnlyList<string> markers, MatchState? whenChosen = null)
     {
+        var targetSelection = whenChosen is not null;
         markers = state.UntilEndOfTurnEffects;
         if (played.PlayCost is null) return [];
         var queue = targetSelection ? new List<TriggerQueueItemState>() : BuildSpellPlayedInsightTriggers(state, played.ControllerId, behavior, played, played.PlayCost.PaidMana).ToList();
@@ -168,6 +169,7 @@ public sealed partial class CoreRuleEngine
         {
             if (source.IsFaceDown) continue;
             var field = BattlefieldLocalRules.Battlefield(state, source.ObjectId);
+            var replaced = targetSelection && field is not null ? ReplacedBattlefieldCard(state, field) : null;
             var ownLegend = state.PlayerZones[played.ControllerId].LegendZone.Contains(source.ObjectId)
                 && source.ControllerId == played.ControllerId;
             var ownUnit = source.ControllerId == played.ControllerId && IsFaceUpNonStandbyUnit(source)
@@ -176,7 +178,7 @@ public sealed partial class CoreRuleEngine
             foreach (var kind in kinds)
             {
                 if ((kind == TriggerKinds.BattlefieldFriendlySpellDraw) != targetSelection) continue;
-                if (SpellTriggerSpec(instance.CardNo, kind) is not { } spec) continue;
+                if (SpellTriggerSpec(replaced?.CardNo ?? instance.CardNo, kind) is not { } spec) continue;
                 if (instance.Origin is not null && !IsUnitSpellCompletionKind(kind)) continue;
                 if (IsUnitSpellCompletionKind(kind) ? !ownUnit
                     : kind is TriggerKinds.LegendHighCostSpellDrawOne or TriggerKinds.LegendHighCostSpellBanishCompletion ? !ownLegend : field is null) continue;
@@ -184,12 +186,15 @@ public sealed partial class CoreRuleEngine
                     || played.PlayCost.PaidMana < spec.MinimumPaidMana.GetValueOrDefault()) continue;
                 if (kind == TriggerKinds.LegendHighCostSpellBanishCompletion
                     && (spell is null || !state.PlayerZones[owner].Graveyard.Contains(played.SourceObjectId))) continue;
-                if (kind == TriggerKinds.BattlefieldFriendlySpellDraw)
+                if (whenChosen is not null)
                 {
+                    // CN 355.5, 357, 383.4.b: payment can recall the chosen unit.
+                    // Count a successful play here, using its location and controller at selection.
                     if (BattlefieldFriendlySpellDrawUsedThisTurn(state, source.ObjectId)
-                        || !DeclaredTargets(played).Any(id => state.CardObjects.GetValueOrDefault(id)?.ControllerId == played.ControllerId
-                            && BattlefieldLocalRules.AtUnit(state, id)?.ObjectId == source.ObjectId)) continue;
+                        || !DeclaredTargets(played).Any(id => whenChosen.CardObjects.GetValueOrDefault(id)?.ControllerId == played.ControllerId
+                            && BattlefieldLocalRules.AtUnit(whenChosen, id)?.ObjectId == source.ObjectId)) continue;
                     effects.Add(BuildBattlefieldFriendlySpellDrawUsedEffectId(played.ControllerId, source.ObjectId));
+                    if (replaced is not null) continue;
                 }
                 var context = new SpellTriggerContext(instance.CardNo, kind, source.ObjectGeneration,
                     played.PlayCost, played.SourceObjectId, spell?.ObjectGeneration ?? 0, owner, played.CardNo, instance.Id, field?.ObjectId, instance.Origin);

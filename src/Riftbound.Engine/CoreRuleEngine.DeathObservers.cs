@@ -35,6 +35,7 @@ internal sealed record CapturedDeathObserver(string ObjectId, string ControllerI
 internal sealed record CapturedUnitDeath(string Id, string ChoiceId, int Batch, int TurnNumber, DestroyedUnitFact Unit, IReadOnlyList<CapturedDeathObserver> Observers)
 {
     internal bool InCleanup { get; init; }
+    internal string? InactiveBattlefieldDeathMarker { get; init; }
     public IReadOnlyList<LastBreathUnitCreationContext> UnitCreations { get; init; } = [];
     public IReadOnlyList<LastBreathRuneCallContext> RuneCalls { get; init; } = [];
     public IReadOnlyList<LastBreathDrawContext> Draws { get; init; } = [];
@@ -211,22 +212,32 @@ public sealed partial class CoreRuleEngine
                                 SourceLocation = observerLocation, DestroyedLocation = destroyedLocation,
                                 DestroyedHadBoon = spec.Kind == TriggerKinds.FriendlyBoonedUnitDestroyedBoonOther ? true : null }));
                     }
+        string? inactiveMarker = null;
         if (!fact.WasToken && TryGetPreciseFieldLocation(zones, locations, unit.ObjectId, out var battlefieldDeathLocation)
             && battlefieldDeathLocation.Zone == "BATTLEFIELD" && battlefieldDeathLocation.BattlefieldObjectId is { } battlefieldId
             && cards.TryGetValue(battlefieldId, out var battlefield) && !battlefield.IsFaceDown
             && battlefield.Tags.Contains(P6TokenFactoryCatalog.BattlefieldCardTag)
             && IsObjectOnField(zones, battlefieldId)
-            && BattlefieldTriggerSpecRules.TryGetTrigger(battlefield.CardNo,
-                t => t.Kind == TriggerKinds.BattlefieldFirstNonTokenDestroyedCreateMinion, out _)
             && TryGetPreciseFieldLocation(zones, locations, battlefieldId, out var sourceLocation))
-            observers.Add(new(battlefieldId, controller,
-                new(battlefield.CardNo!, TriggerKinds.BattlefieldFirstNonTokenDestroyedCreateMinion, battlefield.ObjectGeneration, fact) {
-                    SourceLocation = sourceLocation, DestroyedLocation = battlefieldDeathLocation }));
+        {
+            var replaced = ReplacedBattlefieldCard(zones, cards, battlefield);
+            var face = replaced ?? battlefield;
+            if (BattlefieldTriggerSpecRules.TryGetTrigger(face.CardNo,
+                t => t.Kind == TriggerKinds.BattlefieldFirstNonTokenDestroyedCreateMinion, out _))
+            {
+                var observer = new CapturedDeathObserver(battlefieldId, controller,
+                    new(face.CardNo!, TriggerKinds.BattlefieldFirstNonTokenDestroyedCreateMinion, battlefield.ObjectGeneration, fact) {
+                        SourceLocation = sourceLocation, DestroyedLocation = battlefieldDeathLocation });
+                // No simultaneous-death choice or trigger while the printed skill is absent.
+                if (replaced is null) observers.Add(observer);
+                else inactiveMarker = OncePerTurnDeathObserverMarker(observer);
+            }
+        }
         var (deathId, choiceId) = frame.NextDeath();
         return new(deathId, choiceId, frame.CurrentDestructionBatch ?? frame.DestructionBatchSequence++, state.TurnNumber, fact, observers) {
-            InCleanup = frame.InCleanup,
+            InCleanup = frame.InCleanup, InactiveBattlefieldDeathMarker = inactiveMarker,
             StartPhaseUnitEvents = CaptureStartPhaseDeathUnitEvents(state, zones, cards, fact, deathId),
-            StartPhaseTurnPlayerId = state.Phase == MatchPhases.TurnStart && controller == state.TurnPlayerId
+            StartPhaseTurnPlayerId = IsOwnBeginningPhase(state, controller)
                 ? state.TurnPlayerId : null,
             UnitCreations = CaptureLastBreathUnitCreations(state, zones, cards, unit, deathId),
             RuneCalls = CaptureLastBreathRuneCalls(state, zones, cards, unit, deathId),
@@ -268,6 +279,8 @@ public sealed partial class CoreRuleEngine
             events.Add(ev.Payload.ContainsKey("capturedUnitDeath") ? ev with { Payload=ev.Payload.Where(p=>p.Key!="capturedUnitDeath").ToDictionary(p=>p.Key,p=>p.Value) } : ev);
             if (!ev.Payload.TryGetValue("capturedUnitDeath",out var raw) || raw is not CapturedUnitDeath death || !seen.Add(death.Id)) continue;
             if (death.TurnNumber != state.TurnNumber) continue;
+            if (death.InactiveBattlefieldDeathMarker is { } inactiveMarker)
+                effects = AddUntilEndOfTurnEffect(effects, inactiveMarker);
             if (death.StartPhaseTurnPlayerId is { } startPlayer)
                 events[^1] = events[^1] with { Payload = new Dictionary<string, object?>(events[^1].Payload) {
                     ["startPhaseUnitDestroyedForPlayerId"] = startPlayer,

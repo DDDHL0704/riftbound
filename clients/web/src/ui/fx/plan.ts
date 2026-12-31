@@ -5,6 +5,7 @@ import { planConquests, type ConquestMoments } from "./conquer/plan";
 import { planEntrances, type EntranceMoments } from "./entrance/plan";
 import { planGear, type GearMoments } from "./gear/plan";
 import { planLegends, type LegendMoments } from "./legend/plan";
+import { planSkills, type SkillMoments } from "./skill/plan";
 import { planSpells, type SpellMoments } from "./spell/plan";
 
 /*
@@ -16,6 +17,7 @@ import { planSpells, type SpellMoments } from "./spell/plan";
 export type Cast = { id: string; cardNo: string; mine: boolean };
 export type Moments = EntranceMoments &
   SpellMoments &
+  SkillMoments &
   BattleMoments &
   ConquestMoments &
   LegendMoments &
@@ -27,6 +29,7 @@ export type Moments = EntranceMoments &
 export const planMoments = (events: GameEvent[], meId: string, infoOf = cardInfo): Moments => ({
   ...planEntrances(events, meId, infoOf),
   ...planSpells(events, meId, infoOf),
+  ...planSkills(events, meId, infoOf),
   ...planBattle(events),
   ...planConquests(events, meId),
   ...planLegends(events),

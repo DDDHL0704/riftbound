@@ -18,7 +18,7 @@ public static partial class MatchRecoveryValidator
                     && value.ValueKind != JsonValueKind.Null)
                     errors.Add($"{viewer} public unit Hold skill must not contain private {key}");
             TryReadObjectString(payload, "sourceObjectId", out var source);
-            if (source != ResolutionResult.VisibleObjectIdForViewer(authority, item.SourceObjectId, viewer))
+            if (source != ResolutionResult.SkillSourceForViewer(authority, item, viewer).ObjectId)
                 errors.Add($"{viewer} public unit Hold source differs from authoritative visibility");
         }
     }

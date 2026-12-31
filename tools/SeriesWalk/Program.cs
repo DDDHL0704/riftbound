@@ -1,6 +1,107 @@
 using Riftbound.ConformanceTests;
+using Riftbound.CardCatalog;
+
+// Residues 0/1/2 select standard single, standard series and sealed series.
+if (args.FirstOrDefault() == "prompts")
+{
+    if (args is not ["prompts", var first, var count] || !int.TryParse(first, out var start)
+        || !int.TryParse(count, out var size) || start < 0 || size < 1 || (long)start + size > int.MaxValue)
+        return 2;
+    var errors = 0;
+    await Parallel.ForEachAsync(Enumerable.Range(start, size),
+        new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (seed, _) =>
+    {
+        var audit = new PromptCommandAuditTests.Walk(seed);
+        try
+        {
+            await audit.Run();
+            Console.WriteLine($"DONE {audit.Report()}");
+            if (!audit.Passed) Interlocked.Increment(ref errors);
+        }
+        catch (Exception error)
+        {
+            Interlocked.Increment(ref errors);
+            var frame = error.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("ConformanceTests"));
+            Console.WriteLine($"STOP {audit.Report()} {error.GetType().Name} {frame?.Trim()}");
+        }
+    });
+    return errors == 0 ? 0 : 1;
+}
+
+// rules single|series|sealed|draft firstSeed count [preferredCardNosFile]
+if (args.FirstOrDefault() == "rules")
+{
+    var limited = args.Length >= 2 && args[1] is "sealed" or "draft";
+    if (args is not ["rules", "single" or "series" or "sealed" or "draft", var first, var count, ..]
+        || args.Length > (limited ? 5 : 4)
+        || !int.TryParse(first, out var start) || !int.TryParse(count, out var seriesCount)
+        || start < 0 || seriesCount < 1 || (long)start + seriesCount > int.MaxValue)
+    {
+        Console.Error.WriteLine("Usage: SeriesWalk rules single|series|sealed|draft firstSeed count [preferredCardNosFile]");
+        return 2;
+    }
+    var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+    if (!limited)
+    {
+        // Public catalog only. No decklists, hands or hidden placements in the log.
+        var pool = catalog.Cards.Where(c => !c.CardCategoryName.Contains("指示物")
+            && Riftbound.Engine.ChinaStandardBanList.IsAllowed(c, Riftbound.Engine.OfficialDeckFormat.ChinaStandard20260724));
+        Console.WriteLine("POOL " + System.Text.Json.JsonSerializer.Serialize(pool.Select(c => c.CardNo)));
+    }
+    var errors = 0;
+    var targets = args.Length == 5 ? File.ReadAllLines(args[4]).ToHashSet() : new HashSet<string>();
+    if (limited) LimitedCoverage.Catalog(catalog);
+    // A one-series run must reproduce the reported seed with the same preferences.
+    var batch = seriesCount > 1 && targets.Count > 0 && args[1] == "sealed"
+        ? await LimitedCoverage.Seeds(start, seriesCount, catalog, targets) : Enumerable.Range(start, seriesCount);
+    await Parallel.ForEachAsync(batch,
+        new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (seed, _) =>
+    {
+        var audit = new RuleAudit(catalog);
+        var walk = new SeriesWalk(seed);
+        try
+        {
+            if (limited) await walk.PlayLimited(args[1], targets, audit.Step);
+            else await walk.PlayStandard(args[1] == "series", audit.Step);
+            Console.WriteLine($"DONE {audit.Report(seed, limited ? walk.LimitedSummary() : null)}");
+            if (!audit.Passed || walk.HasPromptMismatch) Interlocked.Increment(ref errors);
+        }
+        catch (Exception error)
+        {
+            Interlocked.Increment(ref errors);
+            var frame = error.StackTrace?.Split('\n').FirstOrDefault(line =>
+                line.Contains("SeriesWalk.") || line.Contains("RuleAudit."));
+            Console.WriteLine($"STOP {audit.Report(seed, limited ? walk.LimitedSummary() : null)} {error.GetType().Name} {frame?.Trim()}");
+        }
+    });
+    return errors == 0 ? 0 : 1;
+}
+
+if (args.FirstOrDefault() == "pairs") return await PairedWalk.Run(args);
 
 // Supply a range, or --seeds followed by just the series to reproduce.
+if (args is ["battlefields", var startSeed, var seedCount])
+{
+    var failures = 0;
+    await Parallel.ForEachAsync(Enumerable.Range(int.Parse(startSeed), int.Parse(seedCount)),
+        new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (seed, _) =>
+    {
+        var checks = new BattlefieldWalkChecks();
+        var series = seed % 2 != 0;
+        try
+        {
+            await new SeriesWalk(seed).PlayStandard(series, checks.Step);
+            Console.WriteLine($"PASS {seed} {(series ? "series" : "single")} {checks.Games} {checks.Steps} {checks.OpenChecks} {checks.Duels}");
+        }
+        catch (Exception error)
+        {
+            Interlocked.Increment(ref failures);
+            Console.WriteLine($"FAIL {seed} game {checks.Games} step {checks.Steps} {error}");
+        }
+    });
+    return failures == 0 ? 0 : 1;
+}
+
 var seeds = args.FirstOrDefault() == "--seeds"
     ? args.Skip(1).Select(int.Parse)
     : Enumerable.Range(args.Length > 0 ? int.Parse(args[0]) : 612438, args.Length > 1 ? int.Parse(args[1]) : 60);

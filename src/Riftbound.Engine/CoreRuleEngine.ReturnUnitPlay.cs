@@ -77,7 +77,8 @@ public sealed partial class CoreRuleEngine
                 && ResolveCurrentFieldUnitPower(state with { PlayerZones = zones, CardObjects = cards }, candidate) < capturedPower)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        if (eligible.Length == 0)
+        // A zero-power target or an empty hand before the public return leaves no hidden candidate (CN 143.2.c).
+        if (eligible.Length == 0 && (capturedPower <= 0 || state.PlayerZones[item.ControllerId].Hand.Count == 0))
         {
             events.Add(new("ABILITY_NO_EFFECT", "易位法师没有符合战力限制的手牌单位",
                 new Dictionary<string, object?> {

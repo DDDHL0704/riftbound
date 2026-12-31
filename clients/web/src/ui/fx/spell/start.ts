@@ -6,20 +6,14 @@ import { wornBox } from "../gear/worn";
 import { tellBlow } from "../gpu";
 import type { Kind } from "../kind";
 import type { Box, Scene } from "../kit";
-import type { Held, Neighbours, Rows } from "../neighbours";
+import type { Neighbours, Rows } from "../neighbours";
 import type { Moments } from "../plan";
 import { remains, Stand, type Remains } from "../remains";
-import { FIRE } from "./fire";
-import { HOLY } from "./holy";
-import { LIGHTNING } from "./lightning";
-import type { Dying, Magic } from "./magic";
+import { MAGIC } from "./colors";
+import { Leaving } from "./leaving";
+import type { Dying } from "./magic";
 import { named, type Color, type Hit, type SpellMoments } from "./plan";
-import { ROCK } from "./rock";
-import { SHADOW } from "./shadow";
 import type { Thrown } from "./thrown";
-import { WIND } from "./wind";
-
-const MAGIC: Record<Color, Magic> = { red: FIRE, blue: LIGHTNING, green: WIND, orange: ROCK, purple: SHADOW, yellow: HOLY };
 
 /** What a spell did already, but is seen and told only when it gets there. */
 type Due = {
@@ -32,9 +26,6 @@ type Due = {
 };
 /** What the old board had where something happens. */
 type Before = { cast: SpellMoments["cast"]; hits: Hit[]; from: Map<string, Box>; kept: Map<string, Remains>; rows: Rows };
-
-/** So many cards are seen to go at a time, each on a canvas of its own; more of them only vanish in a burst. */
-const DYING = { full: 4, spare: 2 };
 
 /** A card that was moved has glided to its new place by then (Card.tsx). */
 const GLIDE = 0.3;
@@ -137,7 +128,7 @@ export class Spells implements Kind {
       if (left) layer.play(MAGIC[c.color].spend(scene, left));
       this.balls.set(c.id, { from: at, ball: this.gather(scene, c.color, at) });
     }
-    const held: Held = { cards: new Set(), rows: new Map(), going: 0 };
+    const leaving = new Leaving(scene, this.neighbours, this);
     let shaken = false;
     const starts = new Map<string, { from: Box; ball: Thrown | null }>();
     for (const hit of hits) {
@@ -157,7 +148,7 @@ export class Spells implements Kind {
       }
       const share = hits.filter((h) => h.source === hit.source).length ** -0.5;
       const struck = (at: Box, dx: number, dy: number, gone?: Dying | null) => {
-        layer.play(magic.strike[hit.deed](scene, { at, from: start.ball?.home ?? start.from, dx, dy, deed: hit.deed, gone: due.left, share }));
+        layer.play(magic.strike[hit.deed](scene, { at, from: start.ball?.home ?? start.from, dx, dy, deed: hit.deed, gone: due.left, share, size: 1 }));
         // Once for all that is hit together.
         if (hit.deed === "harm" && !shaken) camera.jolt(at.x, at.y, magic.jolt);
         if (hit.deed === "harm") shaken = true;
@@ -167,7 +158,7 @@ export class Spells implements Kind {
       // It is on its way already: that begins as the spell takes hold of it. A ball that flies at another one goes on.
       if (hit.deed === "move" || hit.deed === "banish") {
         if (start.ball?.waits()) start.ball.leave();
-        struck(due.at, 0, 0, hit.banished ? this.goes(scene, magic, kept.get(hit.target), start.from, held, 0) : undefined);
+        struck(due.at, 0, 0, hit.banished ? leaving.goes(magic, kept.get(hit.target), start.from, 0) : undefined);
         continue;
       }
       // It may be moved along by others while the ball is in the air.
@@ -176,28 +167,12 @@ export class Spells implements Kind {
         const now = el && boxOf(el);
         return (due.at = now ? camera.still(now) : due.at!);
       };
-      const gone = due.left ? this.goes(scene, magic, kept.get(hit.target), start.ball?.home ?? start.from, held) : undefined;
+      const gone = due.left ? leaving.goes(magic, kept.get(hit.target), start.ball?.home ?? start.from, magic.flight) : undefined;
       // The one that waited flies at the first of them.
       const ball = start.ball?.waits() ? start.ball : this.gather(scene, hit.color, start.from);
       due.ball = ball.loose(where, (at, dx, dy) => struck(at, dx, dy, gone), hit.led && !due.left ? GLIDE : 0);
     }
-    if (held.going) this.neighbours.hold(held, rows);
-  }
-
-  /** How a card that is gone from there goes: as the color of the spell has it, or it stands until it is hit and vanishes. Without a picture, and of a unit that lives on elsewhere, only its place stays until then. */
-  private goes(scene: Scene, { slay, flight }: Magic, left: Remains | undefined, from: { x: number; y: number }, held: Held, wait = flight): Dying {
-    held.going++;
-    const over = () => {
-      if (!--held.going) this.neighbours.release(held);
-    };
-    if (left && scene.layer.playing(this) < DYING[scene.layer.spare ? "spare" : "full"]) {
-      const card = slay(scene, left, { from, wait, over });
-      scene.layer.play(card, { by: this });
-      return card;
-    }
-    const stand = new Stand(scene, left ?? null, over);
-    scene.layer.play(stand);
-    return stand;
+    leaving.hold(rows);
   }
 
   /** Where a unit's numbers rise, on the screen: at its upper edge, so that both they and the fire can be seen. */

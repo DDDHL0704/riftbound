@@ -125,8 +125,10 @@ public sealed class OrdinaryPlaySourcePrivacyTests
         // move or a replacement for the ordinary RETURN command witness.
         var state = Relocate(run.State, player, zone);
         var hash = MatchStateHasher.Hash(state);
+        // 108.4.e、128.3：没有查看或展示权限时，所属者也不能追踪牌堆里的编号。
         foreach (var viewer in new[] { "P1", "P2" })
-            AssertFace(ResolutionResult.BuildSnapshots(state)[viewer], zone is "HAND" or "MAIN_DECK" && viewer != player ? "HIDDEN" : "SOURCE", player);
+            AssertFace(ResolutionResult.BuildSnapshots(state)[viewer],
+                zone == "MAIN_DECK" || zone == "HAND" && viewer != player ? "HIDDEN" : "SOURCE", player);
         AssertFace(ResolutionResult.BuildSpectatorSnapshot(state), zone is "HAND" or "MAIN_DECK" ? "HIDDEN" : "SOURCE", player);
         Assert.Equal(hash, MatchStateHasher.Hash(state));
     }

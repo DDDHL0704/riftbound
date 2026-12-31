@@ -492,7 +492,7 @@ public sealed partial class CoreRuleEngine
         var effectSource = attachedGear ? option.Target : option.Source;
         var effectCardNo = attachedGear ? target.CardNo ?? target.TokenFactoryCardNo ?? option.SourceCardNo : option.SourceCardNo;
         var gearReplacementEffect = attachedGear ? ReplacementKinds.AttachedUnitDestroyedDestroySourceRecallExhausted : FriendlyUnitDestroyedEquipmentRecallEffectId;
-        var stack = new StackItemState($"replacement-{state.Tick}-{effectSource}", player, effectSource,
+        var stack = new StackItemState(StackObjectRules.ActivationId(state.Tick, effectSource, "REPLACEMENT"), player, effectSource,
             "DESTRUCTION_REPLACEMENT", effectCardNo, [], 0, 0, []);
         if (option.Kind == SourceSacrificeRecallKind)
             ApplySourceSacrificeRecallCost(state, zones, cards, pools, player, option, stack, events);

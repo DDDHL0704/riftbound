@@ -57,7 +57,7 @@ public sealed partial class CoreRuleEngine
         string cardNo, LegendAbilityDefinition ability, IReadOnlyList<string> targets, IReadOnlyList<string> optionalCosts,
         int spellshieldTax, List<GameEvent> events)
     {
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{sourceId}-LEGEND-UNIT", player, sourceId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, sourceId, "LEGEND-UNIT"), player, sourceId,
             ability.EffectKind, cardNo, targets, optionalCosts: optionalCosts,
             timingContext: StackTimingContextForNewStackItem(state)) {
             LegendUnitEffect = new(ability.AbilityId, state.CardObjects[sourceId].ObjectGeneration, spellshieldTax),

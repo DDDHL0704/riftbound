@@ -74,10 +74,10 @@ public sealed class LilliaTokenPlayTriggerTests
         await game.Replay();
     }
 
-    // All accepted events, including order and payloads, on main d7874e990.
+    // All accepted events, including order and payloads, on main 928d76883.
     [Theory]
-    [InlineData("UNL-058/219", "b94911c5f446df332d5443ee99c8e6be3e55e4fb5cc0f7961d9b595409df6011")]
-    [InlineData("UNL-058a/219", "b815daff42bc95e5a54052f0bb49aaeee6570ea915d1728ebe9d2b722d6b5c7b")]
+    [InlineData("UNL-058/219", "3a162a0a94360cfe2620b1e789799b3b1731ac99d7660ba3604578f8b6943a9e")]
+    [InlineData("UNL-058a/219", "2d7cbfe4a2669ce904b09f1e41f400d2d29805522ebcd9fb1b00daf0c8de36d5")]
     public async Task EveryUnitTokenInOneInstructionEarnsItsOwnAdditiveSkill(string no, string expected)
     {
         var initial = VenConditionalPlayCostTests.Place(Position(no), "BURST", "UNL-069/219", "P1", "HAND");
@@ -187,6 +187,9 @@ public sealed class LilliaTokenPlayTriggerTests
         var game = new Driver(initial);
         await PlayFaerie(game);
         var skill = Assert.Single(game.State.StackItems);
+        var faerie = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.FaerieTokenCardNo);
+        Assert.Equal(new ObjectBinding(faerie.ObjectId, faerie.ObjectGeneration), skill.UnitEvent!.Other!.Binding);
+        await game.ColdCheckpoint();
         await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["UNIT"]));
         await game.Top();
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand);

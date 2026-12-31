@@ -51,13 +51,23 @@ const previewed = (name) => {
     cast: plans.flatMap((p) => p.cast).map((c) => c.color),
     hits: plans.flatMap((p) => p.hits).map((h) => [h.target, h.deed, h.damage, ...(h.killed ? ["killed"] : []), ...(h.banished ? ["banished"] : [])]),
     fallen: plans.flatMap((p) => p.fallen),
+    acts: plans.flatMap((p) => p.acts).map((a) => [a.source, a.target, a.deed, a.damage, ...(a.killed ? ["killed"] : [])]),
+    aimed: plans.flatMap((p) => [...p.aimed]).map((e) => e.payload.sourceObjectId),
+    // Those have a light of their own instead of a burst.
+    lit: plans.flatMap((p) => p.events.filter((e) => p.lit.has(e))).map((e) => [e.kind, e.payload.targetObjectId]),
     // Told at once by the page itself: all but what the spells bring.
     plain: plans.flatMap((p) => p.events.filter((e) => ["DAMAGE_APPLIED", "UNIT_DESTROYED"].includes(e.kind) && !p.hitBy.has(e)).map((e) => [e.kind, e.payload.targetObjectId, p.broken.has(e)])),
   };
 };
 
+/** What its spells do, and what else there is to tell. */
+const spelled = (name) => {
+  const { cast, hits, fallen, plain } = previewed(name);
+  return { cast, hits, fallen, plain };
+};
+
 test("as the server sends it: what spells of each color do to units, from bad to good", () => {
-  assert.deepEqual(previewed("blue"), {
+  assert.deepEqual(spelled("blue"), {
     cast: ["blue", "blue", "blue"],
     hits: [["B-HOME-1", "weaken", 0], ["B-HOME-2", "harm", 8, "killed"], ["B-HOME-1", "harm", 1], ["B-HOME-3", "harm", 4]],
     fallen: [],
@@ -76,7 +86,7 @@ test("a unit that goes back to the opponent's hand, which the server hides, is t
 });
 
 test("as the server sends it: units that a spell makes hit each other are hit and destroyed by the spell", () => {
-  assert.deepEqual(previewed("orange"), {
+  assert.deepEqual(spelled("orange"), {
     cast: ["orange", "orange", "orange"],
     hits: [["A-HOME-2", "help", 0], ["B-HOME-2", "harm", 11, "killed"], ["A-HOME-2", "harm", 7], ["A-HOME-1", "harm", 7], ["B-HOME-3", "harm", 9, "killed"]],
     fallen: [],
@@ -96,6 +106,57 @@ test("as the server sends it: units fall in battle, and all of that is told at o
     ["UNIT_DESTROYED", "B-HOME-1", true],
     ["UNIT_DESTROYED", "B-HOME-2", true],
   ]);
+});
+
+test("as the server sends it: abilities do things to units as a unit enters, by whichever deals the damage", () => {
+  const { hits, acts, lit, plain } = previewed("enter");
+  assert.deepEqual(hits, []);
+  assert.deepEqual(acts, [
+    ["A-HAND-1", "B-HOME-1", "harm", 6],
+    ["A-HAND-2", "B-HOME-2", "harm", 1],
+    ["A-HAND-2", "B-HOME-3", "harm", 1],
+    ["A-HAND-4", "B-HOME-1", "weaken", 0],
+    ["A-HAND-3", "B-HOME-3", "harm", 6, "killed"],
+    ["B-HOME-3", "A-HAND-3", "harm", 6, "killed"],
+    ["A-HAND-5", "B-HOME-4", "harm", 0, "killed"],
+    ["A-HAND-6", "A-HOME-1", "harm", 3],
+    ["A-HAND-6", "A-HOME-2", "harm", 3],
+    ["A-HAND-6", "B-HOME-1", "harm", 3],
+    ["A-HAND-6", "B-HOME-2", "harm", 3],
+  ]);
+  // All of it is still told at once.
+  assert.deepEqual(lit, plain.map(([kind, id]) => [kind, id]));
+});
+
+test("as the server sends it: abilities that are used, of units, gear and a legend; the light goes only once they resolve", () => {
+  const { acts, aimed } = previewed("use");
+  assert.deepEqual(acts, [
+    ["A-HOME-1", "B-HOME-1", "harm", 3],
+    ["A-HOME-2", "B-HOME-4", "harm", 3],
+    ["A-BASE-1", "B-HOME-2", "weaken", 0],
+    ["A-BASE-2", "B-HOME-1", "harm", 2],
+    ["A-BASE-3", "B-HOME-4", "weaken", 0],
+    ["A-LEGEND-1", "A-HOME-3", "move", 0],
+    ["A-BASE-4", "A-HOME-1", "move", 0],
+  ]);
+  assert.deepEqual(aimed, acts.map(([source]) => source));
+});
+
+test("as the server sends it: what dies does something, one after the other, and so does a battlefield; what is destroyed for a cost is hit by nothing", () => {
+  const { acts, lit, plain } = previewed("last");
+  assert.deepEqual(acts, [
+    ["A-BASE-1", "B-HOME-1", "harm", 2, "killed"],
+    ["B-HOME-1", "B-HOME-2", "harm", 4, "killed"],
+    ["B-HOME-1", "B-HOME-3", "harm", 4],
+    ["B-HOME-1", "B-HOME-4", "harm", 4],
+    ["A-HOME-1", "B-HOME-4", "harm", 4, "killed"],
+    ["B-FIELD", "B-HOME-3", "harm", 1],
+  ]);
+  assert.deepEqual(plain.map(([kind, id]) => [kind, id]).filter(([kind, id]) => !lit.some((l) => l[0] === kind && l[1] === id)), [["UNIT_DESTROYED", "A-HOME-1"]]);
+});
+
+test("as the server sends it: neither a battle nor what a spell does is an ability", () => {
+  for (const name of ["battle", "red", "blue", "green", "yellow", "purple", "orange", "gear", "conquer"]) assert.deepEqual([previewed(name).acts, previewed(name).lit], [[], []], name);
 });
 
 test("as the server sends it: a big unit enters", () => {
