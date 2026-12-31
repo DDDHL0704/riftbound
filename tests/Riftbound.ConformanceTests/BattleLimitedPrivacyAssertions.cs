@@ -30,13 +30,13 @@ internal static class BattleLimitedPrivacyAssertions
         if (snapshot["timing"]?["triggerQueue"] is JsonArray queue)
             foreach (var row in queue.OfType<JsonObject>())
             {
-                var trigger = state.TriggerQueue.Single(i => i.TriggerId == row["triggerId"]!.GetValue<string>());
+                var trigger = Assert.Single(state.TriggerQueue, i => i.TriggerId == row["triggerId"]?.GetValue<string>());
                 Source(row, trigger.SourceObjectId, trigger.ControllerId, trigger.EffectKind, null);
             }
         if (snapshot["stack"] is not JsonArray rows) return;
         foreach (var row in rows.OfType<JsonObject>()) {
             var stackId = row["stackItemId"]?.GetValue<string>();
-            var item = state.StackItems.Single(i => i.StackItemId == stackId);
+            var item = Assert.Single(state.StackItems, i => i.StackItemId == stackId);
             Source(row, item.SourceObjectId, item.ControllerId, item.EffectKind, item.CardNo,
                 CoreRuleEngine.HasHistoricalPublicDamageSource(state, item));
             if (item.FieldContext is not { Kind: "BATTLE_DOUBLE_SELF_ATTACK" or "BATTLE_DOUBLE_SELF_DEFEND" } context
