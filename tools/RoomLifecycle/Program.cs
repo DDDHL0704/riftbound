@@ -1,0 +1,87 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using Npgsql;
+
+var seed = args.Length == 0 ? 20261230 : int.Parse(args[0]);
+var deadlines = args.Length == 2 && args[1] == "deadlines";
+if (args.Length > 1 && !deadlines) throw new ArgumentException("Expected [seed] [deadlines]");
+Console.WriteLine($"RoomLifecycle seed={seed} deadlines={deadlines}");
+var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("ConnectionStrings__Riftbound"));
+if (connection.Database != "room_walk" || connection.Host is not { } host || !Path.IsPathRooted(host))
+    throw new InvalidOperationException("Use the disposable local cluster from run.sh.");
+await using var db = NpgsqlDataSource.Create(connection.ConnectionString);
+using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(20));
+await using var api = new TestApi();
+await api.Start(timeout.Token);
+await using var walk = new Walk(api, db, seed, timeout.Token);
+try
+{
+    await walk.Run(deadlines);
+}
+catch (Exception error)
+{
+    // Return normally so the client and API are disposed before run.sh stops PostgreSQL.
+    Console.Error.WriteLine($"FAIL seed={seed} deadlines={deadlines} {error}");
+    return 1;
+}
+Console.WriteLine($"PASS seed={seed} deadlines={deadlines}");
+return 0;
+
+// Only the API process is replaced. The PostgreSQL cluster, users and room history survive.
+sealed class TestApi : IAsyncDisposable
+{
+    private Process? process;
+    public HttpClient Http { get; } = new() { BaseAddress = Address() };
+
+    private static Uri Address()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}");
+    }
+
+    public async Task Start(CancellationToken token)
+    {
+        await Stop();
+        var command = new ProcessStartInfo("dotnet", "Riftbound.Api.dll")
+        {
+            WorkingDirectory = Path.GetFullPath("src/Riftbound.Api/bin/Debug/net10.0"),
+            UseShellExecute = false
+        };
+        command.Environment["ASPNETCORE_URLS"] = Http.BaseAddress!.ToString();
+        command.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
+        command.Environment["Logging__LogLevel__Default"] = "Error";
+        command.Environment["Riftbound__Admin__Handles__0"] = "observer";
+        command.Environment["Riftbound__AntiCheat__RankedDisconnectSeconds"] = "5";
+        command.Environment["Riftbound__AntiCheat__RankedIdleSeconds"] = "12";
+        command.Environment["Riftbound__AntiCheat__RankedTotalSeconds"] = "16";
+        process = Process.Start(command)!;
+        for (int i = 0; i < 240 && !process.HasExited; i++)
+        {
+            try
+            {
+                using var health = await Http.GetAsync("/health", token);
+                if (health.IsSuccessStatusCode) return;
+            }
+            catch (HttpRequestException) { }
+            await Task.Delay(250, token);
+        }
+        throw new InvalidOperationException("The test API did not become healthy.");
+    }
+
+    private async Task Stop()
+    {
+        if (process is null) return;
+        if (!process.HasExited) process.Kill();
+        await process.WaitForExitAsync();
+        process.Dispose();
+        process = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Stop();
+        Http.Dispose();
+    }
+}
