@@ -904,14 +904,19 @@ public interface IMatchSessionRegistry
         return await JoinExistingAsync(session, playerId, cancellationToken, approval, identityVerified).ConfigureAwait(false);
     }
 
+    internal static void RequireJoinMode(string mode, bool seated)
+    {
+        // MATCHED clients use JoinRoom to enter their assigned seats. Never admit a new player here.
+        if (mode is MatchModes.Quick or MatchModes.Ranked && !seated)
+            throw RoomNotFound();
+        if (mode == MatchModes.Tournament)
+            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "请从赛事页面领取席位。");
+    }
+
     internal static async ValueTask<(IMatchSession Session, PlayerSessionDto Player)> JoinExistingAsync(
         IMatchSession session, string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval, bool identityVerified)
     {
-        // MATCHED clients use JoinRoom to enter their assigned seats. Never admit a new player here.
-        if (session.Mode is MatchModes.Quick or MatchModes.Ranked && session.TickForSeatedPlayer(playerId) is null)
-            throw RoomNotFound();
-        if (session.Mode == MatchModes.Tournament)
-            throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "请从赛事页面领取席位。");
+        RequireJoinMode(session.Mode, session.TickForSeatedPlayer(playerId) is not null);
         if (session is MatchSession match)
             return (match, await match.JoinSeatAsync(playerId, approval, identityVerified, cancellationToken).ConfigureAwait(false));
         return (session, await session.EnsurePlayerAsync(playerId, cancellationToken).ConfigureAwait(false));
@@ -1198,7 +1203,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private readonly IMatchPlayerStore playerStore;
     private readonly MatchSessionOptions sessionOptions;
     private readonly TimeProvider? timeProvider;
-    private readonly Action<string, long, string>? logRecoveryFailure;
+    private readonly Action<string, long?, string>? logRecoveryFailure;
     private readonly Func<bool>? canCreateSession;
     private readonly IMatchResultStore? matchResultStore;
     private readonly Func<string, bool>? isRoomInUse;
@@ -1393,7 +1398,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         IMatchRecoveryStore recoveryStore,
         IMatchPlayerStore playerStore,
         MatchSessionOptions sessionOptions,
-        Action<string, long, string>? logRecoveryFailure = null,
+        Action<string, long?, string>? logRecoveryFailure = null,
         TimeProvider? timeProvider = null,
         Func<bool>? canCreateSession = null,
         IMatchResultStore? matchResultStore = null,
@@ -1633,9 +1638,14 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         var session = await operation.RecoverAsync(async token =>
         {
             var recovery = await RequireRoomRecoveryAsync(roomId, token).ConfigureAwait(false);
-            if (recovery.AuthoritativeState is { SessionOptions.Mode: MatchModes.Quick or MatchModes.Ranked } state
-                && !state.Seats.ContainsKey(playerId))
-                throw IMatchSessionRegistry.RoomNotFound();
+            if (recovery.AuthoritativeState is { } state)
+            {
+                var options = state.SessionOptions ?? MatchSessionOptions.Default;
+                IMatchSessionRegistry.RequireJoinMode(options.EffectiveMode, state.Seats.ContainsKey(playerId));
+                // A visitor cannot take a full room's seat. Do not hold its lock replaying the game for them.
+                if (!state.Seats.ContainsKey(MatchSession.RequireRosterMember(options, playerId)))
+                    MatchSession.RequireSeatCapacity(state.Seats.Count);
+            }
             return await CreateSessionAsync(roomId, sessionOptions, recovery, token).ConfigureAwait(false);
         }, restored => identityVerified && restored.Mode != MatchModes.Tournament
             && restored.TickForSeatedPlayer(playerId) is not null).ConfigureAwait(false);
@@ -1911,10 +1921,10 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     }
 
     private async ValueTask<RecoveryAccess> BeginRecoveryAccessAsync(CancellationToken caller, string roomId) =>
-        new(this, await storageOperations.BeginAsync(caller, roomId).ConfigureAwait(false), caller);
+        new(this, roomId, await storageOperations.BeginAsync(caller, roomId).ConfigureAwait(false), caller);
 
     // Keep the storage lock through publication, even when the connection stops waiting.
-    private sealed class RecoveryAccess(InMemoryMatchSessionRegistry registry, IDisposable operation, CancellationToken caller)
+    private sealed class RecoveryAccess(InMemoryMatchSessionRegistry registry, string roomId, IDisposable operation, CancellationToken caller)
         : IDisposable
     {
         private bool detached;
@@ -1946,7 +1956,12 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             {
                 MatchSession session;
                 try { session = await pending.ConfigureAwait(false); }
-                catch (Exception) { return; } // No caller remains. Never cache a failed recovery.
+                catch (OperationCanceledException) when (registry.applicationStopping.IsCancellationRequested) { return; }
+                catch (Exception ex)
+                {
+                    registry.logRecoveryFailure?.Invoke(roomId, null, $"detached recovery failed ({ex.GetType().Name})");
+                    return;
+                }
                 if (!registry.applicationStopping.IsCancellationRequested && (canPublish?.Invoke(session) ?? true))
                     lock (registry.capacityGate) registry.PublishSession(session.RoomId, session);
             }
