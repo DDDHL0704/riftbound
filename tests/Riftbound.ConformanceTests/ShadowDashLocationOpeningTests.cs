@@ -21,7 +21,8 @@ public sealed class ShadowDashLocationOpeningTests
         var game = await BattlefieldOpening.Start($"shadow-dash-location-{localCount}", homeCard, awayCard,
             p1Roles: ("VEN·147", "VEN·042"),
             p1MainCards: [Friendly, Friendly, Friendly, ShadowDash, ShadowDash, ShadowDash],
-            p2Roles: ("RAD·145/167", "RAD·042/167"), p2MainCards: [Enemy, Enemy, Enemy], catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            p2Roles: ("RAD·145/167", "RAD·042/167"), p2MainCards: [Enemy, Enemy, Enemy], catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
+            seed: BattlefieldOpening.EarlyDrawSeed);
         for (var round = 0; round < 35 && (Hand("P1", Friendly).Length < 3 || Hand("P1", ShadowDash).Length == 0
             || Hand("P2", Enemy).Length == 0 || Runes("P1").Length < 6 || Runes("P2").Length < 3); round++)
             await game.Round();

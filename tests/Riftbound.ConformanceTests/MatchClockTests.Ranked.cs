@@ -13,6 +13,86 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class MatchClockTests
 {
+    [Theory]
+    [InlineData(MatchModes.Quick)]
+    [InlineData(MatchModes.Ranked)]
+    public async Task UnstartedPairExpiresAtThreeMinutesWithoutAResult(string mode)
+    {
+        var time = new TestClock();
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), new Journal(),
+            NoopMatchRecoveryStore.Instance, NoopMatchPlayerStore.Instance, MatchSessionOptions.Default, timeProvider: time);
+        var results = new InMemoryMatchResultStore();
+        var clients = new GameHubJoinTests.RecordingHubClients();
+        using var service = new RankedMatchClock(registry, new PlayerConnections(time), time,
+            new(TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(2)),
+            new MatchTournamentAdjudicationService(results, time), clients, NullLogger<RankedMatchClock>.Instance);
+        const string room = "WAIT-FOR-READY";
+        var pair = mode == MatchModes.Quick
+            ? await registry.CreateQuickPairAsync(room, "alice", "bob", null, default)
+            : await registry.CreatePairAsync(room, MatchSessionOptions.ForRanked("alice", "bob"), "alice", "bob", default);
+        Assert.Equal(time.GetUtcNow().AddMinutes(3), service.ReadyDeadlineFor(pair.Session));
+        time.AdvanceTicks(TimeSpan.FromMinutes(3).Ticks - 1);
+        await service.CheckAsync(default);
+        Assert.True(pair.Session.IsUnfinished);
+        time.AdvanceTicks(1);
+        using (await registry.RoomOperations.BeginAsync(default, room))
+        {
+            await service.CheckAsync(default);
+            Assert.True(pair.Session.IsUnfinished);
+        }
+        await service.CheckAsync(default);
+        await service.CheckAsync(default);
+        Assert.False(pair.Session.IsUnfinished);
+        Assert.Empty(registry.LiveMatchmakingClocks());
+        Assert.Equal("MATCHMAKING_READY_TIMEOUT", Assert.Single(clients.GroupClient.RoomClosedMessages).ReasonCode);
+        Assert.Null(await results.GetMatchResultAsync(room, default));
+    }
+
+    [Fact]
+    public async Task ReadyTimeoutTargetsEveryPlayerConnectionEvenDuringGroupEntry()
+    {
+        var fixture = new RankedFixture();
+        const string room = "READY-NOTICE";
+        await fixture.Registry.CreateQuickPairAsync(room, "alice", "bob", null, default);
+        var connections = fixture.Connections;
+        connections.EnterRoom("alice-tab", "alice", room);
+        connections.Register("alice-phone", "alice");
+        // Reconnect has registered the seat, but AddToGroupAsync has not completed.
+        Assert.True(connections.TryEnterRoom("alice-phone", "alice", room));
+        connections.Register("bob-lobby", "bob");
+        var direct = new GameHubJoinTests.RecordingGameClient();
+        var recipients = new List<string>();
+        var clients = new GameHubJoinTests.RecordingHubClients(routeConnections: ids =>
+        {
+            recipients.AddRange(ids);
+            return direct;
+        });
+        using var service = fixture.NewClockService(fixture.Registry, connections, clients: clients);
+        fixture.Time.Advance(180_000);
+        await service.CheckAsync(default);
+
+        Assert.Equal(new[] { "alice-phone", "alice-tab", "bob-lobby" }, recipients.Order(StringComparer.Ordinal));
+        Assert.Equal(recipients, Assert.Single(clients.GroupExclusions));
+        var notice = Assert.Single(direct.RoomClosedMessages);
+        Assert.Equal("准备时间已到，仍有玩家未准备。房间已关闭，不计胜负，不影响排位分。", notice.Reason);
+        Assert.Equal(notice, Assert.Single(clients.GroupClient.RoomClosedMessages));
+        Assert.Empty(connections.ConnectionIdsInRoom(room));
+    }
+
+    [Fact]
+    public async Task ReadinessDeadlineUsesSnapshotCapturedBeforeKickoff()
+    {
+        var fixture = new RankedFixture();
+        var pair = await fixture.Registry.CreatePairAsync("READY-CAPTURE",
+            MatchSessionOptions.ForRanked("alice", "bob"), "alice", "bob", default);
+        var session = Assert.IsType<MatchSession>(pair.Session);
+        var preparing = session.SnapshotForRankedClock("alice").Snapshot;
+        await OpenAsync(fixture.Engine, fixture.Time, fixture.Journal, session, OfficialDeckFormat.ChinaStandard20260724);
+
+        Assert.Equal(session.CreatedAtUtc.AddMinutes(3), fixture.Service.ReadyDeadlineFor(session, preparing));
+        Assert.Null(fixture.Service.ReadyDeadlineFor(session, session.SnapshotFor("alice")));
+    }
+
     [Fact]
     public async Task RankedDoubleSeatCreationIsPublishedToClockRegistry()
     {
@@ -29,7 +109,7 @@ public sealed partial class MatchClockTests
         await MatchClockTests.OpenAsync(engine, time, journal, session,
             OfficialDeckFormat.ChinaStandard20260724);
 
-        Assert.Same(session, Assert.Single(registry.LiveRankedMatches()));
+        Assert.Same(session, Assert.Single(registry.LiveMatchmakingClocks()));
     }
 
     [Fact]
@@ -440,13 +520,13 @@ public sealed partial class MatchClockTests
 
         Assert.Equal(1, store.ListCalls);
         Assert.Equal(new[] { firstFrame.RoomId, secondFrame.RoomId, firstFrame.RoomId }, recovery.Loads);
-        foreach (var room in registry.LiveRankedMatches())
+        foreach (var room in registry.LiveMatchmakingClocks())
         {
             var clock = restarted.ViewFor(room)!;
             Assert.Equal(2, clock.DisconnectedSinceUtc.Count);
             Assert.All(clock.DisconnectedSinceUtc.Values, since => Assert.Equal(startupTime, since));
         }
-        Assert.Equal(2, registry.LiveRankedMatches().Count());
+        Assert.Equal(2, registry.LiveMatchmakingClocks().Count());
     }
 
     [Fact]
@@ -643,7 +723,7 @@ public sealed partial class MatchClockTests
         public MatchSession Session { get; private set; } = null!;
         public ResolutionResult Started { get; private set; } = null!;
 
-        private RankedFixture(int total, int idle)
+        public RankedFixture(int total = 1800, int idle = 180)
         {
             limits = new(TimeSpan.FromSeconds(total), TimeSpan.FromSeconds(idle), TimeSpan.FromSeconds(120));
             Connections = new(Time);
@@ -726,7 +806,7 @@ public sealed partial class MatchClockTests
         public int ListCalls { get; private set; }
         public string? VoidReason { get; private set; }
 
-        public ValueTask<IReadOnlyList<string>> ListUnfinishedRankedRoomIdsAsync(CancellationToken cancellationToken) =>
+        public ValueTask<IReadOnlyList<string>> ListMatchmakingClockRoomIdsAsync(CancellationToken cancellationToken) =>
             ListRoomsAsync();
 
         private ValueTask<IReadOnlyList<string>> ListRoomsAsync()

@@ -46,14 +46,30 @@ public static class CityOpeningRules
     {
         if (ConstructedSeriesDecks.Enabled(state)) return SeriesView(state, viewer);
         if (state.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed) return SealedRoomPools.OpeningView(state, viewer);
-        if (!Enabled(state)) return null;
+        if (!Enabled(state))
+        {
+            // Single-game tournaments lock the registration at sign-up, without a sideboard exchange window.
+            if (viewer is null || state.SessionOptions?.Mode != MatchModes.Tournament
+                || state.SessionOptions.MatchmakingDecks?.GetValueOrDefault(viewer)?.Sideboard is not { } reserve)
+                return null;
+            var ownDeck = OwnDeck(state, viewer, reserve);
+            return ownDeck is null ? null : new("READY", "", "", null, reserve, ownDeck);
+        }
         var setup = state.CityOpening;
+        var sideboard = viewer is null ? null : setup?.Sideboards?.GetValueOrDefault(viewer);
         return new(state.Status == MatchStatuses.InProgress || state.Status == MatchStatuses.Finished ? "PLAYING"
                 : setup?.FirstPlayerId is not null ? "SIDEBOARD" : "REGISTER_DECKS",
             setup?.FirstPlayerId ?? "", setup?.SecondPlayerId ?? "",
             viewer is null ? null : setup?.Battlefields?.GetValueOrDefault(viewer),
-            viewer is null ? null : setup?.Sideboards?.GetValueOrDefault(viewer));
+            sideboard, OwnDeck(state, viewer, sideboard));
     }
+
+    // PlayerDecklists holds the latest accepted configuration, including any swaps made on another device.
+    private static OpeningDeckDto? OwnDeck(MatchState state, string? viewer, IReadOnlyList<string>? sideboard) =>
+        state.Status == MatchStatuses.Seating && viewer is not null && state.PlayerDecklists.GetValueOrDefault(viewer) is { } deck
+            ? new(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields,
+                deck.AdditionalLegendCardNos, sideboard)
+            : null;
 
     private static OpeningSetupDto SeriesView(MatchState state, string? viewer)
     {
@@ -64,14 +80,9 @@ public static class CityOpeningRules
         if (state.Status is MatchStatuses.InProgress or MatchStatuses.Finished)
             return new("PLAYING", first ?? "", second ?? "", null, sideboard);
 
-        // The setup payload is viewer-specific. A reconnect can resume the
-        // accepted configuration even when the browser has no saved deck.
-        var deck = viewer is null ? null : state.PlayerDecklists.GetValueOrDefault(viewer);
-        var ownDeck = deck is null ? null : new OpeningDeckDto(deck.LegendCardNo, deck.ChampionCardNo,
-            deck.MainDeck, deck.RuneDeck, deck.Battlefields, deck.AdditionalLegendCardNos,
-            sideboard);
+        var ownDeck = OwnDeck(state, viewer, sideboard);
         var maySideboard = MaySideboardInSeries(state);
-        var needsRegistration = viewer is null ? state.PlayerDecklists.Count < 2 : deck is null;
+        var needsRegistration = viewer is null ? state.PlayerDecklists.Count < 2 : ownDeck is null;
         var stage = state.SeriesState is not null && first is null ? "CHOOSE_PLAY_ORDER"
             : needsRegistration ? "REGISTER_DECKS"
             : selected is null || maySideboard && !ConstructedSeriesDecks.BothSelected(state) ? "CHOOSE_BATTLEFIELD"

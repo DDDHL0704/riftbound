@@ -61,7 +61,8 @@ public sealed class BattlefieldEquipmentOpeningTests
     }
 
     private static Task<BattlefieldOpening> Start(string room, string forge) => BattlefieldOpening.Start(
-        room, "OGN·297/298", forge, p1MainCards: [LongSword, LongSword, LongSword, Poro, Poro, Poro]);
+        room, "OGN·297/298", forge, p1MainCards: [LongSword, LongSword, LongSword, Poro, Poro, Poro],
+        seed: BattlefieldOpening.EarlyDrawSeed);
 
     private static async Task<(string Conqueror, string Host, string[] Swords)> Prepare(BattlefieldOpening game, int count)
     {

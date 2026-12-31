@@ -9,7 +9,7 @@
       "scope": "我的据守效果也是征服效果，反之亦然。",
       "location": "armament",
       "status": "route",
-      "reason": "下栏是授予当前宿主的静态时机分类变更。共享据守和单位征服捕获流程在真实事件或具名激活时捕获另一类原有技能，保留额外条件、印刷及复制实例、其他武装授予；多件本武装不重复已兼有两种时机的效果，放大依据实际据守／征服事件。捕获后不依赖装备继续贴附，绑定原始授予、时机、战场与已接受入队记录；苍蓝延迟收益按官方勘误等到控制者下一个主阶段。 旧即时征服指示迁入统一模式／目标确认和响应流程；首次触发以原始已接受入队事件绑定本回合使用记录，过量伤害等附加条件不会由据守凭空满足。 首次条件按单位事件统一计数，首次时已有的副本各自捕获，但稍后新获得的副本不重置本回合首次。",
+      "reason": "下栏是授予当前宿主的静态时机分类变更。共享据守和单位征服捕获流程在真实事件或具名激活时捕获另一类原有技能，保留额外条件、印刷及复制实例、其他武装授予；多件本武装不重复已兼有两种时机的效果，放大依据实际据守／征服事件。捕获后不依赖装备继续贴附，绑定原始授予、时机、战场与已接受入队记录；苍蓝延迟收益按官方勘误等到控制者下一个主阶段。 旧即时征服指示迁入统一模式／目标确认和响应流程；首次征服只查单位本回合实际征服记录，据守激活不占首次，过量伤害等附加条件不会由据守凭空满足。 首次条件按单位事件统一计数，首次时已有的副本各自捕获，但稍后新获得的副本不重置本回合首次。",
       "rules": "中国区核心383.4.c/d、383.4.g.1–2、383.2、393、718.3及718.5.e–g、719.1；铸魂淬炼裁判FAQ260114第11页永恩／阿瑞昂示例；破限勘误260403第6页苍蓝雕纹魔像；SFD·030官方中文下栏；核心383.1.b、383.3.a/d、403.2；破限裁判FAQ260511第19页易／阿瑞昂（狩猎已含两种时机）",
       "runtime": {
         "armament": {
@@ -75,6 +75,7 @@
             "CapturedConquestInstructionKinds",
             "CaptureConquestEventObservations",
             "RecordFirstConquestUses",
+            "UnitConqueredDuringThisTurn(state, o.Source)",
             "UnitEventInstructionTargets",
             "ResolveConquestUnitEventInstruction",
             "FirstConquestTurn = UnitEventSpec",
@@ -105,10 +106,10 @@
         {
           "path": "src/Riftbound.Engine/CoreRuleEngine.PermanentPlaySource.cs",
           "contains": [
-            "var capturedBattlefieldSkill = effect.EffectKind == UnitEventEffect",
-            "UnitEventTimingMatches(UnitEventSpec(effect.SourceCardNo)?.Timing, \"CONQUEST\")",
-            "UnitEventTimingMatches(UnitEventSpec(effect.SourceCardNo)?.Timing, \"HOLD\")",
-            "return effect with { SourceObjectId = \"HIDDEN\" };"
+            "PublicContinuousEffects(MatchState state, string viewer)",
+            "ResolutionResult.VisibleObjectIdForViewer(state, source, viewer) != \"HIDDEN\"",
+            "EffectId = $\"HIDDEN:{effect.Sequence}\", SourceObjectId = \"HIDDEN\"",
+            "SourceDependencyObjectIds = effect.SourceDependencyObjectIds?.Select(id => id == source ? \"HIDDEN\" : id)"
           ]
         }
       ],
@@ -147,7 +148,7 @@
             "OptionalConquestEquipmentDestructionRequiresAConfirmedChoiceAndSuccessfulDestruction",
             "DestroyingItsOwnArmamentGrantsTheSavingBoonBeforeStateBasedCleanup",
             "EquipmentDestructionSurvivesTheSourceButDoesNotGiveABoonToItsNewHandIncarnation",
-            "FirstConquestReadinessIsConsumedAtCaptureAcrossBothTimingsAndRealSubsequentMoves",
+            "OnlyAnActualConquestConsumesFirstConquestReadiness",
             "CopyingThePrintedSkillAfterTheFirstConquestCannotMakeTheNextEventFirstAgain",
             "FirstConquestUseCannotBeRemovedOrInventedInASelfConsistentRecoveryFrame",
             "AConfirmedConquestModeCannotBeChangedOrErasedAgainstTheAcceptedHistory",

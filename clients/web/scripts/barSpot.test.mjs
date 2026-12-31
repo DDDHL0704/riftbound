@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { runnerImport } from "vite";
 
-const { barPlaces, choosePlace, strayClicks } = (await runnerImport("./src/ui/table/barSpot.ts")).module;
+const { barPlaces, choosePlace, strayClicks, thingsToPick } = (await runnerImport("./src/ui/table/barSpot.ts")).module;
 
 const rect = (left, top, right, bottom) => ({ left, top, right, bottom });
 /** The table of a 1440 × 900 window. */
@@ -51,6 +51,18 @@ test("a base or a battlefield still shows under the bar while most of it is clea
 test("no room left of the runes: it opens over the player's side", () => {
   const places = barPlaces(BOARD, { ...PARTS, runes: rect(460, 660, 700, 790) }, 115);
   assert.deepEqual(places.map((p) => p.by), ["foot", "middle", "top"]);
+});
+
+test("what several later steps offer is looked for once, and still counts", (t) => {
+  globalThis.CSS ??= { escape: (s) => s };
+  const element = (id) => ({ id, getBoundingClientRect: () => rect(0, 0, 1, 1), matches: () => false });
+  const units = { U1: element("U1"), U2: element("U2") };
+  const looked = [];
+  const board = { querySelector: (s) => (looked.push(s), units[s.match(/"(.+)"/)?.[1]] ?? null), querySelectorAll: () => [] };
+  const step = (...ids) => ({ choices: ids.map((id) => ({ id })) });
+  const { later } = thingsToPick(board, [step("U1", "U2", "U3"), step("U1", "U2", "U3"), step("U2", "U1")]);
+  assert.equal(later.length, 2);
+  assert.equal(looked.filter((s) => s.includes("data-oid")).length, 3);
 });
 
 test("only the rest of the double click that opened the bar is not for it", () => {

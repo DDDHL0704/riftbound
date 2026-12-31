@@ -32,6 +32,8 @@ import {
 
 type PickBarProps = {
   pick: Pick;
+  /** Nothing can be sent just now: a command is on its way, or the seat is not back yet after a drop. */
+  busy: boolean;
   /** The card being played or used; one an effect hands over may have no object on the table. */
   cardNo?: string;
   step?: ActionStep;
@@ -215,7 +217,7 @@ function Trail({ pick, objects, onBack }: { pick: Pick; objects: Record<string, 
   );
 }
 
-export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherAction, moveFee, objects, badges, link, onChoose, onSkip, onToggleCost, onSetCosts, onLegend, onLegendRune, onConfirm, onBack, onCancel }: PickBarProps) {
+export function PickBar({ pick, busy, cardNo, step, choices, otherActions, onOtherAction, moveFee, objects, badges, link, onChoose, onSkip, onToggleCost, onSetCosts, onLegend, onLegendRune, onConfirm, onBack, onCancel }: PickBarProps) {
   const src = objects[pick.action.sourceObjectId];
   const info = cardInfo(cardNo);
   const moving = pick.action.cmdType === "MOVE_UNIT";
@@ -367,7 +369,7 @@ export function PickBar({ pick, cardNo, step, choices, otherActions, onOtherActi
               </button>
             )
           : (
-            <button className="btn btn--primary btn--small" onClick={onConfirm} disabled={payment?.short || !legendReady(pick)}>
+            <button className="btn btn--primary btn--small" onClick={onConfirm} disabled={busy || payment?.short || !legendReady(pick)}>
               确认{isAbility(pick.action) ? "" : pick.action.label.split(" · ")[0]}
             </button>
           )}

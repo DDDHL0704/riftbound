@@ -15,8 +15,9 @@ import { enabledCandidate } from "../game/actions";
 import { LEVEL_LABEL, startPractice, usePractice } from "../ai/practice";
 import type { Level } from "../ai/policy";
 import { CitySetup } from "./CitySetup";
+import { Countdown } from "./Countdown";
 import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
-import { deckSignature, sameAsSubmitted, sameCards } from "../game/matchDeck";
+import { deckSignature, loadMatchDeck, sameAsSubmitted, sameCards } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 import { chosenDeckId, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
 import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords, type Friendship } from "./Profile";
@@ -38,7 +39,7 @@ import { PasswordBox, passwordOk, refusalText, RoomLockPicker } from "./lobby/Ro
 import { LoadFailed, RoomWall, WaitingRow } from "./lobby/RoomWall";
 import { Activity } from "./lobby/Activity";
 import { useTabAlert } from "./lobby/tabAlert";
-import { setLobbyChatOpen, useLobbyChatOpen } from "../game/prefs";
+import { choicePreference, setLobbyChatOpen, useLobbyChatOpen } from "../game/prefs";
 import { hasRanked } from "../game/profile";
 
 const LEVEL_HINT: Record<Level, string> = { easy: "随意出牌和移动，适合第一次上手", normal: "优先铺场，往能赢下的战场推进" };
@@ -67,21 +68,18 @@ const MODES: { id: Mode; name: string; art: string; origin: string; tile: string
   { id: "rooms", name: "房间列表", art: "UNL-235/219", origin: "60% 20%", tile: "65% 20%" },
 ];
 
-const MODE_KEY = "riftbound.web.lobbyMode";
-const savedMode = (): Mode => {
-  const m = localStorage.getItem(MODE_KEY);
-  return MODES.some((x) => x.id === m) ? (m as Mode) : "quick";
-};
+const lobbyMode = choicePreference<Mode>("riftbound.web.lobbyMode", "quick", MODES.map((m) => m.id));
 
 export function LobbyScreen({ state }: { state: ClientState }) {
   useCards();
-  const [picked, setPicked] = useState<Mode>(savedMode);
+  const picked = lobbyMode.use();
   const [code, setCode] = useState("");
   // Retrying a list the lobby could not read bumps its counter to read again now.
   const [roomsTry, setRoomsTry] = useState(0);
   // Every room players opened, this account's own included (#1266); a hundred to a page holds them all in practice.
   const overview = useRoomList({ limit: 100 }, true, roomsTry);
-  const tournaments = useTournaments();
+  const cups = useTournaments();
+  const tournaments = cups.list;
   const [roomRule, setRoomRule] = useState<OpeningRule>("STANDARD");
   const [roomBestOf, setRoomBestOf] = useState<1 | 3>(1);
   // A new room's lock and watchers, shared by the constructed and sealed trays; the password is kept only here, and
@@ -172,10 +170,6 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const modes = MODES.filter((m) => m.id !== "sealed" || sets.length > 0 || setsRead !== "ok");
   // While a search runs its tray stays open, since that is where it is cancelled.
   const mode: Mode = matching ? queue : modes.some((m) => m.id === picked) ? picked : "quick";
-  const pickMode = (m: Mode) => {
-    setPicked(m);
-    localStorage.setItem(MODE_KEY, m);
-  };
   const glow = cardInfo(MODES.find((m) => m.id === mode)?.art)?.image;
   // Each way to play with rooms shows its own on a wall of room cards, and every mode card says how busy it is.
   const feed = useLobbyFeed(state.server);
@@ -205,8 +199,18 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     hall.filter(watchableRoom).flatMap((r) => [r.host, r.guest].flatMap((p) => (p ? [[p.handle, () => watchRoom(r)] as const] : []))),
   );
   for (const f of state.friends ?? []) if (f.canSpectate && f.roomId) watchable[f.handle] = () => void watch(f.roomId!);
-  // Only a room the server actually opened sets what the next one starts from.
-  const createFriendRoom = () => void client.createRoom(roomRule, roomBestOf, false, lock).then((id) => id && rememberWatch(state.server, state.handle, spectators));
+  // One room at a time, and none while the server is out of reach.
+  const [creating, setCreating] = useState(false);
+  const cannotCreate = matching || creating || Boolean(state.connectionNote);
+  const create = async (room: Promise<string | null>) => {
+    setCreating(true);
+    const id = await room;
+    setCreating(false);
+    // Only a room the server actually opened sets what the next one starts from.
+    if (id) rememberWatch(state.server, state.handle, spectators);
+    return id;
+  };
+  const createFriendRoom = () => void create(client.createRoom(roomRule, roomBestOf, false, lock));
   // The server first says what the number opens (#1225): a tournament seat is claimed from its event, which knows
   // the pairing; a wrong number gets the server's own message.
   const [checking, setChecking] = useState(false);
@@ -216,7 +220,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
     setChecking(false);
     if (!room) return;
     if (room.roomType === "tournament") {
-      pickMode("tournament");
+      lobbyMode.set("tournament");
       client.toast("这是小比赛的房间，请在赛事里领取席位。", "info");
       return;
     }
@@ -229,11 +233,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
   const createSealed = () => {
     const setup = sealed.setup;
     if (!setup) return;
-    void client.createSealedRoom(sealedTerms(setup), lock).then((id) => {
-      if (!id) return;
-      rememberSealedSetup(state.server, state.handle, setup);
-      rememberWatch(state.server, state.handle, spectators);
-    });
+    void create(client.createSealedRoom(sealedTerms(setup), lock)).then((id) => id && rememberSealedSetup(state.server, state.handle, setup));
   };
   const joinable = (r: HallRoom) => !matching && (r.mine || (r.canJoin && (r.mode === "sealed" || !blocked)));
   // The one table to offer at the top of the tray: the longest wait under the open way to play, else anywhere; a
@@ -399,7 +399,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       </header>
       <div className="lobby">
         {state.tournamentMatch && <TournamentCall target={state.tournamentMatch} disabled={matching} className="tcall--lobby" onLost={() => openTournament(state.tournamentMatch!.tournamentId)} />}
-        <Unfinished handle={state.handle} disabled={matching} />
+        <Unfinished handle={state.handle} entering={state.entering?.roomId} closed={state.closed} disabled={cannotCreate} />
         {newcomer && <FirstSteps disabled={matching || blocked} onDismiss={() => setStepsDone(true)} />}
         <div className="modebar" role="tablist" aria-label="玩法">
           {modes.map((m) => {
@@ -415,7 +415,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
                 className={`modebar__item${m.id === "rooms" ? " modebar__item--rooms" : ""}`}
                 style={vars({ "--tile": m.tile })}
                 disabled={matching && m.id !== queue}
-                onClick={() => pickMode(m.id)}
+                onClick={() => lobbyMode.set(m.id)}
               >
                 {art && <img className="modebar__art" src={art} alt="" draggable={false} />}
                 <span>{m.name}</span>
@@ -473,11 +473,11 @@ export function LobbyScreen({ state }: { state: ClientState }) {
             <BestOfPicker value={roomBestOf} onChange={setRoomBestOf} />
             {lockPicker}
             <Why text={noDeck ?? badLock} />
-            <button className={go} disabled={matching || blocked || !lockOk} onClick={createFriendRoom}>
+            <button className={go} disabled={cannotCreate || blocked || !lockOk} onClick={createFriendRoom}>
               创建房间
             </button>
           </div>
-          <PracticeTray server={state.server} disabled={matching || blocked} hidden={mode !== "practice"} why={noDeck} />
+          <PracticeTray server={state.server} disabled={cannotCreate || blocked} hidden={mode !== "practice"} why={noDeck} />
           {sets.length === 0 && setsRead !== "ok" && (
             <div id="tray-sealed" role="tabpanel" aria-labelledby="mode-sealed" className="tray__panel" hidden={mode !== "sealed"}>
               {setsRead === "failed" ? <LoadFailed text="现开系列没有读到。" onRetry={() => setSetsTry((n) => n + 1)} /> : <span className="muted">正在读取现开系列…</span>}
@@ -488,7 +488,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
               <SealedPicker sets={sets} value={sealed} />
               {lockPicker}
               <Why text={badLock} />
-              <button className={go} disabled={matching || !sealed.setup || !lockOk} onClick={createSealed}>
+              <button className={go} disabled={cannotCreate || !sealed.setup || !lockOk} onClick={createSealed}>
                 {sealed.last ? "照上次开新包" : sealed.form.drafting ? "创建轮抽房间" : "创建现开房间"}
               </button>
               {sealed.form.drafting ? (
@@ -520,7 +520,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
           <TournamentTray
             hidden={mode !== "tournament"}
             disabled={matching}
-            list={tournaments}
+            read={cups}
             deck={deck}
             online={state.online}
             onOpen={openTournament}
@@ -641,14 +641,17 @@ const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用�
  * snapshot (续开). A sealed room this browser played can also open a new room with the same pools, carrying
  * the deck built there (ADR 0009). Any entry can be removed for both players; the server cleans up the obviously
  * dead ones by itself. The list is absent when there is nothing unfinished. The first read after a server restart
- * can take many seconds, so a read that lasts over a second says so instead of looking like an empty list.
+ * can take many seconds, so a read that lasts over a second says so instead of looking like an empty list. So can the
+ * way back into a long game (`entering`), which ends when the player calls it off or turns to another page.
  */
-function Unfinished({ handle, disabled }: { handle: string; disabled: boolean }) {
+export function Unfinished({ handle, entering, closed, disabled }: { handle: string; entering?: string; closed?: string | null; disabled: boolean }) {
   const nameOf = useNameOf();
   const [list, setList] = useState<UnfinishedMatch[]>([]);
   const [read, setRead] = useState<"slow" | "failed" | null>(null);
   const [tries, setTries] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [working, setBusy] = useState(false);
+  const busy = working || Boolean(entering);
+  useEffect(() => () => client.cancelEntry(), []);
   // Removal deletes the match for the other player too: the row says so and asks again (P1-08).
   const [confirming, setConfirming] = useState<string | null>(null);
   useEffect(() => {
@@ -664,7 +667,7 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [handle, tries]);
+  }, [handle, tries, closed]);
   // A retry says it is reading at once: its row is already there, so nothing flashes in.
   const retry = () => {
     setRead("slow");
@@ -696,7 +699,14 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
             <span className="muted">
               {others.length ? `对 ${others.join("、")}` : "等待对手"} · {new Date(m.updatedAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
             </span>
-            {confirming === m.roomId ? (
+            {entering === m.roomId ? (
+              <>
+                <span className="muted small">正在恢复对局…</span>
+                <button className="btn btn--small" onClick={() => client.cancelEntry()}>
+                  取消
+                </button>
+              </>
+            ) : confirming === m.roomId ? (
               <>
                 <span className="warn small">移除后，双方都不能再继续这局。</span>
                 <button className="btn btn--small btn--ghost" disabled={busy} onClick={() => setConfirming(null)}>
@@ -716,17 +726,17 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
                 </button>
               </>
             ) : m.canRecoverDirectly ? (
-              <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void run(() => client.joinRoom(m.roomId))}>
+              <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void client.enterUnfinished(m.roomId, false)}>
                 回到对局
               </button>
             ) : m.canResume ? (
-              <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void run(() => client.resumeMatch(m.roomId))}>
+              <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void client.enterUnfinished(m.roomId, true)}>
                 续开
               </button>
             ) : (
               <span className="muted small">{RESUME_ERRORS[m.resumeError ?? ""] ?? "暂时无法继续"}</span>
             )}
-            {confirming !== m.roomId && pool && !m.canRecoverDirectly && (
+            {confirming !== m.roomId && entering !== m.roomId && pool && !m.canRecoverDirectly && (
               <button
                 className="btn btn--small"
                 disabled={disabled || busy}
@@ -735,7 +745,7 @@ function Unfinished({ handle, disabled }: { handle: string; disabled: boolean })
                 同卡池开新房
               </button>
             )}
-            {confirming !== m.roomId && (
+            {confirming !== m.roomId && entering !== m.roomId && (
               <button className="btn btn--small btn--ghost" disabled={disabled || busy} onClick={() => setConfirming(m.roomId)}>
                 移除
               </button>
@@ -1029,14 +1039,16 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   // Until READY the server takes another deck (#742): a different pick reads "改用此卡组" and must be sent before readying.
   const submitted = Boolean(me?.deckSubmitted);
   const split = deck && sideboarded ? sideboardSplit(deck) : null;
-  const changed = !queued && (!submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck }));
+  const changed = !queued && (!submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck, sideboard: split?.sideboard }));
   const tags = [openingTag(snapshot?.openingRule), bestOf > 1 ? "三局两胜" : null].filter(Boolean).join(" · ");
-  // The server's copy of the registered deck wins (sideboard rooms send it); otherwise the deck this browser sent.
+  // The server's copy of the registered deck wins (a best-of-three sends it); otherwise the deck this browser sent last,
+  // never one only picked since. Null when neither is known.
+  const sent = submitted ? loadMatchDeck(state.roomId, state.handle) : null;
   const registered: PreconstructedDeck | null = queued
     ? { id: `${state.roomId}:queued`, name: "", description: "", ...queued, additionalLegendCardNos: queued.additionalLegendCardNos ?? undefined, sideboard: queued.sideboard ?? [] }
     : setup?.ownDeck
       ? { id: `${state.roomId}:registered`, name: "", description: "", ...setup.ownDeck, additionalLegendCardNos: setup.ownDeck.additionalLegendCardNos ?? undefined, sideboard: setup.sideboard ?? [] }
-      : submitted && deck && !changed ? deck : null;
+      : sent && { id: `${state.roomId}:registered`, name: "", description: "", ...sent, sideboard: setup?.sideboard ?? sent.sideboard ?? [] };
   // The queued deck goes by its name in this browser when one of its decks has the same cards.
   const queuedName = queued && all.find((d) => d.legendCardNo === queued.legendCardNo && sameCards(d, queued))?.name;
   const choosingField = bestOf > 1 && series?.phase === "submitting_decks" && submitted && setup?.stage !== "SIDEBOARD";
@@ -1102,6 +1114,13 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
     });
   });
 
+  // Not ready by then, the server decides: a pairing is called off, a tournament's game is lost.
+  const cup = state.tournamentMatch?.roomId === state.roomId ? state.tournamentMatch : null;
+  const pairedBy = snapshot?.matchmakingReadyDeadlineUtc;
+
+  // Loaded again in the middle of a game, whose board takes a while when it is a long one: no room is being set up here.
+  const awaited = !snapshot && !state.session;
+
   if (editing)
     return (
       <DeckBuilder
@@ -1126,22 +1145,27 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
           )}
         </div>
         {series && bestOf > 1 && <SeriesScore series={series} meId={state.handle} />}
-        <div className="setup__seats">
-          <Seat handle={state.handle} deck={me?.deckSubmitted} ready={me?.ready} self />
-          <span className="setup__vs">对</span>
-          <Seat
-            name={opponent && practice?.roomId === state.roomId ? `电脑 · ${LEVEL_LABEL[practice.level]}` : undefined}
-            handle={opponent?.id}
-            deck={opponent?.deckSubmitted}
-            ready={opponent?.ready}
-          />
-        </div>
+        {!awaited && (
+          <div className="setup__seats">
+            <Seat handle={state.handle} deck={me?.deckSubmitted} ready={me?.ready} self />
+            <span className="setup__vs">对</span>
+            <Seat
+              name={opponent && practice?.roomId === state.roomId ? `电脑 · ${LEVEL_LABEL[practice.level]}` : undefined}
+              handle={opponent?.id}
+              deck={opponent?.deckSubmitted}
+              ready={opponent?.ready}
+            />
+          </div>
+        )}
+        {!awaited && <Countdown until={pairedBy ?? cup?.preparationDeadline} late={pairedBy ? 60 : undefined} />}
         <button className="btn btn--ghost" onClick={() => client.leaveRoom()}>
           返回大厅
         </button>
       </header>
 
-      {series?.phase === "choosing_play_order" ? (
+      {awaited ? (
+        <p className="setup__wait">正在恢复对局…</p>
+      ) : series?.phase === "choosing_play_order" ? (
         <PlayOrder series={series} meId={state.handle} prompt={prompt} pending={state.pending} drawn={false} summaries={snapshot?.gameSummaries} />
       ) : choosingField ? (
         <section className="setup__body">
@@ -1156,9 +1180,9 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
           />
           {registered && <DeckPreview deck={registered} />}
         </section>
-      ) : sideboarded && setup?.stage === "SIDEBOARD" && (registered ?? deck) ? (
+      ) : sideboarded && setup?.stage === "SIDEBOARD" ? (
         <CitySetup
-          deck={(registered ?? deck)!}
+          deck={registered}
           setup={setup}
           me={state.handle}
           rule={snapshot!.openingRule as OpeningRule}

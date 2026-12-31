@@ -279,32 +279,34 @@ function CardFace({ cardNo, large }: { cardNo: string; large?: boolean }) {
 }
 
 /** The wrapper. Its crimped top tears off along the perforation: click it, or drag across the pack. */
-function SealedPack({ face, name, setCode, tearing, onTear }: { face: Face; name: string; setCode: string; tearing: boolean; onTear: () => void }) {
+export function SealedPack({ face, name, setCode, tearing, onTear }: { face: Face; name: string; setCode: string; tearing: boolean; onTear: () => void }) {
   const [pull, setPull] = useState(0);
-  const drag = useRef<{ x: number; width: number; moved: boolean } | null>(null);
+  // Only the finger that began a tear goes on with it.
+  const drag = useRef<{ id: number; x: number; width: number; moved: boolean } | null>(null);
 
+  /** How far across the pack the finger has come, 1 being enough to tear it. */
+  const pulled = (d: { x: number; width: number }, e: ReactPointerEvent) => Math.min(1, Math.abs(e.clientX - d.x) / (d.width * 0.75));
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (tearing || e.button !== 0) return;
+    if (tearing || drag.current || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, width: e.currentTarget.getBoundingClientRect().width, moved: false };
+    drag.current = { id: e.pointerId, x: e.clientX, width: e.currentTarget.getBoundingClientRect().width, moved: false };
   };
   const move = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
-    if (!d) return;
-    const dx = Math.abs(e.clientX - d.x);
-    if (dx > 6) d.moved = true;
-    const next = Math.min(1, dx / (d.width * 0.75));
+    if (d?.id !== e.pointerId) return;
+    const next = pulled(d, e);
+    if (Math.abs(e.clientX - d.x) > 6) d.moved = true;
     setPull(next);
     if (next >= 1) {
       drag.current = null;
       onTear();
     }
   };
-  const up = () => {
+  const up = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
+    if (d?.id !== e.pointerId) return;
     drag.current = null;
-    if (!d) return;
-    if (!d.moved || pull > 0.5) onTear();
+    if (!d.moved || pulled(d, e) > 0.5) onTear();
     else setPull(0);
   };
 
@@ -321,7 +323,8 @@ function SealedPack({ face, name, setCode, tearing, onTear }: { face: Face; name
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
-      onPointerCancel={() => {
+      onPointerCancel={(e) => {
+        if (drag.current?.id !== e.pointerId) return;
         drag.current = null;
         setPull(0);
       }}

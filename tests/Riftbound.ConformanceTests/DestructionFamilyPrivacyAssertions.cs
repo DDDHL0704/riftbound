@@ -15,6 +15,14 @@ internal static class DestructionFamilyPrivacyAssertions
             foreach (var row in stack.OfType<JsonObject>())
             {
                 var item = Assert.Single(state.StackItems, i => i.StackItemId == row["stackItemId"]!.GetValue<string>());
+                // CN 108.1.b, 124. The public cost still names the field unit
+                // after its Last Breath has recycled the card into a hidden deck.
+                if (item.BattlefieldStart is { DrawCount: > 0 } start && item.TriggerCost?.DestructionTarget is { } paid)
+                {
+                    Assert.Equal("CAPTURED_BATTLEFIELD_START_DESTROY_DRAW", item.EffectKind);
+                    Assert.Equal(new ObjectBinding(start.BattlefieldObjectId, start.SourceGeneration), item.TriggerCost.Source);
+                    Historical(row["triggerCost"]!["destructionTarget"]!.AsObject(), paid, state);
+                }
                 CheckRow(row, item.DamageDestruction, item.GraveyardPlay, item.EffectKind, item.ControllerId, item.SourceObjectId, state, viewer);
             }
         if (snapshot["timing"]?["triggerQueue"] is JsonArray queue)

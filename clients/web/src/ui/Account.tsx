@@ -76,6 +76,12 @@ export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; l
   const whole = withPageError(said);
   const panel = useRef<HTMLDivElement>(null);
   useDialogFocus(panel);
+  // Closed before the answer comes, this window has nothing left to close: another may stand in its place by then.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => void (open.current = false);
+  }, []);
   const send = async () => {
     setBusy(true);
     setError("");
@@ -84,8 +90,9 @@ export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; l
     if (receipt?.accepted) {
       if (whole !== said) forgetPageError();
       client.toast("已发给管理员，谢谢。", "info");
-      onClose();
-    } else setError(receipt?.message || "没有发出去，请稍后再试。");
+      if (open.current) onClose();
+    } else if (open.current) setError(receipt?.message || "没有发出去，请稍后再试。");
+    else client.toast(`反馈没有发出去${receipt?.message ? `：${receipt.message}` : "，请稍后再试。"}`);
   };
   return (
     <div ref={panel} className="settings" role="dialog" aria-label="反馈问题" onClick={(e) => e.stopPropagation()}>
@@ -95,7 +102,6 @@ export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; l
         aria-label="哪里不对"
         placeholder={lobby ? "哪里不对，或者想要什么？" : "哪里不对？比如哪张牌的效果、哪一步的结果和预期不一样"}
         rows={5}
-        maxLength={REPORT_LIMIT}
         value={text}
         readOnly={busy}
         autoFocus
@@ -104,13 +110,13 @@ export function ReportPanel({ onClose, lobby = false }: { onClose: () => void; l
       {error && <p className="warn small">{error}</p>}
       {whole !== said && <p className="muted small">页面出错的记录会一起发送。</p>}
       <div className="guide__actions">
-        <span className="muted small">
+        <span className={length > REPORT_LIMIT ? "warn small" : "muted small"}>
           {length}/{REPORT_LIMIT}
         </span>
         <button className="btn btn--ghost btn--small" onClick={onClose}>
-          取消
+          {busy ? "关闭" : "取消"}
         </button>
-        <button className="btn btn--primary btn--small" disabled={busy || length === 0} onClick={() => void send()}>
+        <button className="btn btn--primary btn--small" disabled={busy || length === 0 || length > REPORT_LIMIT} onClick={() => void send()}>
           {busy ? "正在发送…" : "发送"}
         </button>
       </div>

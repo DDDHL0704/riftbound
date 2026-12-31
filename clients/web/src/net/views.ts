@@ -4,7 +4,7 @@ import type { Prompt, Snapshot } from "../game/types";
 export const sameRoom = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
 
 /** What a page holds of its room before that room's first messages. */
-export const EMPTY_ROOM = { snapshot: null, prompt: null, log: [], plays: null, chat: [], eventBatches: [], rewindList: null };
+export const EMPTY_ROOM = { snapshot: null, prompt: null, log: [], plays: null, chat: [], eventBatches: [], rewindList: null, history: null, restoring: false };
 
 /**
  * Taking a seat: a reconnect keeps what the page holds of the room, another room starts empty. With two rooms asked for

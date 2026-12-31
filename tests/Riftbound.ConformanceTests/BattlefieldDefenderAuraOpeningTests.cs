@@ -19,7 +19,9 @@ public sealed class BattlefieldDefenderAuraOpeningTests
         var testsEphemeral = fieldCard != "UNL-210/219";
         var secondCard = testsEphemeral ? fairyMother : sentinel;
         var game = await BattlefieldOpening.Start($"defender-aura-{fieldCard}-{allyHere}", fieldCard, "OGN·294/298",
-            p1MainCards: [jumper, jumper, jumper, secondCard, secondCard, secondCard]);
+            p1MainCards: [jumper, jumper, jumper, secondCard, secondCard, secondCard],
+            // Keep seed 7's first two P2 draws for the attacker. P1 draws both defenders by card five.
+            seed: 30539);
         var field = game.Battlefield("P1", fieldCard);
         for (var round = 0; round < 34 && (Hand(jumper).Length == 0 || Hand(secondCard).Length == 0 || Runes().Length < 8); round++)
             await game.Round();

@@ -1,7 +1,10 @@
 using System.Collections;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
+using Riftbound.Contracts;
 using Riftbound.Engine;
+using Riftbound.Persistence;
 using Xunit;
 
 namespace Riftbound.ConformanceTests;
@@ -10,6 +13,23 @@ namespace Riftbound.ConformanceTests;
 // the server restarts, and the match can no longer be restored.
 public sealed class SavedEntryFieldTests
 {
+    [Fact]
+    public void EverySerializablePromptPropertyIsStoredOrRebuiltExactlyOnce()
+    {
+        // Conditional ignores still need an owner even when a particular prompt omits the value.
+        var serializable = typeof(ActionPromptDto).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.CanRead && p.GetCustomAttribute<JsonIgnoreAttribute>()?.Condition != JsonIgnoreCondition.Always)
+            .Select(p => p.Name);
+        var stored = typeof(PostgresMatchJournal).Assembly.GetTypes()
+            .Single(t => t.GetProperty("rebuildDisplay") is not null)
+            .GetProperties().Select(p => p.Name).Where(name => name != "rebuildDisplay");
+        // MatchRecoveryFrame.WithRebuiltPromptDisplays supplies these after validation.
+        string[] rebuilt = [nameof(ActionPromptDto.View), nameof(ActionPromptDto.Contract),
+            nameof(ActionPromptDto.ObjectContexts), nameof(ActionPromptDto.Inspection), nameof(ActionPromptDto.ServerFlow)];
+
+        Assert.Equal(serializable.Order(), stored.Concat(rebuilt).Order());
+    }
+
     [Theory]
     [InlineData("NormalizeStackItems", typeof(StackItemState), nameof(StackItemState.StackItemId))]
     [InlineData("NormalizeTriggerQueue", typeof(TriggerQueueItemState), nameof(TriggerQueueItemState.TriggerId))]

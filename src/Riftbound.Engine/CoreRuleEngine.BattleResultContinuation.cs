@@ -20,6 +20,12 @@ public sealed record BattleResultContinuation(string BattlefieldId, string Attac
     public bool AttackerRecalledByBattleCleanup { get; init; }
 }
 
+public sealed partial record MatchState
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ObjectBinding>? BattleWinnersThisTurn { get; init; }
+}
+
 public sealed partial class CoreRuleEngine
 {
     internal const string CleanupRecallNoResultReason = "BATTLE_CLEANUP_ATTACKER_RECALL";
@@ -83,7 +89,7 @@ public sealed partial class CoreRuleEngine
             // CN 317.2.f: retire the resolved skill before expiry clears its grant and consumption.
             collected = RecordUnitEventTurnPlayHistory(state, collected);
             var completed = RecordCardPlayHistory(state, RefreshRuleDerivedKeywordLayers(ApplyObjectContinuity(state,
-                PrepareTriggerConfirmation(AdvanceTurnStartSequence(AdvanceEndStep(AdvanceObservedDeckPlays(PrepareTriggerConfirmation(PublishPendingTriggers(CaptureDeathTriggerSources(state,
+                PrepareTriggerConfirmation(AdvanceTurnStartSequence(AdvanceEndStep(AdvanceObservedDeckPlays(PrepareTriggerConfirmation(PublishPendingTriggers(PrepareTriggerHandoff(state,
                     RecordCombatMightSourceLocations(state, RecordDistributionSourceLocations(state, collected))))))))))));
             // Checked target intents may become confirmed while earned skills
             // are published. Observe those selections before opening responses.
@@ -241,6 +247,11 @@ public sealed partial class CoreRuleEngine
         {
             PlayerZones = zones, CardObjects = cards, ObjectLocations = ReconcileObjectLocations(resultState.ObjectLocations, zones),
             PendingBattleResult = continuation, TriggerQueue = resultState.TriggerQueue.Concat(queued).ToArray(),
+            // CN 468.3.c, 124, 446.1. Each survivor inherits the win, even before
+            // gaining a first-win ability. Capture all current skills before recording it.
+            BattleWinnersThisTurn = winner is null ? resultState.BattleWinnersThisTurn
+                : (resultState.BattleWinnersThisTurn ?? []).Union((winner == attacker ? liveAttackers : liveDefenders)
+                    .Select(id => new ObjectBinding(id, resultState.CardObjects[id].ObjectGeneration))).ToArray(),
             UntilEndOfTurnEffects = scoreObservations.Aggregate(resultState.UntilEndOfTurnEffects,
                 (effects, captured) => AddUntilEndOfTurnEffect(effects, captured.UsedMarker)),
             TimingState = TimingStates.NeutralClosed, FocusPlayerId = null, PriorityPlayerId = null,

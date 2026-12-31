@@ -98,6 +98,13 @@ public sealed class CopiedDuelInsightTests
             await driver.Act("P2", new OrderTriggersCommand(OrderedTriggerIds: driver.State.TriggerQueue.Select(t => t.TriggerId).Reverse().ToArray()));
     }
 
+    private static readonly InsightRecoveryPositions Recovery = new(async () =>
+    {
+        var driver = new StandbyDefendObserverTests.Driver(Position());
+        await Start(driver, 1);
+        return driver;
+    }, Order);
+
     public static IEnumerable<object[]> PublicForgeryCases()
         => from viewer in new[] { "P1", "P2", "spectator" }
            from ordered in new[] { false, true }
@@ -108,9 +115,8 @@ public sealed class CopiedDuelInsightTests
     [MemberData(nameof(PublicForgeryCases))]
     public async Task PublicQueueAndStackViewsBindEachCapturedDuelContext(string viewer, bool ordered, string mutation)
     {
-        var driver = new StandbyDefendObserverTests.Driver(Position()); await Start(driver, 1);
-        if (ordered) await Order(driver);
-        var state = driver.State; ArmamentMightTests.PublicRecovery(state);
+        var state = await Recovery.Read(ordered);
+        ArmamentMightTests.PublicRecovery(state);
         var snapshots = ResolutionResult.BuildSnapshots(state); var prompts = ResolutionResult.BuildPrompts(state);
         var views = state.Seats.Keys.ToDictionary(id => id, id => new RecoveredPlayerView(id, state.Tick, 0,
             snapshots[id], state.Tick, 0, prompts[id]));
@@ -144,8 +150,8 @@ public sealed class CopiedDuelInsightTests
     [InlineData("COUNT")] [InlineData("CONTROLLER")] [InlineData("EVENT")] [InlineData("QUEUE_CARD")]
     public async Task StructuralRecoveryRejectsMalformedCopiedDuelSourceBindings(string mutation)
     {
-        var driver = new StandbyDefendObserverTests.Driver(Position()); await Start(driver, 1);
-        var trigger = Assert.Single(driver.State.TriggerQueue, t => t.InsightContext?.Origin is not null);
+        var queued = await Recovery.Read(ordered: false);
+        var trigger = Assert.Single(queued.TriggerQueue, t => t.InsightContext?.Origin is not null);
         var c = trigger.InsightContext!; var origin = c.Origin!;
         var changed = mutation switch {
             "SOURCE" => c with { Origin = origin with { Unit = origin.Unit with { ObjectId = "UNIT" } } },
@@ -153,7 +159,7 @@ public sealed class CopiedDuelInsightTests
             "EQUIPMENT" => c with { Origin = origin with { Equipment = origin.Equipment with { ObjectId = "UNKNOWN" } } },
             "EQUIPMENT_GENERATION" => c with { Origin = origin with { Equipment = origin.Equipment with { Generation = 99 } } },
             "REVISION" => c with { Origin = origin with { Revision = 99 } },
-            "CAPTURE_FUTURE" => c with { Origin = origin with { CapturedTick = driver.State.Tick + 1 } },
+            "CAPTURE_FUTURE" => c with { Origin = origin with { CapturedTick = queued.Tick + 1 } },
             "CAPTURE_NEGATIVE" => c with { Origin = origin with { CapturedTick = -1 } },
             "FACE_FUTURE" => c with { Origin = origin with { FaceRevision = 99 } },
             "CARD" => c with { Origin = origin with { CardNo = "UNL-062/219" } },
@@ -163,7 +169,7 @@ public sealed class CopiedDuelInsightTests
         var altered = trigger with { InsightContext = changed,
             TriggeredByEventKind = mutation == "EVENT" ? "CARD_PLAYED" : trigger.TriggeredByEventKind,
             SourceCardNo = mutation == "QUEUE_CARD" ? "UNL-062/219" : trigger.SourceCardNo };
-        var state = driver.State with { TriggerQueue = driver.State.TriggerQueue.Select(t => t.TriggerId == trigger.TriggerId ? altered : t).ToArray() };
+        var state = queued with { TriggerQueue = queued.TriggerQueue.Select(t => t.TriggerId == trigger.TriggerId ? altered : t).ToArray() };
         Assert.Contains(OfficialInsightAndSpellLockTests.Errors(state), e => e.Contains("Insight", StringComparison.Ordinal));
     }
 

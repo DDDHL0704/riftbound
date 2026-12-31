@@ -8,7 +8,7 @@ namespace Riftbound.ConformanceTests;
 public sealed class DestructionGraveyardLifecycleTests
 {
     [Fact]
-    public async Task GuillotineConfirmedWithoutInspireCannotUpgradeOrTriggerRetroactivelyAfterAResponseSpell()
+    public async Task ResponseDamageDoesNotTriggerAnUnresolvedSpellButItsConfirmationEnablesInspire()
     {
         var initial = Add(Position(), "RESPONSE-DAMAGE", "OGN·033/298", "P1", "HAND"); var run = new StandbyDefendObserverTests.Driver(initial);
         await run.Act("P1", new PlayCardCommand("GUILLOTINE", Guillotine, ["TARGET"]));
@@ -18,12 +18,11 @@ public sealed class DestructionGraveyardLifecycleTests
         await run.Act("P2", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
         Assert.Equal(6, run.State.CardObjects["TARGET"].Damage);
         Assert.Null(Assert.Single(run.State.StackItems).DamageDestruction);
-        await run.Top();
-        Assert.Equal(6, run.State.CardObjects["TARGET"].Damage); Assert.Empty(run.State.StackItems);
-        Assert.Single(run.State.UntilEndOfTurnEffects, e => e.StartsWith("DAMAGE_DESTRUCTION|", StringComparison.Ordinal));
-        await run.Act("P1", new PlayCardCommand("RAY2", Ray, ["TARGET"])); await run.Top();
-        Assert.Equal(Guillotine, Assert.Single(run.State.StackItems).DamageDestruction!.CardNo);
-        await run.Top(); await PayPhoenix(run, false);
+        var resolved = await run.Top();
+        var death = Assert.Single(resolved.Events, e => e.Kind == "UNIT_DESTROYED");
+        Assert.Equal(Guillotine, Assert.IsType<DestructionAttribution>(death.Payload["destructionAttribution"]).CardNo);
+        Assert.DoesNotContain(run.State.UntilEndOfTurnEffects, e => e.StartsWith("DAMAGE_DESTRUCTION|", StringComparison.Ordinal));
+        await PayPhoenix(run, false);
         await RideTheWindCurrentMovementTests.Replay(initial, run);
     }
 

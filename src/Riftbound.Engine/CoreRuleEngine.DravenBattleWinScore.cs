@@ -5,7 +5,11 @@ namespace Riftbound.Engine;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record DravenBattleWinScoreContext(ObjectBinding Source, string CardNo, string ControllerId,
-    string BattlefieldId, long ResultTick, string Role, int TurnNumber);
+    string BattlefieldId, long ResultTick, string Role, int TurnNumber)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RuleTextInstanceBinding? Origin { get; init; }
+}
 
 public sealed partial class CoreRuleEngine
 {
@@ -34,21 +38,32 @@ public sealed partial class CoreRuleEngine
         foreach (var id in ids.Distinct(StringComparer.Ordinal))
         {
             if (!seen.Add(id) || !resultState.CardObjects.TryGetValue(id, out var card) || card.IsFaceDown
-                || card.ControllerId != winnerPlayerId || !IsDravenBattleWinScorePrinting(card.CardNo)
+                || card.ControllerId != winnerPlayerId
                 || !IsVisibleFieldUnitObject(resultState.CardObjects, id)
                 || !resultState.PlayerZones.TryGetValue(winnerPlayerId, out var zones) || !zones.Battlefields.Contains(id)
                 || !resultState.ObjectLocations.TryGetValue(id, out var location)
                 || location.Zone != "BATTLEFIELD" || location.BattlefieldObjectId != battlefieldId) continue;
-            var context = new DravenBattleWinScoreContext(new(id, card.ObjectGeneration), card.CardNo!,
-                winnerPlayerId, battlefieldId, resultTick, role, resultState.TurnNumber);
-            var marker = DravenBattleWinScoreUsedMarker(context);
-            if (resultState.UntilEndOfTurnEffects.Contains(marker, StringComparer.Ordinal)) continue;
-            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("draven-first-win", resultTick, new { battlefieldId, source = id }),
-                winnerPlayerId, id, DravenBattleWinScoreEffect, "BATTLE_RESULT_DETERMINED")
+            var unit = new ObjectBinding(id, card.ObjectGeneration);
+            if (resultState.BattleWinnersThisTurn?.Contains(unit) == true) continue;
+            // CN 383.1.b, 479.3.c: one first win for the unit, one trigger for each
+            // skill it has at that moment. Only apply the shared marker after capture.
+            foreach (var text in AttachedRuleTextRules.Instances(resultState, card))
             {
-                SourceCardNo = card.CardNo, EnqueuedAtTick = resultTick
-            };
-            captured.Add(new(trigger, context, marker));
+                if (!IsDravenBattleWinScorePrinting(text.CardNo)) continue;
+                var context = new DravenBattleWinScoreContext(unit, text.CardNo,
+                    winnerPlayerId, battlefieldId, resultTick, role, resultState.TurnNumber) { Origin = text.Origin };
+                var marker = DravenBattleWinScoreUsedMarker(context);
+                if (resultState.UntilEndOfTurnEffects.Contains(marker, StringComparer.Ordinal)) continue;
+                var triggerId = text.Origin is null
+                    ? StackObjectRules.TriggerId("draven-first-win", resultTick, new { battlefieldId, source = id })
+                    : StackObjectRules.TriggerId("draven-first-win", resultTick, new { battlefieldId, source = id, text.Id });
+                var trigger = new TriggerQueueItemState(triggerId, winnerPlayerId, id,
+                    DravenBattleWinScoreEffect, "BATTLE_RESULT_DETERMINED")
+                {
+                    SourceCardNo = text.CardNo, EnqueuedAtTick = resultTick
+                };
+                captured.Add(new(trigger, context, marker));
+            }
         }
         return captured;
     }

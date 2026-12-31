@@ -59,7 +59,7 @@ public sealed class TournamentHubService(
     public async Task<TournamentState> WithdrawAsync(Guid id, string handle, Func<bool> authenticated, CancellationToken cancellationToken)
     {
         TournamentState updated;
-        ResolutionResult? verdict = null;
+        var verdicts = new List<ResolutionResult>();
         while (true)
         {
             var before = await FindAsync(id, cancellationToken);
@@ -79,7 +79,14 @@ public sealed class TournamentHubService(
                 {
                     var match = await OpenAsync(current, room, cancellationToken);
                     if (match.IsUnfinished)
-                        verdict = await AdjudicateAsync(match, handle, TournamentResultReason.Withdrawal, false, cancellationToken);
+                    {
+                        // A withdrawal can arrive after the deadline but before the next sweep.
+                        // Settle that table first, then apply the drop to any remaining rounds.
+                        var progress = match.TournamentProgress();
+                        var (loser, reason, both) = DeadlineDecision(WithDisconnectDeadlines(room, progress), progress)
+                            ?? (handle, TournamentResultReason.Withdrawal, false);
+                        verdicts.Add(await AdjudicateAsync(match, loser, reason, both, cancellationToken));
+                    }
                     updated = await SettleAsync(current, pairing, room, match, cancellationToken);
                     // A previously completed table keeps its result. If the next round
                     // has already paired this entrant, acquire that table's accounts first.
@@ -99,7 +106,7 @@ public sealed class TournamentHubService(
 
         await using var sends = new ClientSends(logger);
         await ReleaseWaitingPlayersAsync(updated, sends);
-        if (verdict is not null) await PublishVerdictAsync(verdict);
+        foreach (var verdict in verdicts) await PublishVerdictAsync(verdict);
         await PublishUpdatedAsync(updated);
         await UpdateTablesAsync(id, cancellationToken);
         return await FindAsync(id, cancellationToken);
@@ -151,12 +158,17 @@ public sealed class TournamentHubService(
                 && candidate.Contains(entry.Id) && state.Results.All(result => result.PairingId != candidate.Id));
             var room = pairing is null ? null : state.Rooms.LastOrDefault(candidate => candidate.PairingId == pairing.Id);
             if (pairing is not null && room is { OpenedAt: not null }
-                && CanClaim(pairing.FirstEntryId == entry.Id, room, handle))
+                && CanClaim(pairing.FirstEntryId == entry.Id, room, handle, out var disconnectDeadline))
             {
                 var opponentId = pairing.FirstEntryId == entry.Id ? pairing.SecondEntryId : pairing.FirstEntryId;
                 var opponent = opponentId is { } value ? state.Entries.Single(candidate => candidate.Id == value).Handle : null;
                 target = new(id, pairing.Id.Round, pairing.Id.Table, room.Attempt, room.RoomId, opponent,
-                    room.ArrivalDeadline, room.PreparationDeadline);
+                    room.ArrivalDeadline, room.PreparationDeadline)
+                {
+                    DisconnectDeadline = disconnectDeadline?.ToUniversalTime(),
+                    // Do not load a saved match just to render the tournament page.
+                    HasStarted = sessions.FindLobbyRoom(room.RoomId)?.HasStartedGame
+                };
             }
         }
         var standings = TournamentService.Standings(state).Select(standing => new TournamentStandingDto(
@@ -183,21 +195,22 @@ public sealed class TournamentHubService(
             || room.RoomId != RoomIdentifiers.Normalize(request.RoomId))
             throw new MatchSessionException(ErrorCodes.MatchNotFound, "该赛事房间不可加入。");
 
-        if (!CanClaim(pairing.FirstEntryId == entry!.Id, room, handle))
+        if (!CanClaim(pairing.FirstEntryId == entry!.Id, room, handle, out _))
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事到场或重连期限已过。");
         return room;
     }
 
-    private bool CanClaim(bool first, TournamentRoom room, string handle)
+    private bool CanClaim(bool first, TournamentRoom room, string handle, out DateTimeOffset? disconnectDeadline)
     {
+        disconnectDeadline = null;
         // Rolling back an uncommitted first arrival may leave a presence watch but no actual visit.
         if ((first ? room.FirstEnteredAt : room.SecondEnteredAt) is null)
             return room.ArrivalDeadline > clock.GetUtcNow();
         // Reading the list must not start a new grace period or wait for the next sweep.
         var saved = first ? room.FirstDisconnectDeadline : room.SecondDisconnectDeadline;
         var observed = connections.DisconnectedSince(room.RoomId, handle)?.SinceUtc + DisconnectGrace;
-        var now = clock.GetUtcNow();
-        return !(saved <= now || observed <= now);
+        disconnectDeadline = saved is null || observed < saved ? observed : saved;
+        return !(disconnectDeadline <= clock.GetUtcNow());
     }
 
     private bool MayEnter(bool first, TournamentRoom room) =>
@@ -241,7 +254,7 @@ public sealed class TournamentHubService(
     private void RequireEntryBeforeDeadline(TournamentRoom room, TournamentRoomProgress progress, string handle)
     {
         // A disconnected opponent stops play, but only the worker settles their loss.
-        if (!CanClaim(handle == progress.Players[0], room, handle)
+        if (!CanClaim(handle == progress.Players[0], room, handle, out _)
             || DeadlineDecision(WithDisconnectDeadlines(room, progress), progress) is { Reason: not TournamentResultReason.Disconnect })
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "赛事期限已过，等待服务端结算。");
     }
@@ -429,17 +442,22 @@ public sealed class TournamentHubService(
 
         var firstExpired = room.FirstDisconnectDeadline <= now;
         var secondExpired = room.SecondDisconnectDeadline <= now;
+        // A single sweep can see both limits expire. A later disconnect must
+        // not reverse a preparation loss. Keep the disconnect verdict on a tie.
+        if (progress is { Status: MatchStatuses.Seating, PendingPreparationPlayers.Count: > 0 }
+            && WithPreparationDeadline(room, progress).PreparationDeadline is { } preparation
+            && preparation <= now
+            && (!firstExpired || preparation < room.FirstDisconnectDeadline)
+            && (!secondExpired || preparation < room.SecondDisconnectDeadline))
+        {
+            var pending = progress.PendingPreparationPlayers;
+            return (pending[0], TournamentResultReason.NoShow, pending.Count == 2);
+        }
         if (firstExpired || secondExpired)
         {
             var both = firstExpired && secondExpired && room.FirstDisconnectDeadline == room.SecondDisconnectDeadline;
             var loser = firstExpired && (!secondExpired || room.FirstDisconnectDeadline <= room.SecondDisconnectDeadline) ? first : second;
             return (loser, TournamentResultReason.Disconnect, both);
-        }
-        if (progress is { Status: MatchStatuses.Seating, PendingPreparationPlayers.Count: > 0 }
-            && WithPreparationDeadline(room, progress).PreparationDeadline <= now)
-        {
-            var pending = progress.PendingPreparationPlayers;
-            return (pending[0], TournamentResultReason.NoShow, pending.Count == 2);
         }
         return null;
     }

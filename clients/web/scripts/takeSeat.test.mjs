@@ -95,7 +95,7 @@ test("a tournament's seat is asked for with its table, while it is still to be p
   const SIT = ["JoinTournamentMatch", TABLE];
   assert.deepEqual(await back(STALE, { cup: "cup", detail: { myMatch: at } }), { asked: [RECONNECT, SIT], ...kept });
   const out = { phase: "lobby", filled: 0, page: "cup" };
-  const no = "没能自动接回这局，点「进入对局」就能回去。";
+  const no = "没能自动接回这局，点「回到对局」就能回去。";
   assert.deepEqual(await back({ ...STALE, JoinTournamentMatch: refused("PHASE_NOT_ALLOWED") }, { cup: "cup", detail: { myMatch: at } }), { asked: [RECONNECT, SIT], ...out, toast: no });
   assert.deepEqual(await back(STALE, { cup: "cup" }), { asked: [RECONNECT], ...out, toast: no });
   // Settled, or this player is at another table by now.
@@ -138,5 +138,5 @@ test("a connection lost while the tournament is read leaves the page at its tabl
   const cut = await back(STALE, { cup: "cup", detail: lost("Invocation canceled due to the underlying connection being closed.") });
   assert.deepEqual(cut, { asked: [RECONNECT], ...kept, filled: 0 });
   const refusedIt = await back(STALE, { cup: "cup", detail: lost("An unexpected error occurred invoking 'GetTournament' on the server. HubException: RATE_LIMITED:3") });
-  assert.deepEqual(refusedIt, { asked: [RECONNECT], phase: "lobby", toast: "没能自动接回这局，点「进入对局」就能回去。", filled: 0, page: "cup" });
+  assert.deepEqual(refusedIt, { asked: [RECONNECT], phase: "lobby", toast: "没能自动接回这局，点「回到对局」就能回去。", filled: 0, page: "cup" });
 });

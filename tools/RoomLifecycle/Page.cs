@@ -1,0 +1,144 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.DependencyInjection;
+using Riftbound.Contracts;
+
+sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDisposable
+{
+    private readonly string key = Guid.NewGuid().ToString("N");
+    private HubConnection hub = null!;
+    public string? PromptId { get; private set; }
+    private volatile SnapshotDto? latest;
+    private volatile string? joined;
+    private string? credential;
+    private volatile string? error;
+    public string Name => name;
+    public SnapshotDto? Latest => latest;
+    public volatile RoomClosedDto? Closure;
+    public string? Closed => Closure?.RoomId;
+    public string? Revoked { get; private set; }
+
+    public Task Connect(bool register = false) => ConnectAs(register, key);
+
+    private async Task ConnectAs(bool register, string accountKey)
+    {
+        hub = new HubConnectionBuilder().WithUrl(new Uri(api.Http.BaseAddress!, "/hubs/game"))
+            .AddJsonProtocol(options =>
+            {
+                options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+                options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+            }).Build();
+        hub.On<WsServerMessage>("Joined", message =>
+        {
+            credential = ((JsonElement)message.Payload!).GetProperty("reconnectToken").GetString();
+            joined = message.RoomId;
+        });
+        hub.On<WsServerMessage>("Snapshot", message =>
+        {
+            if (message.RoomId == joined)
+                latest = ((JsonElement)message.Payload!).Deserialize<SnapshotDto>(JsonSerializerOptions.Web);
+        });
+        hub.On<WsServerMessage>("Prompt", message =>
+        {
+            if (message.RoomId == joined)
+                PromptId = ((JsonElement)message.Payload!).TryGetProperty("promptId", out var id) ? id.GetString() : null;
+        });
+        hub.On<WsServerMessage>("Error", message =>
+            { error = ((JsonElement)message.Payload!).GetProperty("code").GetString(); });
+        hub.On<RoomClosedDto>("RoomClosed", message => { Closure = message; });
+        hub.On<SpectatorEndedDto>("SpectatorEnded", message => { Revoked = message.WatchId; });
+        await api.Connect(hub, ct);
+        var result = await Call<AuthResultDto>(register ? "Register" : "SignIn", name, accountKey);
+        Check(result.Authenticated && result.Handle == name, $"login {name}: {result.Status}");
+    }
+
+    // A full draft and three games can otherwise exhaust the ordinary method budget.
+    public async Task<T> Call<T>(string method, params object?[] args)
+    {
+        await Task.Delay(105, ct);
+        return await hub.InvokeCoreAsync<T>(method, args, ct);
+    }
+
+    public async Task Send(string method, params object?[] args)
+    {
+        await Task.Delay(105, ct);
+        await hub.InvokeCoreAsync(method, args, ct);
+    }
+
+    // SignalR dispatches client callbacks separately from the invocation's completion.
+    private async Task WaitFor(Func<bool> received)
+    {
+        for (var i = 0; i < 500 && !received() && error is null; i++)
+            await Task.Delay(10, ct);
+    }
+
+    public async Task Join(string room, string? password = null)
+    {
+        joined = null;
+        latest = null;
+        error = null;
+        if (password is null) await Send("JoinRoom", room, name, null);
+        else await Send("JoinRoomWithOptions", room, name, new { password });
+        await WaitFor(() => joined == room);
+        Check(joined == room && credential is not null, $"join {name}: {error}");
+    }
+
+    public async Task<SnapshotDto> Read(string room)
+    {
+        latest = null;
+        error = null;
+        await Send("RequestSnapshot", room, name);
+        await WaitFor(() => latest is not null);
+        return latest ?? throw new InvalidOperationException($"snapshot {room} {name}: {error}");
+    }
+
+    public async Task Reconnect(string room)
+    {
+        var previous = credential ?? throw new InvalidOperationException("missing seat receipt");
+        joined = null;
+        error = null;
+        await Connect();
+        await Send("Reconnect", room, name, previous);
+        await WaitFor(() => joined == room);
+        Check(joined == room && credential is not null && previous != credential, $"reconnect {name}: {error}");
+    }
+
+    public async Task SecondTab(string room)
+    {
+        await using var other = new Page(api, name, ct);
+        await other.ConnectAs(false, key);
+        await other.Join(room);
+        Check((await other.Read(room)).Tick == (await Read(room)).Tick, "tabs disagree on tick");
+        credential = other.credential;
+    }
+
+    public async Task<string> Resume(string room)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/dev/matches/{room}/resume")
+            { Content = JsonContent.Create(new { playerId = name }) };
+        request.Headers.Authorization = new("Bearer", key);
+        using var response = await api.Http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("roomId").GetString()!;
+    }
+
+    public async Task Spectating(bool allow)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/players/{name}/privacy")
+            { Content = JsonContent.Create(new PlayerPrivacyUpdateDto(FriendsMaySpectate: allow)) };
+        request.Headers.Authorization = new("Bearer", key);
+        using var response = await api.Http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        Check((await response.Content.ReadFromJsonAsync<PlayerPrivacyDto>(ct))!.FriendsMaySpectate == allow,
+            "privacy did not change");
+    }
+
+    public ValueTask DisposeAsync() => hub?.DisposeAsync() ?? ValueTask.CompletedTask;
+
+    public static void Check(bool ok, string message)
+    {
+        if (!ok) throw new InvalidOperationException(message);
+    }
+}

@@ -132,6 +132,9 @@ public sealed partial class CoreRuleEngine
         var eventStart = events.Count;
         var locations = context.ObjectLocations.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         var paid = ApplyRecycleRunePaymentResourceActions(pools, zones, cards, locations, player, [rune], events, paymentWindow);
+        // CN 124, 164.2.b, 430.2. The rune has changed zones before the next
+        // question. Outer continuity takes the maximum against the original generation.
+        if (events.Count > eventStart) AdvanceNonFieldObjectIdentity(cards, rune);
         ReplaceResourceValues(pools, paid);
         var after = context with { PlayerZones = zones, CardObjects = cards, RunePools = pools, ObjectLocations = locations };
         CompleteRuleChoiceResourceStep(capture, after, events.Skip(eventStart).ToArray());

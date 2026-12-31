@@ -541,8 +541,12 @@
   font-size: 12.5px;
   cursor: pointer;
 }
-.dm__older:hover {
+.dm__older:hover:enabled {
   color: var(--text);
+}
+.dm__older:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* Below the lobby, the list and the chat sit side by side while there is room. */
