@@ -83,8 +83,8 @@
 - [ ] **网页：拖牌的四个少见情形，不打算改**。松在卡牌操作菜单上仍算落在牌桌；手指拖着时用鼠标按 Alt 标记，不会取消拖动；手机放得极大时悬浮的牌会被裁；手指拖着时用鼠标点右栏按钮，那一下点击会被吞。
 - [x] **偶发慢步骤**。有一局第 348 步移动单位用了 1.7 秒、分配 170 多 MB，十局里只有这一次，原因没查。那一局的数据已经清掉，查不了；再遇到时另开一条。
 - [x] **分伤提示的正文和建议分法各算一遍伤害池**。已降到 5 毫秒，可以合成一次。已修（[#1493](https://github.com/DDDHL0704/riftbound/pull/1493)）。
-- [ ] **提示里的诊断字段有意保留，排查对局要用。** 之前实测占提示文本的 75–79%。[#1405](https://github.com/DDDHL0704/riftbound/pull/1405) 后每局每位玩家只存最新一份，影响很小。
-- [ ] **网页：三局两胜中途换设备**，草稿按房间和账号存在本机。换回旧设备，可能读到那台设备上的旧草稿。
+- [x] **提示里的诊断信息不用再存一份。** 以前每位玩家保留最新一份提示（[#1405](https://github.com/DDDHL0704/riftbound/pull/1405)）。现在重启时按局面重建显示内容，仍能查诊断信息、核对付款和悔棋（[#1726](https://github.com/DDDHL0704/riftbound/pull/1726)）。
+- [ ] **网页：三局两胜中途换设备**。已登记的牌表能从服务器取回（[#1697](https://github.com/DDDHL0704/riftbound/pull/1697)、[#1710](https://github.com/DDDHL0704/riftbound/pull/1710)）。现开和轮抽没交的组牌草稿只存本机，换回旧设备还可能看到旧草稿。
 - [ ] **网页：同一卡池开过多间房时**，新房取到本地第一份匹配的草稿，不看来源房间（只有开发环境能复用卡池）。
 - [ ] **网页：隐私设置按收到推送的顺序更新**。旧推送晚到时，页面可能显示旧值，直到下次刷新。
 - [ ] **网页：同一份反馈重试时可能重复入库**。另一页改了附带的报错，重试就会生成新的反馈编号。
@@ -107,6 +107,52 @@
     - 结算卡住：机器人复制的海克斯方程式发动后变回并离场；真装备变单位后复制克格莫再被摧毁。
     - 恢复失败：受伤的魔偶被改选后变回装备；获得坚守的守军变成纯装备；真装备变单位再复制普通单位，漏算散装机械魄罗的装备数。
   - [x] 上线检查偶尔停在「准备开战」：检查脚本在机器忙时误判，失败时现在会存截图和状态。[#1447](https://github.com/DDDHL0704/riftbound/pull/1447)
+
+## 2026-12-30 至 12-31 赶工
+
+### 打牌和结算
+
+- [x] 一次只打出一张常驻牌时，这张牌本身的打出技能和同时触发的友方技能可以一起排先后（[#1729](https://github.com/DDDHL0704/riftbound/pull/1729)）。
+- [x] 移动引起争夺时，先结算移动和休眠触发的技能，再开战场对决（[#1686](https://github.com/DDDHL0704/riftbound/pull/1686)）。
+- [x] 对决里打出牌、给贴附技能选完模式后，要等整条链结算完，才重新开放对决行动（[#1728](https://github.com/DDDHL0704/riftbound/pull/1728)、[#1746](https://github.com/DDDHL0704/riftbound/pull/1746)）。
+- [x] 战斗结束时会先清理其他已经空了的战场。回合开始还有争夺，就先打完，再据守、召出和抽牌（[#1748](https://github.com/DDDHL0704/riftbound/pull/1748)）。
+- [x] 同时据守多处战场会先算完所有分，再判胜负（[#1737](https://github.com/DDDHL0704/riftbound/pull/1737)）。
+- [x] 单位赢过战斗或征服过战场，再复制相关技能，这回合不会多算一次「首次」（[#1723](https://github.com/DDDHL0704/riftbound/pull/1723)）。
+- [x] 战场变成草丛时发生的首次事件也算数，变回来不会再触发一次（[#1733](https://github.com/DDDHL0704/riftbound/pull/1733)）。
+- [x] 据守《彩纸灵树》时由回合玩家先召出符文（[#1742](https://github.com/DDDHL0704/riftbound/pull/1742)）。
+- [x] 《反转时间线》让双方弃牌和抽牌，两次都从回合玩家开始（[#1743](https://github.com/DDDHL0704/riftbound/pull/1743)）。
+- [x] 用法术选中《幻梦之树》上的友军，付费时它被召回，仍算在原战场选中。首次选中照常抽牌（[#1738](https://github.com/DDDHL0704/riftbound/pull/1738)）。
+- [x] 移动途中为付款回收符文，下一次选择就不会再把它当成场上那一枚（[#1747](https://github.com/DDDHL0704/riftbound/pull/1747)）。
+
+### 手牌和画面
+
+- [x] 《芮尔》进攻时，只要手里有牌，即使没合格的武装也能选「不打出」。对手看不出你有没有（[#1767](https://github.com/DDDHL0704/riftbound/pull/1767)）。
+- [x] 私下看牌堆时，对手的等待提示不再透露有几张符合条件（[#1750](https://github.com/DDDHL0704/riftbound/pull/1750)）。
+- [x] 预知的来源回手后，技能照常结算，对手看不到回手牌的编号（[#1755](https://github.com/DDDHL0704/riftbound/pull/1755)）。
+- [x] 结算链和待排序的技能按各人此刻能看到的牌显示，来源藏起来后不再露出编号（[#1765](https://github.com/DDDHL0704/riftbound/pull/1765)）。
+- [x] 战斗时能看到两边的单位相撞（[#1735](https://github.com/DDDHL0704/riftbound/pull/1735)）。
+- [x] 单位、装备、传奇和战场发动技能时，有各自的颜色和动作（[#1732](https://github.com/DDDHL0704/riftbound/pull/1732)）。
+
+### 比赛和房间
+
+- [x] 小比赛中途离桌，可以看到最晚几点要回来（[#1724](https://github.com/DDDHL0704/riftbound/pull/1724)、[#1730](https://github.com/DDDHL0704/riftbound/pull/1730)）。
+- [x] 小比赛只看当前这一局是否开打。两局之间不会再显示正在打（[#1744](https://github.com/DDDHL0704/riftbound/pull/1744)）。
+- [x] 三局两胜在两局之间续开，能看到停下时的用时，等待期间不走表（[#1759](https://github.com/DDDHL0704/riftbound/pull/1759)）。
+- [x] 关闭等待房没收到答复会先查房间还在不在，重连也少查几次数据库（[#1753](https://github.com/DDDHL0704/riftbound/pull/1753)）。
+- [x] 关房后会释放大厅里留下的对局和悔棋记录。已存进数据库的关房号也不再越攒越多（[#1745](https://github.com/DDDHL0704/riftbound/pull/1745)、[#1749](https://github.com/DDDHL0704/riftbound/pull/1749)）。
+- [x] 恢复时重新生成提示里用来显示的部分，减少每一步要存的内容（[#1726](https://github.com/DDDHL0704/riftbound/pull/1726)）。
+- [x] 记录了 12 月 31 日早上的上线版本，方便核对当时玩到的是哪一版（[#1751](https://github.com/DDDHL0704/riftbound/pull/1751)）。
+- [x] 整局验收增加构筑、现开和轮抽的逐步对照，查费用、战力、提示、隐藏信息和续开。也补测了匹配、掉线、悔棋和观战，修正了几处误报（[#1725](https://github.com/DDDHL0704/riftbound/pull/1725)、[#1727](https://github.com/DDDHL0704/riftbound/pull/1727)、[#1734](https://github.com/DDDHL0704/riftbound/pull/1734)、[#1739](https://github.com/DDDHL0704/riftbound/pull/1739)、[#1740](https://github.com/DDDHL0704/riftbound/pull/1740)、[#1741](https://github.com/DDDHL0704/riftbound/pull/1741)、[#1752](https://github.com/DDDHL0704/riftbound/pull/1752)、[#1754](https://github.com/DDDHL0704/riftbound/pull/1754)、[#1756](https://github.com/DDDHL0704/riftbound/pull/1756)、[#1757](https://github.com/DDDHL0704/riftbound/pull/1757)、[#1758](https://github.com/DDDHL0704/riftbound/pull/1758)、[#1760](https://github.com/DDDHL0704/riftbound/pull/1760)、[#1761](https://github.com/DDDHL0704/riftbound/pull/1761)、[#1762](https://github.com/DDDHL0704/riftbound/pull/1762)、[#1763](https://github.com/DDDHL0704/riftbound/pull/1763)、[#1764](https://github.com/DDDHL0704/riftbound/pull/1764)、[#1766](https://github.com/DDDHL0704/riftbound/pull/1766)、[#1768](https://github.com/DDDHL0704/riftbound/pull/1768)、[#1769](https://github.com/DDDHL0704/riftbound/pull/1769)）。
+
+### 还没做的
+
+- [ ] 一次效果接连打出多张常驻牌时，还不能把每张牌的打出技能和同次触发的技能放在一起排。例如《劫》弃掉《嚼火者手雷》并改为打出手雷。[#1729](https://github.com/DDDHL0704/riftbound/pull/1729) 只处理单张。
+- [ ] 《峡谷先锋》绝念时，提示里的诊断数字漏算「拒付」和「继续结算」。例如手里有《先锋中士》和《栖息的冥龙》，能选 8 项，诊断只记 6 项。重启后也一样。
+- [ ] **待确认**：国服第六弹 LGC·135/239《弗雷尔卓德之旅》能从「收藏」里拿符合符文特性的强力单位。哪些印次能选、禁卡怎么算、对手能看到什么，还没有明确说法。多人赛「结阵」怎么算友军、哪些技能能付回响，也等国服说明。
+- [ ] 网页上，回响再打出时已经没牌可选，仍写着「选下一张要打出的牌」。
+- [ ] 网页上，选牌中途投降或对局结束，右栏标题还可能停在刚才选的牌上。
+- [ ] 《顽皮触手》选 0 个目标时，服务器允许不选地点，网页还会要求选。见《提示双向对账-20261231.md》的「网页」一节。
+- [ ] 同样的 12 局，`2c2f4b405` 和 `949575872` 单独跑时的内存峰值分别为 774 和 797 MiB。只有一对样本，还不能判断线上常驻内存有没有增加。见《上线前性能对比-20261231.md》。
 
 ## 赶工（2026-12-28 至 12-29）
 
@@ -1726,7 +1772,7 @@ M 已核对旧远端分支、Windows 本地提交与脏树、主目录半途 che
   - 对局中按 ⌘K、Ctrl+K 或 / 查任意卡牌，可以固定在右栏。[#944](https://github.com/DDDHL0704/riftbound/pull/944)
   - 现开组牌改成按领域铺开的大卡图卡池，加卡组工作区（列表、卡图、统计三种视图，可撤销重做）。[#945](https://github.com/DDDHL0704/riftbound/pull/945)
 - [x] **服务端补投影：征服的得分结果**。战场快照提供每位玩家此刻征服该战场的得分结果。公开牌阻止得分或将其改为抽牌时，快照附上来源对象 ID。[#1000](https://github.com/DDDHL0704/riftbound/pull/1000) 网页已接入：战场上的征服提示按服务端结果显示，被阻止或改抽时写明是哪张牌。
-- [ ] **待确认：最后一分条款正文**：`data/official` 只有核心规则条款索引，没有 473.1.b 的中文正文。前端最后一分提示按引擎现有实现：分数到了胜利分减一时，征服要本回合每个战场都已得过分才算分，否则改为抽一张牌。拿到官方中文正文后复核文案。
+- [x] **征服拿最后一分。** 已核对国服核心规则 473.1.b.1。还差一分时，本回合在每个战场都得过分才能靠征服取胜，否则改为抽一张。网页提示与正文一致（[#1020](https://github.com/DDDHL0704/riftbound/pull/1020)）。
 - [x] **对局体验评估的前五项（12-01，P 线评估，报告在用户文档目录 `01_项目/Riftbound/体验评估`）**：
   - 展示的牌给选择让位：有选择框或正在选目标时，缩到右侧边栏，点开回到中间；侧栏和选择框不再重复服务端的复述提示；洞察按钮写结果（都留在牌堆顶 / 回收 N 张）；自动让过和音效挪进设置。[#765](https://github.com/DDDHL0704/riftbound/pull/765)
   - 场面一眼可读：横置单位的数值保持正向；眩晕有标记；装备以小卡贴在单位后面，可点；战场单位按高度放大；空白战场改为虚线框；得分标在得分方一侧的战场边上。[#766](https://github.com/DDDHL0704/riftbound/pull/766)
