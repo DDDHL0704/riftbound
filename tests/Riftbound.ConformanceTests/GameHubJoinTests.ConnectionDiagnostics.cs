@@ -52,7 +52,7 @@ public sealed partial class GameHubJoinTests
         var firstTag = Assert.IsType<string>(closed["CorrelationId"]);
         Assert.Matches("^[0-9A-F]{16}$", firstTag);
         Assert.NotEqual(oldId, firstTag);
-        Assert.Equal("alice", closed["PlayerId"]);
+        Assert.DoesNotContain("PlayerId", closed.Keys);
         Assert.Equal(room, closed["RoomId"]);
         Assert.Equal(true, closed["InProgress"]);
         Assert.Equal("WebSockets", closed["Transport"]);
@@ -86,7 +86,8 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(phoneTag, rejoined["PreviousCorrelationId"]);
         await next.InvokeAsync("ReportDisconnect", "transport failed at https://example.invalid/?id=" + token, 3000, false, true, 2);
         Assert.Equal("other", (await log.Next())["CloseReason"]);
-        Assert.DoesNotContain(log.All, entry => entry.Values.Contains(token) || entry.Values.Contains(key)
+        Assert.DoesNotContain(log.All, entry => entry.ContainsKey("PlayerId") || entry.Values.Contains("alice")
+            || entry.Values.Contains(token) || entry.Values.Contains(key)
             || entry.Values.Contains(oldId) || entry.Values.Contains(phoneId));
     }
 
@@ -139,7 +140,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(LogLevel.Warning, closed.Level);
         Assert.Equal(reason, closed["Reason"]);
         Assert.NotEqual(id, Assert.IsType<string>(closed["CorrelationId"]));
-        Assert.Equal("alice", closed["PlayerId"]);
+        Assert.DoesNotContain("PlayerId", closed.Keys);
         Assert.Single(log.All);
     }
 

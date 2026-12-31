@@ -952,11 +952,11 @@ public sealed partial class GameHub(
     public Task ReportDisconnect(string? reason, int durationMs, bool wasHidden, bool wasOffline, int retryCount)
     {
         if (reason is { Length: > 256 } || durationMs is < 0 or > 86_400_000 || retryCount is < 1 or > 30_000
-            || !IsCurrentConnectionAuthenticated(out var handle) || diagnostics?.StartReport(Context.ConnectionId) is not { } correlationId)
+            || !IsCurrentConnectionAuthenticated(out _) || diagnostics?.StartReport(Context.ConnectionId) is not { } correlationId)
             return Task.CompletedTask;
 
-        logger?.LogInformation("SignalR client disconnect {CorrelationId} {PlayerId} {RoomId} {CloseReason} duration={DurationMs} ms hidden={WasHidden} offline={WasOffline} retries={RetryCount}",
-            correlationId, handle, JoinedRoomId, ConnectionDiagnostics.BrowserReason(reason),
+        logger?.LogInformation("SignalR client disconnect {CorrelationId} {RoomId} {CloseReason} duration={DurationMs} ms hidden={WasHidden} offline={WasOffline} retries={RetryCount}",
+            correlationId, JoinedRoomId, ConnectionDiagnostics.BrowserReason(reason),
             durationMs, wasHidden, wasOffline, retryCount);
         return Task.CompletedTask;
     }

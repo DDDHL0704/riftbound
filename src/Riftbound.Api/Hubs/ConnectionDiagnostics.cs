@@ -60,8 +60,8 @@ public sealed class ConnectionDiagnostics : IDisposable
         // After a server restart the credential still works but there is no local timestamp.
         if (previous is null && !reconnect) return;
         long? gap = previous is null ? null : (long)Stopwatch.GetElapsedTime(previous.At).TotalMilliseconds;
-        logger?.LogInformation("SignalR seat resumed {CorrelationId} {PlayerId} {RoomId} via {Method} after {GapMs} ms from {PreviousCorrelationId}",
-            connection.CorrelationId, player, session.RoomId, reconnect ? nameof(GameHub.Reconnect) : nameof(GameHub.JoinRoom), gap, previous?.Id);
+        logger?.LogInformation("SignalR seat resumed {CorrelationId} {RoomId} via {Method} after {GapMs} ms from {PreviousCorrelationId}",
+            connection.CorrelationId, session.RoomId, reconnect ? nameof(GameHub.Reconnect) : nameof(GameHub.JoinRoom), gap, previous?.Id);
     }
 
     internal void Disconnected(string id, string? player, string? room, Exception? exception, bool stopping, ILogger? logger)
@@ -88,8 +88,8 @@ public sealed class ConnectionDiagnostics : IDisposable
         var message = error is null || timeout || error is WebSocketException { WebSocketErrorCode: WebSocketError.ConnectionClosedPrematurely }
             ? error?.Message : "[redacted]";
         logger?.Log(error is null && connection.ServerClose is null ? LogLevel.Information : LogLevel.Warning,
-            "SignalR disconnected {CorrelationId} {PlayerId} {RoomId} playing={InProgress} {Transport} duration={DurationMs} ms lastReceive={LastReceiveMs} ms {Reason} {ExceptionType} {ExceptionMessage}",
-            connection.CorrelationId, player, room, playing, connection.Transport, (long)Stopwatch.GetElapsedTime(connection.Started, now).TotalMilliseconds,
+            "SignalR disconnected {CorrelationId} {RoomId} playing={InProgress} {Transport} duration={DurationMs} ms lastReceive={LastReceiveMs} ms {Reason} {ExceptionType} {ExceptionMessage}",
+            connection.CorrelationId, room, playing, connection.Transport, (long)Stopwatch.GetElapsedTime(connection.Started, now).TotalMilliseconds,
             (long)Stopwatch.GetElapsedTime(Volatile.Read(ref connection.LastReceived), now).TotalMilliseconds,
             reason, error?.GetType().Name, message);
     }
