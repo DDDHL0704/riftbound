@@ -847,8 +847,6 @@ public static class MatchActionLogReplayer
             replayedState = replayedState with { PlayerTurnsStarted = null };
         if (expectedFinalState.TypeChangesThisTurn is null && replayedState.TypeChangesThisTurn is not null)
             replayedState = replayedState with { TypeChangesThisTurn = null };
-        if (expectedFinalState.BattleWinnersThisTurn is null && replayedState.BattleWinnersThisTurn is not null)
-            replayedState = replayedState with { BattleWinnersThisTurn = null };
         var replayedHash = MatchStateHasher.Hash(replayedState);
         var expectedHash = MatchStateHasher.Hash(expectedFinalState);
         if (!string.Equals(replayedHash, expectedHash, StringComparison.Ordinal))

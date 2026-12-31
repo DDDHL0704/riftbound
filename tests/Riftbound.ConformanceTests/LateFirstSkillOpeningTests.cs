@@ -9,6 +9,50 @@ namespace Riftbound.ConformanceTests;
 public sealed class LateFirstSkillOpeningTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ArenaActivationLeavesTheFirstRealConquestAvailable(bool holdArena)
+    {
+        const string lucian = "SFD·113/221", arena = "OGN·286/298", other = "OGN·276/298", ready = "UNL-009/219";
+        var game = await Game.Start("arena-first", arena, other, p1Roles: ("SFD·183/221", lucian),
+            p1MainCards: [ready, ready, ready], seed: Game.EarlyDrawSeed);
+        await game.Round();
+        var unit = Assert.Single(game.State.PlayerZones["P1"].ChampionZone);
+        await game.Act("P1", new PlayCardCommand(unit, lucian, [], Destination: "BASE", OptionalCosts: Pay(3)));
+        await game.Round();
+        await game.MoveToUncontrolledBattlefield(unit, game.Battlefield("P1", arena));
+        await game.PassResponses();
+        Assert.False(game.State.CardObjects[unit].IsExhausted);
+        var source = new ObjectBinding(unit, game.State.CardObjects[unit].ObjectGeneration);
+        if (holdArena)
+        {
+            await game.Round();
+            Assert.Equal("ACTIVATE_CONQUEST", Assert.Single(game.State.StackItems).HeldContext!.Kind);
+            await game.Act("P1", new PassPriorityCommand());
+            await game.Act("P2", new PassPriorityCommand());
+            Assert.Equal(unit, Assert.Single(game.State.StackItems).SourceObjectId);
+            Assert.DoesNotContain(game.State.UntilEndOfTurnEffects, e => e.StartsWith("FIRST_CONQUEST_SKILL:"));
+            await game.PassResponses();
+        }
+        Assert.Equal(!holdArena, game.State.BattlefieldConquests?.Units?.Contains(source) == true);
+        await game.RestoreFromJournal();
+        await game.Act("P1", new MoveUnitCommand(unit, "BATTLEFIELD", "BASE"));
+        var spell = game.State.PlayerZones["P1"].Hand.First(id => game.State.CardObjects[id].CardNo == ready);
+        await game.Act("P1", new PlayCardCommand(spell, ready, [unit], OptionalCosts: Pay(2)));
+        await game.PassResponses();
+        await game.MoveToUncontrolledBattlefield(unit, game.Battlefield("P2", other));
+        await game.PassResponses();
+        Assert.Contains(source, game.State.BattlefieldConquests!.Units!);
+        Assert.Equal(!holdArena, game.State.CardObjects[unit].IsExhausted);
+        Assert.Single(game.State.UntilEndOfTurnEffects, e => e.StartsWith("FIRST_CONQUEST_SKILL:"));
+        await game.Replay();
+
+        string[] Pay(int mana) => game.State.PlayerZones["P1"].Base.Select(id => game.State.CardObjects[id])
+            .Where(c => !c.IsExhausted && c.Tags.Contains(CardObjectTags.RuneCard))
+            .Take(mana).Select(c => $"TAP_RUNE:{c.ObjectId}").ToArray();
+    }
+
+    [Theory]
     [InlineData("SFD·148/221", false)]
     [InlineData("SFD·148a/221", true)]
     [InlineData("SFD·113/221", false)]

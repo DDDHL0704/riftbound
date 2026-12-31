@@ -4646,7 +4646,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (RequiresArmamentDamageHistory(trigger.DamageDistribution))
             payload[ArmamentDamageCaptureHashKey] = ArmamentDamageCaptureHash(trigger.DamageDistribution!,
                 trigger.SourceObjectId, trigger.ControllerId);
-        if (trigger.UnitEvent is { FirstConquestTurn: { } firstTurn } firstConquest)
+        // A hold can activate a conquest skill without any unit conquering (CN 383.4.g.2).
+        if (trigger.TriggeredByEventKind == "BATTLEFIELD_CONQUERED"
+            && trigger.UnitEvent is { FirstConquestTurn: { } firstTurn } firstConquest)
         {
             payload["firstConquestUse"] = FirstConquestUse(trigger.SourceObjectId, firstConquest);
             payload["firstConquestTurn"] = firstTurn;

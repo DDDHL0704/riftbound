@@ -6375,8 +6375,6 @@ public sealed partial class MatchSession : IMatchSession
 
         if (state.TypeChangesThisTurn is null && replayed?.state.TypeChangesThisTurn is { } rebuilt)
             state = state with { TypeChangesThisTurn = rebuilt };
-        if (state.BattleWinnersThisTurn is null && replayed?.state.BattleWinnersThisTurn is { } winners)
-            state = state with { BattleWinnersThisTurn = winners };
         var lastAccepted = recovery.Commands.LastOrDefault(command => command.Accepted && command.CommandType != CommandTypes.SetStopAtEveryWindow);
         var restored = new MatchSession(
             state,
