@@ -66,6 +66,19 @@
   opacity: 1;
 }
 
+/* Time left before the server decides without the player: to arrive at a table, to be ready there. */
+.countdown {
+  font-family: var(--font-num);
+  font-size: 16px;
+  color: var(--muted);
+}
+.countdown.is-late {
+  color: var(--ember);
+}
+.setup__head .countdown {
+  font-size: 24px;
+}
+
 /* A ranked limit about to run out, over the middle of the table. The player's own idle limit is the loud one. */
 .ranked-warning {
   position: fixed;

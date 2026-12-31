@@ -41,7 +41,7 @@ internal sealed record CapturedUnitDeath(string Id, string ChoiceId, int Batch, 
     public IReadOnlyList<UnitEventContext> LastBreathUnitEvents { get; init; } = [];
     public IReadOnlyList<LastBreathBattlefieldDamageContext> BattlefieldDamages { get; init; } = [];
     public IReadOnlyList<LastBreathMightContext> LastBreathMights { get; init; } = [];
-    public DravenBattleDeathScoreContext? DravenBattleDeathScore { get; init; }
+    public IReadOnlyList<DravenBattleDeathScoreContext> DravenBattleDeathScores { get; init; } = [];
     public DestructionAttribution? Attribution { get; init; }
     public IReadOnlyList<CapturedGraveyardPlay> GraveyardPlays { get; init; } = [];
     public string? StartPhaseTurnPlayerId { get; init; }
@@ -233,7 +233,7 @@ public sealed partial class CoreRuleEngine
             Draws = CaptureLastBreathDraws(state, zones, cards, unit, deathId),
             LastBreathUnitEvents = CaptureLastBreathUnitEvents(state, zones, cards, unit, deathId, fact),
             BattlefieldDamages = CaptureLastBreathBattlefieldDamage(state, zones, cards, unit, deathId),
-            DravenBattleDeathScore = CaptureDravenBattleDeathScore(state, zones, cards,
+            DravenBattleDeathScores = CaptureDravenBattleDeathScores(state, zones, cards,
                 frame.CurrentDestructionLocations ?? state.ObjectLocations, unit, deathId, state.Tick + 1),
             LastBreathMights = CaptureLastBreathMight(state, zones, cards, unit), GraveyardPlays = CaptureGraveyardPlays(zones, cards, unit) };
     }
@@ -272,7 +272,7 @@ public sealed partial class CoreRuleEngine
                 events[^1] = events[^1] with { Payload = new Dictionary<string, object?>(events[^1].Payload) {
                     ["startPhaseUnitDestroyedForPlayerId"] = startPlayer,
                     ["startPhaseUnitDestroyedTurnNumber"] = death.TurnNumber } };
-            if (death.DravenBattleDeathScore is not null)
+            if (death.DravenBattleDeathScores.Count > 0)
                 events[^1] = events[^1] with { Payload = new Dictionary<string, object?>(events[^1].Payload)
                     { ["destroyedUnitFact"] = death.Unit, ["deathId"] = death.Id, ["deathBatch"] = death.Batch } };
             if (visitedBatches.Add(death.Batch) && state.Status == MatchStatuses.InProgress)
@@ -326,11 +326,11 @@ public sealed partial class CoreRuleEngine
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
             QueueGraveyardPlays(state, death, deaths, queue, events);
-            if (death.DravenBattleDeathScore is { } dravenDeath)
+            foreach (var captured in death.DravenBattleDeathScores)
             {
                 // An optional replacement may suspend the parent instruction; its
                 // committed death belongs to this accepted completion tick.
-                dravenDeath = dravenDeath with { DeathTick = RuleChoices.Value?.CompletionTick ?? state.Tick };
+                var dravenDeath = captured with { DeathTick = RuleChoices.Value?.CompletionTick ?? state.Tick };
                 var trigger = BuildDravenBattleDeathScoreTrigger(dravenDeath);
                 queue.Add(trigger);
                 events.Add(BuildTriggerQueuedEvent(trigger) with { Payload = new Dictionary<string, object?>(BuildTriggerQueuedEvent(trigger).Payload)

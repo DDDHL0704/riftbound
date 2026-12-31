@@ -18,7 +18,8 @@ public sealed class BattlefieldStandbyOpeningTests
         const string standbyCard = "OGN·135/298";
         var game = await BattlefieldOpening.Start($"standby-capacity-opening-{capacity}",
             "OGN·294/298", fieldCard, p1Roles: ("UNL-203/219", "UNL-116/219"),
-            p1MainCards: [standbyCard, standbyCard, standbyCard]);
+            p1MainCards: [standbyCard, standbyCard, standbyCard],
+            seed: BattlefieldOpening.EarlyDrawSeed);
         var field = game.Battlefield("P2", fieldCard);
         var destination = $"BATTLEFIELD:{field}";
         var anchor = await game.PlayUnitToBase();

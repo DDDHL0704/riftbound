@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { AnimatePresence, LayoutGroup } from "motion/react";
-import { client, readableError, type ClientState } from "../net/client";
+import { client, readableError, STALE_TEXT, type ClientState } from "../net/client";
 import {
   buildCommand,
   choiceObjectIds,
@@ -98,17 +98,19 @@ import {
 import { PickBar } from "./table/PickBar";
 import { usePlayBlock } from "./table/playBlock";
 import { ResultPanel } from "./table/ResultPanel";
-import { endReason, gameOver } from "../game/endReason";
+import { endReason, gameOver, matchContinues } from "../game/endReason";
 import { RuneBar } from "./table/RuneBar";
 import { RemakePanel, useRemake } from "./table/Remake";
 import { SendingNote } from "./table/SendingNote";
 import { TurnBanner } from "./table/TurnBanner";
 import { ZoneViewer } from "./table/ZoneViewer";
 import { DeckViewer } from "./table/DeckViewer";
+import { runRunes, tapThenRecycle } from "./table/runes";
 import { useShortcutLayer } from "./table/shortcuts";
 import { ChainChip, ChainViewer } from "./table/ChainViewer";
 import { PlayHistory } from "./table/PlayHistory";
 import { TablePings } from "./table/Pings";
+import { gearByHost } from "../game/gear";
 import { loadMatchDeck } from "../game/matchDeck";
 import { usePractice } from "../ai/practice";
 import { useAwayAlert } from "./table/awayAlert";
@@ -140,6 +142,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     for (const p of Object.values(snapshot.players)) Object.assign(all, p.objects);
     return all;
   }, [snapshot]);
+  const worn = useMemo(() => gearByHost(objects), [objects]);
 
   // Everything visible (including the opponent's revealed cards) is fetched ahead of its first hover.
   useEffect(() => preloadArt(Object.values(objects).map((o) => o.cardNo)), [objects]);
@@ -209,14 +212,22 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   // Any new prompt invalidates half-built selections, except one that offers the same action again while a
   // rewind is asked for, refused or withdrawn: nothing happened in the game, so the choices so far stay (AUD-046).
   const hadRewind = useRef(false);
+  // Choices that could not go out, with a command still on its way or the connection gone: dropped, the player is told.
+  const held = useRef(false);
   useEffect(() => {
     const negotiating = hadRewind.current || Boolean(snapshot?.rewindRequest);
     hadRewind.current = Boolean(snapshot?.rewindRequest);
     setMenuFor(null);
+    if (held.current && pick && !(negotiating && carryPick(pick, actions))) client.toast(STALE_TEXT, "info");
+    held.current = false;
     setPick((cur) => (negotiating ? carryPick(cur, actions) : null));
     setRuneSel([]);
     if (!ruleChoice) setCommitted([]);
   }, [prompt?.promptId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // After the effect above: the prompt that comes back with the seat finds it still held.
+  useEffect(() => {
+    held.current = state.restoring;
+  }, [state.restoring]);
 
   // A quote holds for the costs it was asked about. After the player changes them (another rune, an extra cost
   // dropped), ask again, so the bar never blocks a payment that would go through (AUD-005). A play with targets is asked
@@ -376,11 +387,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   const moment = `${prompt?.promptId}|${busy}|${Boolean(pick)}`;
   const endTurn = useSecondPress(leftover.length > 0, moment, () => void client.submit({ cmdType: "END_TURN" }));
 
-  const runRuneCommand = async (cmdType: "TAP_RUNE" | "RECYCLE_RUNE", ids: string[]) => {
-    if (!ids.length) return null;
-    return client.submit({ cmdType, sourceObjectId: ids[0], sourceObjectIds: ids.slice(0, 12) });
-  };
-
   // ---------- picking ----------
   const currentStep: ActionStep | undefined = pick ? pick.action.steps[pick.step] : undefined;
   const moveOf = (id: string) => actions.get(id)?.find((a) => a.cmdType === "MOVE_UNIT");
@@ -489,6 +495,12 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
   }, [ahead, stepChoices, badges, objects, menuFor, pick, actions]);
 
   const submitPick = (p: Pick) => {
+    // Nothing goes out just now: the choices stay in their bar, to be confirmed in a moment.
+    if (client.state.pending || client.state.restoring) {
+      held.current = true;
+      setPick(p);
+      return;
+    }
     setPick(null);
     setCommitted([p.action.sourceObjectId, ...chosenTargets(p.sel), ...p.group]);
     if (p.action.cmdType === "MOVE_UNIT" && p.group.length && p.sel.destination) {
@@ -804,7 +816,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
 
   const renderObject: RenderObject = (id, size = "board", opts) => {
     const o = objects[id];
-    const attachments = Object.values(objects).filter((x) => x.attachedToObjectId === id);
+    const attachments = worn.get(id) ?? [];
     const inHand = me.zones.hand.includes(id);
     const clickable = isClickable(id);
     const draggable = inHand ? canDragHand(id) : canDragUnit(id);
@@ -927,7 +939,6 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
     return () => clearTimeout(t);
   }, [over]);
   const series = snapshot.series;
-  const matchContinues = Boolean(series && series.bestOf > 1 && series.phase !== "finished");
   useResultSounds(over, snapshot.timing.winnerPlayerId === meId);
   // The result page takes over; a series' next game starts with the list closed.
   useEffect(() => {
@@ -1058,14 +1069,9 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
                     const ready = runeSel.filter((r) => tapIds.has(r));
                     const recyclable = runeSel.filter((r) => recycleIds.has(r));
                     setRuneSel([]);
-                    if (mode === "tap") await runRuneCommand("TAP_RUNE", ready);
-                    else if (mode === "recycle") await runRuneCommand("RECYCLE_RUNE", recyclable);
-                    else {
-                      await runRuneCommand("TAP_RUNE", ready);
-                      // Re-read the server's recyclable list after tapping; it decides what is legal now.
-                      const fresh = new Set((enabledCandidate(client.state.prompt, "RECYCLE_RUNE")?.sources ?? []).map((s) => s.id));
-                      await runRuneCommand("RECYCLE_RUNE", recyclable.filter((r) => fresh.has(r)));
-                    }
+                    if (mode === "tap") await runRunes("TAP_RUNE", ready);
+                    else if (mode === "recycle") await runRunes("RECYCLE_RUNE", recyclable);
+                    else await tapThenRecycle(ready, recyclable);
                   }}
                 />
               ) : null
@@ -1138,6 +1144,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               <PickBar
                 key="pickbar"
                 pick={pick}
+                busy={busy}
                 cardNo={effectPlayCardNo(pick.action.sourceObjectId, [pick.action])}
                 step={currentStep}
                 choices={stepChoices}
@@ -1200,7 +1207,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           <TurnBanner banner={over ? null : banner} turnNumber={snapshot.turnNumber} />
 
           {/* A lost connection has its own strip in the same place. */}
-          <SendingNote waiting={busy && !state.connectionNote} />
+          <SendingNote waiting={busy && !state.connectionNote && !state.restoring} />
 
           {over && landed && looking && (
             <button className="btn btn--primary result__back" onClick={() => setLooking(false)}>
@@ -1215,7 +1222,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
               opp={opp}
               series={series}
               summaries={snapshot.gameSummaries ?? []}
-              matchContinues={matchContinues}
+              matchContinues={matchContinues(snapshot)}
               rating={snapshot.ranked && state.rating?.roomId === state.roomId ? state.rating : null}
               reason={endReason(state.eventBatches, meId, oppName)}
               rematchable={practice?.roomId !== state.roomId}
@@ -1253,7 +1260,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
         />
 
         <ChainArrows snapshot={snapshot} meId={meId} />
-        <GpuFx snapshot={snapshot} meId={meId} batches={state.eventBatches} prompt={prompt} pending={state.pending} quiet={showMulligan || opening.active || Boolean(state.connectionNote)} game={`${state.roomId}:${gameNumber ?? 1}`} />
+        <GpuFx snapshot={snapshot} meId={meId} batches={state.eventBatches} prompt={prompt} pending={state.pending && !state.restoring} quiet={showMulligan || opening.active || Boolean(state.connectionNote) || state.restoring} game={`${state.roomId}:${gameNumber ?? 1}`} />
         <EventFx meId={meId} />
         <RewindFx meId={meId} />
         <Stage meId={meId} />

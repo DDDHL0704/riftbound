@@ -45,7 +45,7 @@ public sealed partial class MatchSession
         CommandTypes.RecycleRune,
         CommandTypes.LegendAct
     ];
-    private static readonly IReadOnlyList<string> MainOpenActions =
+    internal static readonly IReadOnlyList<string> MainOpenActions =
         [.. MainOpenSourceDrivenActions, CommandTypes.EndTurn, CommandTypes.Surrender];
 
     private sealed record PromptFreshnessCache(
@@ -171,6 +171,14 @@ public sealed partial class MatchSession
                     allowAbsentDeckRoles: options.DeckFormat == OfficialDeckFormat.Sealed)
                 && typedInput.MatchesWire(rawCommand.Value));
 
+    // Only the full current main-window id names a fixed action list. Old ids encode enabled actions,
+    // and rewinds can change the id, so those still go through the full prompt comparison.
+    private bool IsCurrentReplayWindow(MatchState position, string player, string id, long tick) =>
+        DeferredResolutionViews.Replaying && tick == ServerTick && tick == position.Tick
+        && position.Draft is null && position.PendingEffectPlay is null
+        && IsOrdinaryMainOpenPromptState(position, player) && RoomMatchSeries.ChoosingPrompts(position) is null
+        && id == ActionPromptBuilder.PromptIdFor(position, player, MainOpenActions);
+
     private bool TryRejectStalePrompt(
         MatchState state,
         string playerId,
@@ -189,6 +197,9 @@ public sealed partial class MatchSession
         {
             return false;
         }
+
+        if (hasPromptId && hasSnapshotTick && IsCurrentReplayWindow(state, playerId, submittedPromptId, submittedSnapshotTick))
+            return false;
 
         var currentPrompts = AnswerablePrompts(state, playerId, command);
         if (hasPromptId
@@ -240,6 +251,15 @@ public sealed partial class MatchSession
         if (!hasPromptId && !hasSnapshotTick)
         {
             return false;
+        }
+
+        if (hasPromptId && hasSnapshotTick && IsCurrentReplayWindow(state, playerId, submittedPromptId, submittedSnapshotTick)
+            && MainOpenActions.Contains(command.CmdType, StringComparer.Ordinal))
+        {
+            // Candidate enablement is independent of the other actions and their display text.
+            using var cache = new ActionPromptBuilder.PromptBuildCacheScope(state);
+            if (ActionPromptBuilder.BuildCandidate(state, playerId, command.CmdType, true, "当前玩家普通开环行动").Enabled)
+                return false;
         }
 
         // TryRejectStalePrompt has already accepted each supplied freshness
@@ -298,7 +318,7 @@ public sealed partial class MatchSession
         {
             PromptId = ActionPromptBuilder.PromptIdFor(asked, playerId, conceding ? [] : prompts[0].Actions),
             SnapshotTick = asked.Tick
-        }, rewindFrame is { } frame ? frame with { State = asked } : null);
+        }, rewindFrame is { } frame ? (frame with { State = asked }).Summary : null);
         return promptId == earlier.PromptId || conceding && promptId!.StartsWith(earlier.PromptId!, StringComparison.Ordinal)
             ? [earlier with { PromptId = promptId }] : prompts;
     }
@@ -333,7 +353,7 @@ public sealed partial class MatchSession
             && unprojectedPrompts.TryGetValue(playerId, out var cachedPrompt)
                 ? cachedPrompt
                 : ResolutionResult.BuildPrompts(state)[playerId];
-        var currentPrompt = ProjectRewindPrompt(unprojectedPrompt, frame);
+        var currentPrompt = ProjectRewindPrompt(unprojectedPrompt, frame?.Summary);
         if (!IsOrdinaryMainOpenPromptState(state, playerId))
         {
             return [currentPrompt];
@@ -361,7 +381,7 @@ public sealed partial class MatchSession
                 ImplementedMainOpenActions(state, playerId, mainOpenReason));
         }
 
-        implementedPrompt = ProjectRewindPrompt(implementedPrompt, frame);
+        implementedPrompt = ProjectRewindPrompt(implementedPrompt, frame?.Summary);
         return string.Equals(currentPrompt.PromptId, implementedPrompt.PromptId, StringComparison.Ordinal)
             ? [currentPrompt]
             : [currentPrompt, implementedPrompt];

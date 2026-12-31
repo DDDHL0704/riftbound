@@ -18,7 +18,7 @@ public interface IDevelopmentMatchStore
     ValueTask<DevelopmentMatchCandidate?> FindRoomAsync(string roomId, CancellationToken cancellationToken);
     ValueTask<IReadOnlyList<AdminMatchState>> ListActiveRoomsAsync(CancellationToken cancellationToken) =>
         ValueTask.FromResult<IReadOnlyList<AdminMatchState>>([]);
-    ValueTask<IReadOnlyList<string>> ListUnfinishedRankedRoomIdsAsync(CancellationToken cancellationToken) =>
+    ValueTask<IReadOnlyList<string>> ListMatchmakingClockRoomIdsAsync(CancellationToken cancellationToken) =>
         ValueTask.FromResult<IReadOnlyList<string>>([]);
 
     ValueTask<DevelopmentMatchCandidate?> FindRemovalCandidateAsync(string roomId, CancellationToken cancellationToken);
@@ -27,7 +27,7 @@ public interface IDevelopmentMatchStore
     ValueTask<bool> DeleteUnfinishedAsync(string roomId, DateTimeOffset? expectedUpdatedAt, CancellationToken cancellationToken);
     ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, string reasonCode, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
-    ValueTask<bool> CloseUnstartedRankedAsync(string roomId, string reasonCode, CancellationToken cancellationToken) =>
+    ValueTask<bool> CloseUnstartedMatchmakingAsync(string roomId, string reasonCode, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
     ValueTask CreateResumeBaselineAsync(MatchState state, CancellationToken cancellationToken);
     async ValueTask<MatchClockDto?> CreateResumeBaselineAsync(string sourceRoomId, MatchState state,
@@ -91,7 +91,7 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
         return rooms;
     }
 
-    public async ValueTask<IReadOnlyList<string>> ListUnfinishedRankedRoomIdsAsync(CancellationToken cancellationToken)
+    public async ValueTask<IReadOnlyList<string>> ListMatchmakingClockRoomIdsAsync(CancellationToken cancellationToken)
     {
         const string sql = """
             select m.match_id
@@ -101,8 +101,9 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
                 where match_id=m.match_id
                 order by last_event_sequence desc, state_tick desc limit 1
             ) s on true
-            where m.status='IN_PROGRESS'
-              and s.payload->'sessionOptions'->>'mode'='ranked'
+            where m.status in ('SEATING', 'IN_PROGRESS')
+              and (s.payload->'sessionOptions'->>'mode' = 'ranked'
+                   or (m.status = 'SEATING' and s.payload->'sessionOptions'->>'mode' = 'quick'))
             order by m.match_id;
             """;
         await using var command = dataSource.CreateCommand(sql);
@@ -295,13 +296,13 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
 
     public ValueTask<bool> VoidUnfinishedRankedAsync(string roomId, string reasonCode,
         CancellationToken cancellationToken) =>
-        CloseRankedAsync(roomId, MatchStatuses.InProgress, reasonCode, cancellationToken);
+        CloseMatchmakingRoomAsync(roomId, MatchStatuses.InProgress, reasonCode, cancellationToken);
 
-    public ValueTask<bool> CloseUnstartedRankedAsync(string roomId, string reasonCode,
+    public ValueTask<bool> CloseUnstartedMatchmakingAsync(string roomId, string reasonCode,
         CancellationToken cancellationToken) =>
-        CloseRankedAsync(roomId, MatchStatuses.Seating, reasonCode, cancellationToken);
+        CloseMatchmakingRoomAsync(roomId, MatchStatuses.Seating, reasonCode, cancellationToken);
 
-    private async ValueTask<bool> CloseRankedAsync(string roomId, string expectedStatus, string reasonCode,
+    private async ValueTask<bool> CloseMatchmakingRoomAsync(string roomId, string expectedStatus, string reasonCode,
         CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -314,7 +315,18 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             """, connection, transaction);
         close.Parameters.AddWithValue("room_id", roomId);
         close.Parameters.AddWithValue("expected_status", expectedStatus);
-        if (await close.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0) return false;
+        if (await close.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0)
+        {
+            // A lost commit acknowledgement leaves the live session attached. Only the same
+            // persisted decision authorizes retrying its detach and notification.
+            await using var prior = new NpgsqlCommand("""
+                select exists (select 1 from development_removed_rooms
+                    where room_id = @room_id and reason = @reason);
+                """, connection, transaction);
+            prior.Parameters.AddWithValue("room_id", roomId);
+            prior.Parameters.AddWithValue("reason", reasonCode);
+            return (bool)(await prior.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        }
 
         await using var record = new NpgsqlCommand("""
             insert into development_removed_rooms (room_id, reason)

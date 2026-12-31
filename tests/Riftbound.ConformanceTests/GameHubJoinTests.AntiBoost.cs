@@ -163,7 +163,12 @@ public sealed partial class GameHubJoinTests
             await results.RecordMatchResultAsync(new($"experience-{index}",
                 [new("alice", "P1", 0, false), new("bob", "P2", 8, true)], "bob", clock.GetUtcNow(), MatchModes.Quick), default);
 
-        var adminClients = new RecordingHubClients();
+        var bobNotices = new RecordingGameClient();
+        var adminClients = new RecordingHubClients(routeConnections: ids =>
+        {
+            Assert.Equal("bob", Assert.Single(ids));
+            return bobNotices;
+        });
         var admin = CreateHub(adminClients, new RecordingGroupManager(), "admin", sessions,
             configuration: config, playerIdentity: identity, playerIdentityStore: accounts, playerConnections: connections);
         var bob = CreateHub(new RecordingHubClients(), new RecordingGroupManager(), "bob", sessions,
@@ -195,12 +200,14 @@ public sealed partial class GameHubJoinTests
         {
             Assert.Same(pair.Session, await sessions.FindAsync(roomId, default));
             Assert.Empty(adminClients.GroupClient.RoomClosedMessages);
+            Assert.Empty(bobNotices.RoomClosedMessages);
             Assert.Equal(ErrorCodes.PlayerBusy, admission.ErrorCode);
         }
         else
         {
             Assert.Null(await sessions.FindAsync(roomId, default));
-            Assert.Equal("OPPONENT_UNAVAILABLE", Assert.Single(adminClients.GroupClient.RoomClosedMessages).ReasonCode);
+            Assert.Equal("OPPONENT_UNAVAILABLE", Assert.Single(bobNotices.RoomClosedMessages).ReasonCode);
+            Assert.Equal("bob", Assert.Single(Assert.Single(adminClients.GroupExclusions)));
             Assert.Equal(MatchmakingStates.Queued, admission.State);
         }
     }

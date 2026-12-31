@@ -166,14 +166,6 @@
   color: var(--brass-hi);
   font-weight: 700;
 }
-.tcall__left {
-  font-family: var(--font-num);
-  font-size: 16px;
-  color: var(--muted);
-}
-.tcall__left.is-late {
-  color: var(--ember);
-}
 .tcall--page {
   margin-bottom: 4px;
 }

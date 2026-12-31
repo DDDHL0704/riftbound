@@ -3085,7 +3085,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             Tick = state.Tick + 1,
             ActivePlayerId = intent.PlayerId,
-            TimingState = TimingStates.NeutralClosed,
+            // CN 310.4, 354.1. A permanent can leave its play ability on this chain.
+            TimingState = state.TurnWindow.IsSpellDuel ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed,
             RunePools = runePools,
             PlayerExperience = playerExperience,
             PlayerCardsPlayedThisTurn = IncrementPlayerCardsPlayedThisTurn(state, intent.PlayerId),
@@ -4653,7 +4654,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (RequiresArmamentDamageHistory(trigger.DamageDistribution))
             payload[ArmamentDamageCaptureHashKey] = ArmamentDamageCaptureHash(trigger.DamageDistribution!,
                 trigger.SourceObjectId, trigger.ControllerId);
-        if (trigger.UnitEvent is { FirstConquestTurn: { } firstTurn } firstConquest)
+        // A hold can activate a conquest skill without any unit conquering (CN 383.4.g.2).
+        if (trigger.TriggeredByEventKind == "BATTLEFIELD_CONQUERED"
+            && trigger.UnitEvent is { FirstConquestTurn: { } firstTurn } firstConquest)
         {
             payload["firstConquestUse"] = FirstConquestUse(trigger.SourceObjectId, firstConquest);
             payload["firstConquestTurn"] = firstTurn;
@@ -16939,6 +16942,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 : null,
             DepartedTokensThisTurn = null,
             TypeChangesThisTurn = null,
+            BattleWinnersThisTurn = null,
             RuleTextModeUses = null,
             UntilEndOfTurnEffects = [],
             CardObjects = state.CardObjects.ToDictionary(pair => pair.Key, pair =>
@@ -21483,7 +21487,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
         else if (DamageDestructionSpec(behavior.CardNo) is { } damageDestructionSpec)
         {
-            if (damageDestructionSpec.Kind == TriggerKinds.SpellNextDamageOrInspiredDestroy && stackItem.PlayedAfterAnotherCardThisTurn)
+            // CN 158.2, 420.4.b, 812.1.c: the spell checks its controller's other
+            // confirmations when executing this instruction, including responses.
+            if (damageDestructionSpec.Kind == TriggerKinds.SpellNextDamageOrInspiredDestroy
+                && EncourageActive(state, stackItem.ControllerId, stackItem.SourceObjectId))
             {
                 var targets = stackItem.TargetObjectIds.Where(id => IsFieldObjectControlledByZonePlayer(playerZones, cardObjects, id)).ToHashSet();
                 var removal = ResolveFieldDestructions(state, playerZones, cardObjects, stackItem,

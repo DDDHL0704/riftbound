@@ -17,6 +17,11 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
         WriteIndented = false
     };
 
+    // All journal entry points validate the same immutable rule identity before writing any rows.
+    private static readonly Lazy<byte[]> RuleInputsJson = new(() =>
+        JsonSerializer.SerializeToUtf8Bytes(RuleInputIdentity.Current, JsonOptions));
+    private static readonly byte[] EmptyEvidenceJson = "[]"u8.ToArray();
+
     public async ValueTask RecordAsync(MatchJournalEntry entry, CancellationToken cancellationToken)
     {
         entry.ValidateRuleInputs();
@@ -421,22 +426,37 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
             command.Parameters.AddWithValue("prompt_tick", entry.CompletedTick);
             command.Parameters.AddWithValue("last_event_sequence", entry.CompletedEventSequence);
             AddRulesetParameters(command, entry);
-            AddJson(command, "payload", prompt);
+            // Keep the original payment candidates and timeline fields as independent
+            // recovery evidence. The five display projections need no journal copy.
+            if (prompt.Inspection is null)
+                AddJson(command, "payload", prompt);
+            else
+                AddJson(command, "payload", new
+                {
+                    rebuildDisplay = true,
+                    prompt.PlayerId, prompt.Actionable, prompt.Reason, prompt.Actions,
+                    prompt.PromptId, prompt.SnapshotTick, prompt.Candidates,
+                    prompt.RewindCandidates, prompt.StopAtEveryWindow
+                });
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
     private static void AddRulesetParameters(NpgsqlCommand command, MatchJournalEntry entry)
     {
-        AddJson(command, "rule_inputs", entry.RuleInputs);
+        command.Parameters.AddWithValue("rule_inputs", NpgsqlDbType.Jsonb, RuleInputsJson.Value);
         command.Parameters.AddWithValue("ruleset_version", entry.RulesetVersion);
         command.Parameters.AddWithValue("faq_version", entry.FaqVersion);
         command.Parameters.AddWithValue("rules_audit_status", entry.RulesAuditStatus);
-        AddJson(command, "rules_evidence", entry.RulesEvidence ?? []);
+        if (entry.RulesEvidence is { Count: > 0 } evidence)
+            AddJson(command, "rules_evidence", evidence);
+        else
+            command.Parameters.AddWithValue("rules_evidence", NpgsqlDbType.Jsonb, EmptyEvidenceJson);
     }
 
     private static void AddJson<T>(NpgsqlCommand command, string name, T value)
     {
-        command.Parameters.AddWithValue(name, NpgsqlDbType.Jsonb, JsonSerializer.Serialize(value, JsonOptions));
+        // Npgsql accepts UTF-8 JSON directly. Avoid a large UTF-16 string per player view.
+        command.Parameters.AddWithValue(name, NpgsqlDbType.Jsonb, JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions));
     }
 }

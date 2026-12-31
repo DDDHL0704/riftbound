@@ -22,7 +22,8 @@ public sealed class LegendReturnOpeningTests
     {
         var game = await BattlefieldOpening.Start($"akali-return-opening-{legendNo}", Stairs, Hills,
             p1Roles: (legendNo, "VEN·038"), p1MainCards: [Poro, Poro, Poro],
-            catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
+            seed: BattlefieldOpening.EarlyDrawSeed);
         for (var round = 0; round < 30 && (Hand(game, Poro).Length < 2 || Runes(game).Length < 4); round++)
             await game.Round();
 

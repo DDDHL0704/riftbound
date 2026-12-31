@@ -17073,7 +17073,12 @@ public sealed partial class GameHubJoinTests
 
         public IGameClient Group(string groupName) => routeGroup?.Invoke(groupName) ?? GroupClient;
 
-        public IGameClient GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => GroupClient;
+        public List<IReadOnlyList<string>> GroupExclusions { get; } = [];
+        public IGameClient GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds)
+        {
+            GroupExclusions.Add(excludedConnectionIds);
+            return Group(groupName);
+        }
 
         public IGameClient Groups(IReadOnlyList<string> groupNames) => routeGroups?.Invoke(groupNames) ?? GroupClient;
 

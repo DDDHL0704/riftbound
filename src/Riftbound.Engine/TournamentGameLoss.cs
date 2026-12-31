@@ -53,7 +53,7 @@ public sealed partial class MatchSession : IMatchTournamentAdjudicator
             intentId = TournamentGameLossDecision.TournamentDecisionIdPrefix + intentId;
         var input = TypedCommandInput.CaptureGameLoss(decision);
         var fingerprint = InputFingerprint(null, input);
-        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
+        await EnterCommandAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             BeginClockCommand();

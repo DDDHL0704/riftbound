@@ -22,6 +22,8 @@ public sealed partial class GameHubJoinTests
         await run.Act("alice", command);
         await run.Act("alice", new ReadyCommand()); // STANDARD still allows ready before the opponent's submission.
         Assert.Null(run.State.CityOpening); Assert.Null(run.Live.SnapshotFor("alice").OpeningSetup);
+        Assert.False(JsonSerializer.SerializeToElement(run.Live.SnapshotFor("alice"), CityJson)
+            .TryGetProperty("openingSetup", out _));
         await run.Act(run.Other, command); await run.Act(run.Other, new ReadyCommand());
         var first = run.State.TurnPlayerId; var second = run.State.OpeningSecondActionPlayerId!;
         await run.Act(first, new MulliganCommand([])); await run.Act(second, new MulliganCommand([]));
@@ -33,6 +35,59 @@ public sealed partial class GameHubJoinTests
         await run.Act(second, new EndTurnCommand()); await run.Cold();
         Assert.Equal(OpeningRules.Standard, run.Live.OpeningRule);
         Assert.DoesNotContain(run.Journal.Entries.SelectMany(e => e.Events), e => e.Kind.StartsWith("S5_", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CitySingleGameReturnsOnlyTheViewersLatestRegistrationAfterSideboarding()
+    {
+        var run = await CityRun.Create(OpeningRules.S5CityMode1, false);
+        var (deck, reserve) = await CityDeck();
+        var submitted = await run.Act("alice", CityCommand(deck, reserve));
+        AssertOpeningDeck(submitted.Snapshots["alice"], deck, reserve);
+        Assert.False(JsonSerializer.SerializeToElement(submitted.Snapshots["bob"].OpeningSetup, CityJson)
+            .TryGetProperty("ownDeck", out _));
+        var (other, otherReserve) = await CityDeck(nightmare: true);
+        await run.Act("bob", CityCommand(other, otherReserve));
+
+        var swapped = deck with { MainDeck = [deck.MainDeck[0], reserve[0], .. deck.MainDeck.Skip(2)] };
+        var remaining = reserve.Skip(1).Append(deck.MainDeck[1]).ToArray();
+        var updated = await run.Act("alice", CityCommand(swapped, remaining));
+        AssertOpeningDeck(updated.Snapshots["alice"], swapped, remaining);
+        AssertOpeningDeck(updated.Snapshots["bob"], other, otherReserve);
+        Assert.NotNull(SealedRoomPools.ViewError(run.State, updated.Snapshots["bob"], "alice"));
+        Assert.Null(ResolutionResult.BuildSpectatorSnapshot(run.State).OpeningSetup!.OwnDeck);
+        var replay = MatchReplayRedactor.BuildSpectatorFrame(run.Journal.Entries[^1]);
+        Assert.DoesNotContain("ownDeck", JsonSerializer.Serialize(replay, CityJson));
+
+        await run.Cold();
+        AssertOpeningDeck(run.Live.SnapshotFor("alice"), swapped, remaining);
+        AssertOpeningDeck(run.Live.SnapshotFor("bob"), other, otherReserve);
+
+        // Previously the persisted city setup contained the sideboard but no deck.
+        var saved = JsonSerializer.SerializeToNode(run.Frame(), CityJson)!;
+        foreach (var view in saved["playerViews"]!.AsObject())
+            Assert.True(view.Value!["snapshot"]!["openingSetup"]!.AsObject().Remove("ownDeck"));
+        var old = saved.Deserialize<MatchRecoveryFrame>(CityJson)!;
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), run.Journal, new CityRecovery(old));
+        var clients = new RecordingHubClients();
+        var device = CreateHub(clients, new RecordingGroupManager(), "second-device", registry, authenticatedHandle: "alice");
+        await device.JoinRoom(old.RoomId, "alice");
+        Assert.Empty(clients.CallerClient.Errors);
+        AssertOpeningDeck(Assert.IsType<SnapshotDto>(Assert.Single(clients.CallerClient.Snapshots).Payload), swapped, remaining);
+    }
+
+    private static void AssertOpeningDeck(SnapshotDto snapshot, OfficialDecklist deck, IReadOnlyList<string> sideboard)
+    {
+        var setup = Assert.IsType<OpeningSetupDto>(snapshot.OpeningSetup);
+        var own = Assert.IsType<OpeningDeckDto>(setup.OwnDeck);
+        Assert.Equal(deck.LegendCardNo, own.LegendCardNo);
+        Assert.Equal(deck.ChampionCardNo, own.ChampionCardNo);
+        Assert.Equal(deck.MainDeck, own.MainDeck);
+        Assert.Equal(deck.RuneDeck, own.RuneDeck);
+        Assert.Equal(deck.Battlefields, own.Battlefields);
+        Assert.Equal(deck.AdditionalLegendCardNos, own.AdditionalLegendCardNos);
+        Assert.Equal(sideboard, own.Sideboard);
+        Assert.Equal(sideboard, setup.Sideboard);
     }
 
     [Theory]
@@ -90,6 +145,7 @@ public sealed partial class GameHubJoinTests
         await run.Cold();
         var opening = await run.Act(second, new ReadyCommand());
         Assert.Equal(MatchPhases.Mulligan, run.State.Phase);
+        Assert.All(opening.Snapshots.Values, snapshot => Assert.Null(snapshot.OpeningSetup!.OwnDeck));
         Assert.Equal(first, run.State.TurnPlayerId);
         Assert.Equal(second, run.State.OpeningSecondActionPlayerId);
         Assert.Equal(rule == OpeningRules.S5CityMode3 ? 1 : 0, run.State.PlayerScores[second]);

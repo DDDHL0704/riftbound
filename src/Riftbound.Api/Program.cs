@@ -16,6 +16,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 var useJsonConsoleLogging = builder.Configuration.GetValue("Riftbound:Logging:JsonConsole", !builder.Environment.IsDevelopment());
 builder.Logging.ClearProviders();
+TransportEvents.Register(builder.Logging);
 if (useJsonConsoleLogging)
 {
     builder.Logging.AddJsonConsole(options =>
@@ -133,7 +134,8 @@ builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMat
     services.GetRequiredService<IMatchResultStore>(),
     services.GetRequiredService<PlayerConnections>().IsRoomInUse,
     TimeSpan.FromMinutes(Math.Max(0,
-        builder.Configuration.GetValue<int?>("Riftbound:Rooms:FinishedSessionRetentionMinutes") ?? 10))));
+        builder.Configuration.GetValue<int?>("Riftbound:Rooms:FinishedSessionRetentionMinutes") ?? 10)),
+    services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping));
 if (!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("Riftbound")))
     builder.Services.AddHostedService<FinishedSessionEvictionService>();
 builder.Services.AddSingleton<IMatchmakingQueue>(services => new InMemoryMatchmakingQueue(
@@ -158,7 +160,8 @@ builder.Services.AddSingleton(services =>
         new RankedClockLimits(
             TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedTotalSeconds", 1800))),
             TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedIdleSeconds", 180))),
-            TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedDisconnectSeconds", 120)))),
+            TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedDisconnectSeconds", 120))),
+            settings.GetValue<int?>("MatchmakingReadySeconds")),
         services.GetRequiredService<MatchTournamentAdjudicationService>(),
         services.GetRequiredService<IHubContext<GameHub, IGameClient>>().Clients,
         services.GetRequiredService<ILogger<RankedMatchClock>>(),

@@ -119,6 +119,11 @@ public sealed class EmpoweredInsightTests
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
     }
 
+    private static readonly InsightRecoveryPositions Recovery = new(
+        async () => (await Capture(1)).Driver,
+        driver => driver.Act("P1", new OrderTriggersCommand(OrderedTriggerIds:
+            driver.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray())));
+
     public static IEnumerable<object[]> PublicForgeryCases()
         => from viewer in new[] { "P1", "P2", "spectator" }
            from ordered in new[] { false, true }
@@ -129,10 +134,8 @@ public sealed class EmpoweredInsightTests
     [MemberData(nameof(PublicForgeryCases))]
     public async Task PublicQueueAndStackViewsIndependentlyBindTheEmpoweredContext(string viewer, bool ordered, string mutation)
     {
-        var (driver, _) = await Capture(1);
-        if (ordered) await driver.Act("P1", new OrderTriggersCommand(OrderedTriggerIds:
-            driver.State.TriggerQueue.Select(trigger => trigger.TriggerId).ToArray()));
-        var state = driver.State; ArmamentMightTests.PublicRecovery(state);
+        var state = await Recovery.Read(ordered);
+        ArmamentMightTests.PublicRecovery(state);
         var snapshots = ResolutionResult.BuildSnapshots(state); var prompts = ResolutionResult.BuildPrompts(state);
         var views = state.Seats.Keys.ToDictionary(id => id, id => new RecoveredPlayerView(id, state.Tick, 0,
             snapshots[id], state.Tick, 0, prompts[id]));
@@ -228,8 +231,8 @@ public sealed class EmpoweredInsightTests
     [InlineData("COUNT")] [InlineData("CONTROLLER")] [InlineData("EVENT")] [InlineData("QUEUE_CARD")]
     public async Task StructuralRecoveryRejectsMalformedCopiedEmpoweredSourceBindings(string mutation)
     {
-        var (driver, _) = await Capture(1);
-        var trigger = Assert.Single(driver.State.TriggerQueue, item => item.InsightContext?.Origin is not null);
+        var queued = await Recovery.Read(ordered: false);
+        var trigger = Assert.Single(queued.TriggerQueue, item => item.InsightContext?.Origin is not null);
         var context = trigger.InsightContext!; var origin = context.Origin!;
         var changed = mutation switch {
             "SOURCE" => context with { Origin = origin with { Unit = origin.Unit with { ObjectId = "OTHER" } } },
@@ -237,7 +240,7 @@ public sealed class EmpoweredInsightTests
             "EQUIPMENT" => context with { Origin = origin with { Equipment = origin.Equipment with { ObjectId = "UNKNOWN" } } },
             "EQUIPMENT_GENERATION" => context with { Origin = origin with { Equipment = origin.Equipment with { Generation = 99 } } },
             "REVISION" => context with { Origin = origin with { Revision = 99 } },
-            "CAPTURE_FUTURE" => context with { Origin = origin with { CapturedTick = driver.State.Tick + 1 } },
+            "CAPTURE_FUTURE" => context with { Origin = origin with { CapturedTick = queued.Tick + 1 } },
             "CAPTURE_NEGATIVE" => context with { Origin = origin with { CapturedTick = -1 } },
             "FACE_FUTURE" => context with { Origin = origin with { FaceRevision = 99 } },
             "CARD" => context with { Origin = origin with { CardNo = "UNL-062/219" } },
@@ -247,7 +250,7 @@ public sealed class EmpoweredInsightTests
         var altered = trigger with { InsightContext = changed,
             TriggeredByEventKind = mutation == "EVENT" ? "CARD_PLAYED" : trigger.TriggeredByEventKind,
             SourceCardNo = mutation == "QUEUE_CARD" ? "UNL-062/219" : trigger.SourceCardNo };
-        var state = driver.State with { TriggerQueue = driver.State.TriggerQueue.Select(item => item.TriggerId == trigger.TriggerId ? altered : item).ToArray() };
+        var state = queued with { TriggerQueue = queued.TriggerQueue.Select(item => item.TriggerId == trigger.TriggerId ? altered : item).ToArray() };
         Assert.Contains(OfficialInsightAndSpellLockTests.Errors(state), error => error.Contains("Insight", StringComparison.Ordinal));
     }
 

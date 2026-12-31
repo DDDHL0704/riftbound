@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { client } from "../net/client";
 import { smallArt } from "../game/art";
 import { cardInfo } from "../game/cards";
@@ -44,20 +44,30 @@ export function useAllDecks(server: string, quiet = false) {
 
 // The deck picked in the lobby (or last used in a room); rooms start with it.
 const CHOSEN_KEY = "riftbound.web.deck";
+/** The deck picked where the browser would not keep it (storage refused or full): it counts until the page closes. */
+let unkeptId: string | null = null;
 export function chosenDeckId() {
   try {
-    return localStorage.getItem(CHOSEN_KEY) ?? "";
+    return unkeptId ?? localStorage.getItem(CHOSEN_KEY) ?? "";
   } catch {
     return "";
   }
 }
+const choosing = new Set<() => void>();
 export function rememberDeck(id: string) {
   try {
     localStorage.setItem(CHOSEN_KEY, id);
+    unkeptId = null;
   } catch {
-    /* only for this visit */
+    unkeptId = id;
   }
+  choosing.forEach((fn) => fn());
 }
+const onChoice = (fn: () => void) => {
+  choosing.add(fn);
+  return () => void choosing.delete(fn);
+};
+export const useChosenDeckId = () => useSyncExternalStore(onChoice, chosenDeckId);
 
 /** Why a deck cannot be brought yet, or null. Only the player's own decks can be incomplete. */
 export function deckProblem(deck: PreconstructedDeck | undefined) {

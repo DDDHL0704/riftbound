@@ -11,6 +11,37 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class GameHubJoinTests
 {
     [Fact]
+    public async Task LateReadyCannotStartWhileStorageHasNotConfirmedClosure()
+    {
+        var time = new MatchClockTests.TestClock();
+        var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance,
+            NoopMatchRecoveryStore.Instance, NoopMatchPlayerStore.Instance,
+            MatchSessionOptions.ForOpeningRule(OpeningRules.Standard), timeProvider: time);
+        var deck = await QueueDeckAsync();
+        const string room = "LATE-READY";
+        var pair = await registry.CreateQuickPairAsync(room, "alice", "bob",
+            new Dictionary<string, MatchmakingDeckDto> { ["alice"] = deck, ["bob"] = deck }, default);
+        var connections = new PlayerConnections(time);
+        var clients = new RecordingHubClients();
+        // The live room has no matching record in the cleanup store.
+        using var service = new RankedMatchClock(registry, connections, time,
+            new(TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(2)),
+            new MatchTournamentAdjudicationService(new InMemoryMatchResultStore(), time), clients,
+            NullLogger<RankedMatchClock>.Instance, store: new CleanupStore());
+        connections.Register("bob-tab", "bob");
+        var bob = CreateHub(clients, new RecordingGroupManager(), "bob-tab", registry,
+            authenticatedHandle: "bob", playerConnections: connections, clock: time, rankedClock: service);
+        await bob.JoinRoom(room, "bob");
+        Assert.True((await pair.Session.ReadyAsync("alice", "first-ready", null, default)).Accepted);
+        time.Advance(180_000);
+        var receipt = await bob.Ready(room, "bob", "late-ready");
+        Assert.False(receipt.Accepted);
+        Assert.Equal(ErrorCodes.ServerBusy, receipt.ErrorCode);
+        Assert.Equal(MatchStatuses.Seating, pair.Session.Status);
+        Assert.Empty(clients.GroupClient.RoomClosedMessages);
+    }
+
+    [Fact]
     public async Task CommandToVoidedRankedRoomReturnsMatchNotFound()
     {
         var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance);

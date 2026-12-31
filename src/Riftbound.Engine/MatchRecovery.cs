@@ -84,6 +84,32 @@ public sealed record MatchRecoveryFrame(
 
     public bool IsConsistent => ValidationErrors.Count == 0;
 
+    // Only fill in display data after validating the recorded payment candidates.
+    // The original prompt ID, transport tick and rewind options belong to the journal timeline.
+    public MatchRecoveryFrame WithRebuiltPromptDisplays(IReadOnlyList<string> players)
+    {
+        if (!IsConsistent || AuthoritativeState is null || players.Count == 0) return this;
+
+        // Use the same index order as a restored session, independent of JSONB key order.
+        var displays = ResolutionResult.BuildPrompts(AuthoritativeState.InCommandOrder());
+        var views = new Dictionary<string, RecoveredPlayerView>(PlayerViews, StringComparer.Ordinal);
+        foreach (var player in players)
+        {
+            if (!views.TryGetValue(player, out var view) || view.Prompt is not { } prompt
+                || !displays.TryGetValue(player, out var display))
+                return this with { ValidationErrors = [$"cannot rebuild prompt for {player}"] };
+            views[player] = view with
+            {
+                Prompt = prompt with
+                {
+                    View = display.View, Contract = display.Contract, ObjectContexts = display.ObjectContexts,
+                    Inspection = display.Inspection, ServerFlow = display.ServerFlow
+                }
+            };
+        }
+        return this with { PlayerViews = views };
+    }
+
     public long ReplayFromEventSequence =>
         PlayerViews.Count == 0 ? 0 : PlayerViews.Values.Min(view => view.SnapshotEventSequence);
 
@@ -217,6 +243,30 @@ public static class MatchActionLogReplayer
         ArgumentNullException.ThrowIfNull(recovery);
         ArgumentNullException.ThrowIfNull(ruleEngine);
 
+        var errors = ValidateReplayInputs(recovery);
+        if (errors.Count > 0 || recovery.Commands.Count == 0
+            || recovery.AuthoritativeState is null && recovery.ReplayInitialState is null)
+            return errors;
+
+        var replay = await VerifyFinalStateAsync(
+                recovery.ReplayInitialState!,
+                recovery.Commands,
+                recovery.AuthoritativeState!,
+                ruleEngine,
+                cancellationToken,
+                recovery.Events,
+                captureReplayedSession,
+                reportReplayMismatch)
+            .ConfigureAwait(false);
+        return replay.IsMatch
+            ? []
+            : replay.Errors
+                .Select(error => $"action-log replay audit failed: {error}")
+                .ToArray();
+    }
+
+    internal static IReadOnlyList<string> ValidateReplayInputs(MatchRecoveryFrame recovery)
+    {
         var inputErrors = new List<string>();
         if (recovery.AuthoritativeState is { } poolFinal) inputErrors.AddRange(SealedRoomPools.Validate(poolFinal));
         if (recovery.ReplayInitialState is { } poolInitial) inputErrors.AddRange(SealedRoomPools.Validate(poolInitial));
@@ -514,26 +564,7 @@ public static class MatchActionLogReplayer
             }
         }
 
-        if (errors.Count > 0)
-        {
-            return errors;
-        }
-
-        var replay = await VerifyFinalStateAsync(
-                recovery.ReplayInitialState!,
-                recovery.Commands,
-                recovery.AuthoritativeState!,
-                ruleEngine,
-                cancellationToken,
-                recovery.Events,
-                captureReplayedSession,
-                reportReplayMismatch)
-            .ConfigureAwait(false);
-        return replay.IsMatch
-            ? []
-            : replay.Errors
-                .Select(error => $"action-log replay audit failed: {error}")
-                .ToArray();
+        return errors;
     }
 
     private static string ReplayInitialPlayerIdFor(MatchState replayInitialState)
@@ -746,6 +777,7 @@ public static class MatchActionLogReplayer
             || commands.Any(command => !RuleInputIdentity.IsCurrent(command.RuleInputs)))
             return new MatchActionLogReplayResult(false, MatchStateHasher.Hash(initialState),
                 MatchStateHasher.Hash(expectedFinalState), ["action-log rule input identity is missing or differs from running inputs"]);
+        using var views = DeferredResolutionViews.DuringReplay();
         var session = new MatchSession(initialState, ruleEngine, NoopMatchJournal.Instance);
         var replayedState = initialState;
         var eventIndex = events is null ? null : new RecoveredEventSequenceIndex(events);

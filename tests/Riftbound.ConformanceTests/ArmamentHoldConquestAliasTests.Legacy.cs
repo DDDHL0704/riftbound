@@ -157,7 +157,7 @@ public sealed partial class ArmamentHoldConquestAliasTests
     [Theory]
     [InlineData(false, false)] [InlineData(true, false)]
     [InlineData(false, true)] [InlineData(true, true)]
-    public async Task FirstConquestReadinessIsConsumedAtCaptureAcrossBothTimingsAndRealSubsequentMoves(bool firstHold, bool copied)
+    public async Task OnlyAnActualConquestConsumesFirstConquestReadiness(bool firstHold, bool copied)
     {
         var initial = Board("SFD·113/221", hold: firstHold);
         if (copied) initial = WithCopiedPrintedSkill(initial);
@@ -167,7 +167,7 @@ public sealed partial class ArmamentHoldConquestAliasTests
         var game = new Driver(initial); await OpenConquestInstruction(game, firstHold);
         Assert.Equal(copied ? 2 : 1, game.State.StackItems.Count);
         Assert.All(game.State.StackItems, item => Assert.Equal(game.State.TurnNumber, item.UnitEvent!.FirstConquestTurn));
-        Assert.Single(game.State.UntilEndOfTurnEffects, e => e.StartsWith("FIRST_CONQUEST_SKILL:"));
+        Assert.Equal(firstHold ? 0 : 1, game.State.UntilEndOfTurnEffects.Count(e => e.StartsWith("FIRST_CONQUEST_SKILL:")));
         await Drain(game); Assert.False(game.State.CardObjects["HOST"].IsExhausted); await CloseDuel(game);
         await game.Act("P1", new MoveUnitCommand("HOST", "BATTLEFIELD", "BASE", []));
         await CloseDuel(game); await game.TapRunes("P1", ["PAYRUNE0", "PAYRUNE1"]);
@@ -175,7 +175,9 @@ public sealed partial class ArmamentHoldConquestAliasTests
         var destination = firstHold ? "OTHER" : "THIRD";
         await game.Act("P1", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:" + destination, []));
         await game.Act("P1", new PassFocusCommand()); await game.Act("P2", new PassFocusCommand());
-        Assert.Empty(game.State.StackItems); Assert.True(game.State.CardObjects["HOST"].IsExhausted);
+        if (firstHold) await Drain(game);
+        Assert.Empty(game.State.StackItems);
+        Assert.Equal(!firstHold, game.State.CardObjects["HOST"].IsExhausted);
         Assert.Equal(copied ? 2 : 1, game.Events().Count(e => e.Event.Kind == "TRIGGER_QUEUED" && e.Event.Payload.ContainsKey("firstConquestUse")));
         await game.Replay();
     }

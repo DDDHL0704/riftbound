@@ -69,7 +69,8 @@ let lastTouchDown = 0;
 export function holdToRead(cardNo: string | null | undefined, object?: GameObject, from?: Element) {
   return {
     onPointerDown: (e: PointerEvent | globalThis.PointerEvent) => {
-      if (e.pointerType === "touch" && cardNo) holdToZoom(e, { cardNo, object, from: from ?? (e.currentTarget as Element) });
+      // A second finger beside one that is down makes a pinch, which reads nothing.
+      if (e.pointerType === "touch" && e.isPrimary && cardNo) holdToZoom(e, { cardNo, object, from: from ?? (e.currentTarget as Element) });
     },
     // A long press opens the zoom, not the system menu.
     onContextMenu: (e: MouseEvent) => {
@@ -89,6 +90,15 @@ function holdToZoom(e: PointerEvent | globalThis.PointerEvent, target: CardZoomT
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", end);
     window.removeEventListener("pointercancel", end);
+    window.removeEventListener("pointerdown", another);
+    document.removeEventListener("visibilitychange", away);
+  };
+  // A second finger, or the page out of sight: what was not read yet is not going to be.
+  const another = (d: globalThis.PointerEvent) => {
+    if (!open && d.pointerId !== pointerId) stop();
+  };
+  const away = () => {
+    if (!open) stop();
   };
   const move = (m: globalThis.PointerEvent) => {
     if (!open && m.pointerId === pointerId && Math.hypot(m.clientX - x0, m.clientY - y0) > holdSlop()) stop();
@@ -106,6 +116,8 @@ function holdToZoom(e: PointerEvent | globalThis.PointerEvent, target: CardZoomT
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", end);
   window.addEventListener("pointercancel", end);
+  window.addEventListener("pointerdown", another);
+  document.addEventListener("visibilitychange", away);
 }
 
 /** The click that follows the lift belongs to the hold or the drag, not to the card. If none comes, the next press or key ends the wait: its own click counts. */

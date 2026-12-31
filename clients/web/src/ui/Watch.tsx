@@ -98,7 +98,7 @@ export function Watch({ state }: { state: ClientState }) {
               ) : null,
             )}
           </ol>
-          {!over && <span className="live" aria-label="直播中" />}
+          {!over && (watch.syncing ? <span className="muted small">正在同步…</span> : <span className="live" aria-label="直播中" />)}
         </header>
 
         {/* A player of the event may watch another table while waiting: their own next one still calls them. */}

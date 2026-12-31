@@ -4,7 +4,9 @@ import { storeNow } from "../net/accountDecks";
 import { newDeckFrom, saveDeck, useCustomDecks } from "../game/decks";
 import { sideboardDeckProblem } from "../game/opening";
 import type { PreconstructedDeck, TournamentDetail, TournamentMatchTarget, TournamentPairing, TournamentStanding, TournamentSummary } from "../game/types";
+import { Countdown } from "./Countdown";
 import { chosenDeckId, DeckGrid, deckProblem, rememberDeck } from "./DeckShelf";
+import { LoadFailed } from "./lobby/RoomWall";
 import { Name, useNameOf } from "./Name";
 import { Seg, Switch } from "./Pickers";
 import { Avatar, tierClass } from "./Profile";
@@ -34,31 +36,40 @@ export function stage(t: TournamentSummary) {
   return cancelled(t) ? "已取消" : "已结束";
 }
 
-/** Seconds left until `iso`, counted on this browser's clock; ticks once a second while mounted. */
-function useLeft(iso: string | null | undefined) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!iso) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [iso]);
-  return iso ? Math.max(0, Math.floor((Date.parse(iso) - now) / 1000)) : null;
-}
+const checkTable = () => void client.checkTournament();
 
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-
-/** The room this player is due in: who against, the time left to arrive, and the way in. `onLost`: it cannot be opened any more. */
-export function TournamentCall({ target, disabled, className = "", onLost }: { target: TournamentMatchTarget; disabled?: boolean; className?: string; onLost?: () => void }) {
-  const left = useLeft(target.arrivalDeadline);
+/**
+ * The room this player is due in: who against, the way in, and the one time that counts now. The time to arrive does
+ * until they have been there; away from the table since, they lose unless they are back in time, or ready in time where
+ * that comes first. Once it has run out the way in may be gone: `onEnd` asks the server again. `onLost`: the room cannot
+ * be opened any more.
+ */
+export function TournamentCall({ target, disabled, className = "", onEnd = checkTable, onLost }: { target: TournamentMatchTarget; disabled?: boolean; className?: string; onEnd?: () => void; onLost?: () => void }) {
+  const { entered, arrivalDeadline, disconnectDeadline: backBy } = target;
+  // The server leaves it standing while a game is on.
+  const readyBy = target.hasStarted === false ? target.preparationDeadline : null;
+  const readyFirst = readyBy && !(backBy && Date.parse(backBy) <= Date.parse(readyBy));
   return (
     <div className={`tcall ${className}`}>
       <span className="tcall__round">第 {target.round} 轮</span>
       <span>
         对手 <b>{target.opponent ? <Name handle={target.opponent} /> : "—"}</b>
       </span>
-      {left !== null && <span className={`tcall__left${left < 120 ? " is-late" : ""}`}>{left > 0 ? `${clock(left)} 内进房` : "到场时间已过"}</span>}
+      {!entered ? (
+        <Countdown until={arrivalDeadline} over="到场时间已过" onEnd={onEnd}>
+          {" 内进房"}
+        </Countdown>
+      ) : readyFirst ? (
+        <Countdown until={readyBy} onEnd={onEnd}>
+          {" 内准备"}
+        </Countdown>
+      ) : (
+        <Countdown until={backBy} late={60} onEnd={onEnd}>
+          {" 内回房，否则判负"}
+        </Countdown>
+      )}
       <button className="btn btn--primary btn--small" disabled={disabled} onClick={() => void client.joinTournamentMatch(target).then((code) => code === "TOURNAMENT_RECOVERY_INCONSISTENT" && onLost?.())}>
-        进入对局
+        {entered ? "回到对局" : "进入对局"}
       </button>
     </div>
   );
@@ -67,14 +78,24 @@ export function TournamentCall({ target, disabled, className = "", onLost }: { t
 /**
  * The tournaments the lobby shows: open and running ones, then the three latest finished, whose standings stay worth a
  * look. A called-off tournament leaves the list. Read again on every notice, several at once only once, and after a
- * dropped connection, which misses them.
+ * dropped connection, which misses them. A read that failed leaves the list as it was, until `retry` or the next one.
  */
 export function useTournaments() {
   const [list, setList] = useState<TournamentSummary[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const read = () => void client.lobbyTournaments(3).then((all) => alive && all && setList(all));
+    let reads = 0;
+    const read = () => {
+      const mine = ++reads;
+      void client.lobbyTournaments(3).then((all) => {
+        if (!alive || mine !== reads) return;
+        setFailed(!all);
+        if (all) setList(all);
+      });
+    };
     read();
     const off = client.onTournament(() => {
       clearTimeout(timer);
@@ -87,22 +108,22 @@ export function useTournaments() {
       off();
       offSignedIn();
     };
-  }, []);
-  return list;
+  }, [tries]);
+  return { list, failed, retry: () => setTries((n) => n + 1) };
 }
 
 /** The lobby tray's 小比赛 panel: tournaments as a wall of cards, and a card that starts one. */
 export function TournamentTray({
   hidden,
   disabled,
-  list,
+  read: { list, failed, retry },
   deck,
   online,
   onOpen,
 }: {
   hidden: boolean;
   disabled: boolean;
-  list: TournamentSummary[];
+  read: ReturnType<typeof useTournaments>;
   /** The lobby's chosen deck, entered with when it is one of this account's own and fits the tournament. */
   deck?: PreconstructedDeck;
   online: OnlinePlayer[] | null;
@@ -141,6 +162,7 @@ export function TournamentTray({
 
   return (
     <div id="tray-tournament" role="tabpanel" aria-labelledby="mode-tournament" className="tray__panel" hidden={hidden}>
+      {failed && <LoadFailed text={list.length ? "小比赛没有更新到最新。" : "小比赛没有读到。"} onRetry={retry} />}
       <ul className="wall__grid twall">
         {list.map((t) => (
           <li key={t.id}>
@@ -607,6 +629,7 @@ function Entry({ t, lobbyDeck, busy, onEnter, children }: { t: TournamentSummary
 export function TournamentPage({ id, state, deck, onClose }: { id: string; state: ClientState; deck?: PreconstructedDeck; onClose: () => void }) {
   const [detail, setDetail] = useState<TournamentDetail | null>(null);
   const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [calling, setCalling] = useState(false);
@@ -617,8 +640,8 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
     const read = () =>
       void client.getTournament(id).then((d) => {
         if (!alive) return;
-        if (!d) return setFailed(true);
-        setDetail(d);
+        setFailed(!d);
+        if (d) setDetail(d);
       });
     read();
     // Read again on every notice, whatever its version: a table starting play keeps the version yet opens it to
@@ -636,13 +659,14 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
       off();
       offSignedIn();
     };
-  }, [id]);
+  }, [id, tries]);
 
   const t = detail?.tournament;
   const act = async (call: () => Promise<unknown>) => {
     setBusy(true);
     await call();
     const d = await client.getTournament(id);
+    setFailed(!d);
     if (d) setDetail(d);
     setBusy(false);
   };
@@ -714,13 +738,13 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
           返回大厅
         </button>
       </header>
-      {failed && !detail && <p className="muted">这场比赛打不开了。</p>}
+      {failed && <LoadFailed text={detail ? "赛况没有更新到最新。" : "这场比赛没有读到。"} onRetry={() => setTries((n) => n + 1)} />}
       {t && cancelled(t) && <p className="muted">发起人取消了这场比赛。</p>}
       {detail && t && !cancelled(t) && (
         <section className={`library__body${open || swiss ? "" : " tpage__body--wide"}`}>
           <div className="tpage__main">
             {t.status === "Finished" && <Podium standings={detail.standings} me={me} />}
-            {detail.myMatch && <TournamentCall target={detail.myMatch} className="tcall--page" />}
+            {detail.myMatch && <TournamentCall target={detail.myMatch} className="tcall--page" onEnd={() => setTries((n) => n + 1)} />}
             {open && !detail.isRegistered && (
               <Entry t={t} lobbyDeck={deck} busy={busy} onEnter={(deckId) => void enter(deckId)}>
                 {start}
