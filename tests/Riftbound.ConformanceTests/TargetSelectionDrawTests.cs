@@ -236,6 +236,56 @@ public sealed class TargetSelectionDrawTests
     }
 
     [Fact]
+    public async Task RivenFromLuxDuringAltarPaymentResolvesBeforeTheEarlierWheelTriggerAfterRecovery()
+    {
+        const string glory = "OGN·207/298";
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create("UNL-206/219"), "ALLY", "OGN·219/298", "P1", "BATTLEFIELD", "BF");
+        state = CommonTriggerTimingTests.Change(state, "ALLY", c => c with {
+            Power = c.Power + 1, BoonCount = 1, Damage = c.Power, Tags = [.. c.Tags, CardObjectTags.Boon] });
+        state = RadGearTestPosition.Put(state, "WHEEL", Wheel, "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "LUX", "OGS·014/024", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "RIVEN", "RAD·114/167", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "GLORY", glory, "P1", "HAND");
+        var game = new Driver(CommonTriggerTimingTests.Turn(state, "P2"));
+        await game.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF", []));
+        await game.Act("P2", new PassFocusCommand());
+        Assert.True(game.State.BattleState.IsActive);
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo(glory, out var behavior));
+        var cost = Assert.Single(CoreRuleEngine.BoonPlayCostChoices(game.State, "P1", behavior)).Id;
+        await game.Act("P1", new PlayCardCommand("GLORY", glory, ["ALLY"], OptionalCosts: [cost]));
+
+        var chosenAt = game.State.Tick;
+        var altar = game.State.PendingRuleChoice!.Request;
+        Assert.Contains(altar.Options, o => o.Id.StartsWith("ALTAR:ALLY:BF", StringComparison.Ordinal));
+        var lux = Assert.Single(altar.Options, o => o.Id.StartsWith("RESOURCE:LUX:", StringComparison.Ordinal));
+        await game.Act("P1", new PayCostCommand(altar.Id, "RULE_REPLACEMENT", [lux.Id]));
+        Assert.True(game.State.CardObjects["LUX"].IsExhausted);
+        Assert.Equal(2, game.State.RunePools["P1"].SpellOnlyMana);
+        var riven = Assert.Single(game.State.TriggerQueue);
+        Assert.Equal("RIVEN", riven.SourceObjectId);
+        Assert.Equal(game.State.Tick, riven.EnqueuedAtTick);
+        Assert.True(riven.EnqueuedAtTick > chosenAt);
+        await game.ColdCheckpoint();
+
+        var resumed = game.State.PendingRuleChoice!.Request;
+        await game.Act("P1", new PayCostCommand(resumed.Id, "RULE_REPLACEMENT", ["DECLINE"]));
+        Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+        Assert.Equal(["GLORY", "WHEEL", "RIVEN"], game.State.StackItems.Select(i => i.SourceObjectId));
+        var queued = Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGER_QUEUED"
+            && Equals(e.Event.Payload["sourceObjectId"], "WHEEL"));
+        Assert.Equal(chosenAt, queued.Event.Payload["enqueuedAtTick"]);
+        await Pay(game);
+        Assert.True(game.State.CardObjects["WHEEL"].IsExhausted);
+        await game.Top();
+        Assert.Equal(6, game.State.CardObjects["RIVEN"].Power);
+        Assert.DoesNotContain("P1-D0", game.State.PlayerZones["P1"].Hand);
+        await game.Top();
+        Assert.Contains("P1-D0", game.State.PlayerZones["P1"].Hand);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task NeitherRejectedPlayNorReturningJarAsCostAloneCountsAsTargetingHim()
     {
         var state = RadGearTestPosition.Put(RadGearTestPosition.Create("OGN·292/298"), "JAR", Jar, "P1", "BATTLEFIELD", "BF");

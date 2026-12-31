@@ -36,21 +36,30 @@ public sealed partial class CoreRuleEngine
         var prior = before.TriggerQueue.Select(t => t.TriggerId).ToHashSet(StringComparer.Ordinal);
         var added = result.State.TriggerQueue.Where(t => t.EnqueuedAtTick is null && !prior.Contains(t.TriggerId))
             .Select(t => t.TriggerId).ToHashSet(StringComparer.Ordinal);
-        // Replaying a suspended parent still evaluates its original state;
-        // newly earned skills belong to this accepted completion, while
-        // confirmed resource children keep their earlier recorded ticks.
         var tick = RuleChoices.Value?.CompletionTick ?? result.State.Tick;
         // CN203 / localized Radiance FAQ: paying standard movement's exhaustion
         // costs happens before movement. Preserve that instruction boundary even
         // when both observations are published by the same accepted command.
         var commandType = RuleChoices.Value?.CommandType;
         var standardMove = commandType == CommandTypes.MoveUnit;
-        var spellFinished = OnlyFinishedASpell(before.CardPlays, result.State.CardPlays);
-        bool NewHere(TriggerQueueItemState t) => !prior.Contains(t.TriggerId) && (t.EnqueuedAtTick ?? tick) == tick;
-        var batch = result.State.TriggerQueue.Where(t => NewHere(t) && IsImmediateTrigger(t)).ToArray();
+        var declaresTargets = commandType is CommandTypes.PlayCard or CommandTypes.ActivateAbility;
         var frame = RuleChoices.Value!;
-        var separateTargets = commandType is CommandTypes.PlayCard or CommandTypes.ActivateAbility
-            && CanSeparateTargetSelection(batch, result.Events);
+        // CN 355/357、403/405、383.4.b：原指令第一步就已选目标。续付时从存档里的起点重建，
+        // 不改已确认资源的时点，也不提前后来确认触发技能时才选的目标。
+        var selectionTick = declaresTargets ? frame.Origin.Tick + 1 : tick;
+        long EnqueueTick(TriggerQueueItemState t)
+        {
+            if (t.EnqueuedAtTick is { } recorded) return recorded;
+            if (selectionTick == tick || !IsTargetSelectionTrigger(t)) return tick;
+            var cause = t.UnitEvent?.TargetSelection?.CauseId ?? t.FieldContext?.SelfAction?.CauseId;
+            return t.SpellContext is not null || result.Events.Any(e => e.Kind == "STACK_ITEM_ADDED"
+                && Equals(e.Payload.GetValueOrDefault("stackItemId"), cause)) ? selectionTick : tick;
+        }
+
+        var spellFinished = OnlyFinishedASpell(before.CardPlays, result.State.CardPlays);
+        bool NewHere(TriggerQueueItemState t) => !prior.Contains(t.TriggerId) && EnqueueTick(t) == tick;
+        var batch = result.State.TriggerQueue.Where(t => NewHere(t) && IsImmediateTrigger(t)).ToArray();
+        var separateTargets = declaresTargets && CanSeparateTargetSelection(batch, result.Events);
         // 只复核因打出完成而暂存的次序。原先已排好的指令不受后来入队的触发影响。
         var allowMixedOrder = spellFinished && batch.All(t => frame.DeckInstructionOrders.ContainsKey(t.TriggerId) || IsPlayCompletion(t));
         // CN 321：只区分已知的指令和清理。未标出的死亡、伤害等不能一概当成指令。
@@ -72,7 +81,7 @@ public sealed partial class CoreRuleEngine
         }
         var queue = result.State.TriggerQueue.Select(Order)
             .Select(t => added.Contains(t.TriggerId)
-                ? t with { EnqueuedAtTick = tick,
+                ? t with { EnqueuedAtTick = EnqueueTick(t),
                     TriggeredByEventKind = standardMove && t.TriggeredByEventKind == "UNIT_EXHAUSTED"
                         ? StandardMovementExhaustionCostEvent : t.TriggeredByEventKind } : t)
             .OrderBy(t => t.EnqueuedAtTick).ToArray();
@@ -80,11 +89,11 @@ public sealed partial class CoreRuleEngine
         var state = result.State with {
             TriggerQueue = queue
         };
-        var kinds = queue.ToDictionary(t => t.TriggerId, t => t.TriggeredByEventKind, StringComparer.Ordinal);
+        var byId = queue.ToDictionary(t => t.TriggerId, StringComparer.Ordinal);
         var events = result.Events.Select(e => e.Kind == "TRIGGER_QUEUED"
             && e.Payload.GetValueOrDefault("triggerId") is string id && added.Contains(id)
                 ? e with { Payload = new Dictionary<string, object?>(e.Payload) {
-                    ["enqueuedAtTick"] = tick, ["triggeredByEventKind"] = kinds[id] } } : e).ToArray();
+                    ["enqueuedAtTick"] = byId[id].EnqueuedAtTick, ["triggeredByEventKind"] = byId[id].TriggeredByEventKind } } : e).ToArray();
         return result with { State = state, Events = events,
             Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
     }
