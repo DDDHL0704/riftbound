@@ -2434,13 +2434,17 @@ public sealed partial record ResolutionResult(
             view["legalObjectIds"] = choice.LegalObjectIds;
         }
 
-        if (!ownChoice && choice.DeckContext is not null)
-        {
-            view.Remove("legalCount");
-            view.Remove("requiredCount");
-            view.Remove("maxCount");
-        }
+        HidePrivateDeckCounts(view, choice, ownChoice);
         return view;
+    }
+
+    internal static void HidePrivateDeckCounts(Dictionary<string, object?> view, PendingCardChoiceState choice, bool ownChoice)
+    {
+        // CN 108.4.e, 128.3, 425.1: even the selection bounds can reveal whether a private look found a matching card.
+        if (ownChoice || choice.DeckContext is null) return;
+        view.Remove("legalCount");
+        view.Remove("requiredCount");
+        view.Remove("maxCount");
     }
 
     private static Dictionary<string, object?> BuildCardObjectSnapshotView(
@@ -4899,6 +4903,7 @@ internal static partial class ActionPromptBuilder
             }
         }
 
+        ResolutionResult.HidePrivateDeckCounts(metadata, choice, ownChoice);
         return metadata;
     }
 
