@@ -102,7 +102,13 @@ public sealed partial class PrivateLookPrivacyTests
             Assert.True(retry.IsDuplicate);
             Assert.Equal(2, retry.Snapshots.Count);
             Assert.Equal(2, retry.Prompts.Count);
-            var views = DeferredResolutionViews.Materialize(retry);
+            var readers = await Task.WhenAll(Task.Run(() => DeferredResolutionViews.Materialize(retry)),
+                Task.Run(() => DeferredResolutionViews.Materialize(retry)));
+            var views = readers[0];
+            Assert.Same(views.Snapshots, readers[1].Snapshots);
+            Assert.Same(views.Prompts, readers[1].Prompts);
+            foreach (var update in new object[] { retry.Snapshots, retry.Prompts })
+                Assert.Null(update.GetType().GetProperty("Original", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(update));
             Assert.NotSame(retry.Snapshots, views.Snapshots);
             Assert.NotSame(retry.Prompts, views.Prompts);
             Assert.Equal(opponent, Seen("P2"));
