@@ -736,8 +736,10 @@ public sealed partial class GameHubJoinTests
         await RecoverTournamentRoom(run, journal);
     }
 
-    [Fact]
-    public async Task TournamentFirstArrivalDisconnectGraceRunsBeforeTheOtherSeatArrives()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TournamentFirstArrivalDisconnectGraceRunsBeforeTheOtherSeatArrives(bool connectionOnly)
     {
         var journal = new TournamentRoomJournal();
         var run = await CreateTournamentRoom(false, journal);
@@ -753,7 +755,8 @@ public sealed partial class GameHubJoinTests
         var target = await Target(early, run.TournamentId);
         Assert.NotNull(await early.JoinTournamentMatch(target));
         tournament.Clock.Advance(TimeSpan.FromMinutes(1));
-        await early.OnDisconnectedAsync(null);
+        if (connectionOnly) await early.LeaveRoomConnection();
+        else await early.OnDisconnectedAsync(null);
 
         var deadline = tournament.Clock.GetUtcNow() + TimeSpan.FromMinutes(2);
         tournament.Clock.Advance(TimeSpan.FromMinutes(3));

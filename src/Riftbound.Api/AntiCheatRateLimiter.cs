@@ -334,6 +334,7 @@ internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : 
         "Reconnect",
         "RequestSnapshot",
         "LeaveRoom",
+        "LeaveRoomConnection",
         "LeaveSpectator",
         "CancelMatchmaking",
         "CancelRankedMatchmaking",

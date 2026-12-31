@@ -539,8 +539,10 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(ErrorCodes.RoomFull, Assert.IsType<ErrorDto>(Assert.Single(clients.CallerClient.Errors).Payload).Code);
     }
 
-    [Fact]
-    public async Task LeavingSoloWaitingRoomDeletesItsPersistedMatch()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SoloWaitingRoomIsDeletedOnAbandonOrAfterEmptyRoomGrace(bool connectionOnly)
     {
         var setup = new CleanupFixture();
         var connections = setup.Connections;
@@ -552,9 +554,21 @@ public sealed partial class GameHubJoinTests
         Assert.True((await hub.Authenticate("alice", CleanupFixture.AliceKey)).Authenticated);
         var created = Assert.IsType<CreatePublicMatchResultDto>(await hub.CreatePublicMatch("alice"));
         var roomId = created.Match.RoomId;
-        setup.Store.Matches.Add(roomId, Candidate(roomId, DateTimeOffset.UtcNow, seating: true, seats: 1));
+        var createdAt = DateTimeOffset.UtcNow;
+        setup.Store.Matches.Add(roomId, Candidate(roomId, createdAt, seating: true, seats: 1));
 
-        await hub.LeaveRoom();
+        if (connectionOnly)
+        {
+            await hub.LeaveRoomConnection();
+            Assert.False(connections.IsRoomInUse(roomId));
+            Assert.Empty(await publicMatches.ListOpenAsync(default));
+            var boundary = createdAt + DevelopmentMatchCleanup.EmptyRoomAge;
+            await setup.Cleanup.CleanAsync(boundary, default);
+            Assert.Contains(roomId, setup.Store.Matches.Keys);
+            Assert.Equal(["alice"], (await setup.Registry.FindAsync(roomId, default))!.Players);
+            await setup.Cleanup.CleanAsync(boundary.AddTicks(1), default);
+        }
+        else await hub.LeaveRoom();
 
         Assert.Contains(roomId, setup.Store.Removed);
         Assert.DoesNotContain(roomId, setup.Store.Matches.Keys);
