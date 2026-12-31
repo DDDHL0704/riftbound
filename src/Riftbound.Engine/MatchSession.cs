@@ -6013,11 +6013,18 @@ public sealed partial class MatchSession : IMatchSession
 
     private async ValueTask EnterSessionAsync(CancellationToken cancellationToken)
     {
+        await LockAndResolveRemovalAsync(cancellationToken).ConfigureAwait(false);
+        if (!removed) return;
+        serialGate.Release();
+        throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
+    }
+
+    private async ValueTask LockAndResolveRemovalAsync(CancellationToken cancellationToken)
+    {
         await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (pendingRemoval is not null) await ResolveRemovalAsync(cancellationToken).ConfigureAwait(false);
-            if (removed) throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
         }
         catch
         {
@@ -6037,9 +6044,11 @@ public sealed partial class MatchSession : IMatchSession
     internal async ValueTask<bool> RemoveDevelopmentMatchAsync(Func<CancellationToken, ValueTask<bool>> delete,
         Func<string, CancellationToken, ValueTask<bool>> confirmRemoval, CancellationToken cancellationToken)
     {
-        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
+        await LockAndResolveRemovalAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // The retry confirmed the previous close. Let its caller notify and unbind players.
+            if (removed) return true;
             removed = await delete(cancellationToken).ConfigureAwait(false);
             return removed;
         }

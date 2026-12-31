@@ -432,6 +432,39 @@ internal static class RoomSeatJournalSqlAcceptance
 
         await LoseCloseReceipt(commit: true);
         await LoseCloseReceipt(commit: false);
+        await RetryAfterFailedConfirmation();
+
+        async Task RetryAfterFailedConfirmation()
+        {
+            var id = RoomIdentifiers.Canonicalize("room-retry-" + Guid.NewGuid().ToString("N"));
+            // Only the readback connection times out while the real delete waits on our row lock.
+            var settings = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("ConnectionStrings__Riftbound")!)
+                { Options = "-c lock_timeout=500ms" };
+            await using var reads = NpgsqlDataSource.Create(settings.ConnectionString);
+            var rooms = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), new PostgresMatchJournal(source),
+                new PostgresMatchRecoveryStore(reads), players);
+            var live = await rooms.GetOrCreateAsync(id, default);
+            await live.EnsurePlayerAsync(actor, default);
+            Task<bool>? deletion = null;
+            try
+            {
+                await DisconnectDuring(id, token => rooms.CloseUnfinishedRoomAsync(id, async write =>
+                {
+                    deletion = storage.DeleteUnfinishedAsync(id, null, write).AsTask();
+                    return await deletion.WaitAsync(write);
+                }, token), waitForTimeout: true);
+                throw new Exception("The initial confirmation should have timed out.");
+            }
+            catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.LockNotAvailable) { }
+
+            Check(await deletion! && ReferenceEquals(live, await rooms.FindAsync(id, default)),
+                "Expected an unconfirmed live session after the delete committed.");
+            var retry = await rooms.CloseUnfinishedRoomAsync(id, write => storage.DeleteUnfinishedAsync(id, null, write), default);
+            Check(retry == DevelopmentMatchRemoval.Removed && await rooms.FindAsync(id, default) is null,
+                "Admin retry must report removal so the hub can notify and unbind the room.");
+            try { await live.EnsurePlayerAsync("seat-b", default); throw new Exception("A stale session admitted a player."); }
+            catch (MatchSessionException error) when (error.Code == ErrorCodes.MatchNotFound) { }
+        }
 
         async Task LoseCloseReceipt(bool commit)
         {
@@ -495,7 +528,7 @@ internal static class RoomSeatJournalSqlAcceptance
         }
 
         async Task<T> DisconnectDuring<T>(string id, Func<CancellationToken, ValueTask<T>> write,
-            Action? duringConfirmation = null)
+            Action? duringConfirmation = null, bool waitForTimeout = false)
         {
             // Both writes lock this match. Cancel only once PostgreSQL confirms the transaction is waiting.
             await using var connection = await source.OpenConnectionAsync();
@@ -512,6 +545,8 @@ internal static class RoomSeatJournalSqlAcceptance
             while (await waiting.ExecuteScalarAsync(timeout.Token) is not true)
                 await Task.Delay(10, timeout.Token);
             disconnect.Cancel();
+            if (waitForTimeout)
+                while (!pending.IsCompleted) await Task.Delay(10, timeout.Token);
             if (duringConfirmation is not null)
             {
                 // The readback must wait on the delete, which is itself waiting for our row lock.
