@@ -84,22 +84,44 @@ public sealed class SqlAcceptancePartitionSelectionTests : IDisposable
         Assert.False(File.Exists(Path.Combine(folder, "partition-receipt.json")));
     }
 
-    [Theory]
-    [InlineData(false)] [InlineData(true)]
-    public async Task MissingOrFailedSelectedCallsCannotProduceACompletionReceipt(bool fail)
+    [Fact]
+    public async Task MissingSelectedCallsCannotProduceACompletionReceipt()
     {
         var run = SqlAcceptancePartition.Parse(["--ci-partition", "0", "2"], manifest);
-        foreach (var id in Ids)
-        {
-            if (id == "second")
-            {
-                if (fail) await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                    run.RunAsync(id, () => Task.FromException(new InvalidOperationException("Synthetic unit failure"))));
-            }
-            else await run.RunAsync(id, () => Task.CompletedTask);
-        }
+        foreach (var id in Ids.Where(id => id != "second")) await run.RunAsync(id, () => Task.CompletedTask);
         await Assert.ThrowsAsync<InvalidOperationException>(() => run.CompleteAsync(folder));
         Assert.False(File.Exists(Path.Combine(folder, "partition-receipt.json")));
+    }
+
+    [Fact]
+    public async Task PartitionReportsAllFailuresInOrderAndStillRunsLaterCasesWithoutIssuingAReceipt()
+    {
+        var run = SqlAcceptancePartition.Parse(["--ci-partition", "1", "2"], manifest);
+        var attempts = new List<string>();
+        var cleaned = new List<string>();
+        foreach (var id in Ids)
+            await run.RunAsync(id, () => {
+                attempts.Add(id);
+                if (id == "core-opening") throw new InvalidOperationException(id);
+                return id == "first" ? Task.FromException(new InvalidOperationException(id)) : Task.CompletedTask;
+            }, () => { cleaned.Add(id); return Task.CompletedTask; });
+        Assert.Equal(["core-opening", "first", "fourth"], attempts);
+        Assert.Equal(attempts, cleaned);
+        Assert.Equal(["core-opening", "first"], await run.CompleteAsync(folder));
+        Assert.False(File.Exists(Path.Combine(folder, "partition-receipt.json")));
+    }
+
+    [Fact]
+    public async Task CleanupAndInfrastructureFailuresStopThePartitionImmediately()
+    {
+        var run = SqlAcceptancePartition.Parse(["--ci-partition", "0", "2"], manifest);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => run.RunAsync("second",
+            () => Task.CompletedTask, () => throw new InvalidOperationException("cleanup")));
+        var broken = SqlAcceptancePartition.Parse(["--ci-partition", "0", "2"], manifest);
+        await Assert.ThrowsAsync<IOException>(() => broken.RunAsync("second", () => throw new IOException()));
+        var scoped = SqlAcceptancePartition.Parse([], manifest);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => scoped.RunAsync("core-opening",
+            () => throw new InvalidOperationException("scoped")));
     }
 
     [Theory]
