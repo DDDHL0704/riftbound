@@ -148,7 +148,7 @@ export class PaperCard {
 }
 
 type Burning = {
-  /** Seconds until it catches fire, and how long it burns. */
+  /** Seconds until it catches fire (Infinity: once it is hit), and how long it burns. */
   wait: number;
   lasts: number;
   /** Where it is lit, in shares of its width and height. */
@@ -197,6 +197,7 @@ export class Burn implements Effect {
   /** The way of the blow that lit it: the card gives way. */
   hit(dx: number, dy: number) {
     this.blow = [dx, dy];
+    if (this.begun === Infinity) this.begun = this.scene.layer.now;
   }
 
   frame(now: number, layer: Layer) {

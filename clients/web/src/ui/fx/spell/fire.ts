@@ -49,11 +49,12 @@ void main() {
 
 /** A ball of fire. */
 class Fireball extends Thrown {
-  private air: Haze;
+  /** The air over a small one stays as it is. */
+  private air: Haze | null;
 
-  constructor(scene: Scene, from: Box) {
-    super(scene, from, FLIGHT);
-    this.air = new Haze(scene.cards, scene.layer);
+  constructor(scene: Scene, from: Box, slight?: boolean) {
+    super(scene, from, FLIGHT, slight);
+    this.air = slight ? null : new Haze(scene.cards, scene.layer);
   }
 
   protected show(layer: Layer, flight: Flying) {
@@ -62,7 +63,7 @@ class Fireball extends Thrown {
     const flying = f > 0;
     const [dx, dy] = [at.x - last.x, at.y - last.y];
 
-    this.air.show(at.x - dx * 1.5, at.y - dy * 1.5 - (flying ? 0 : r), r * 11, r * 11, now, grown * weak);
+    this.air?.show(at.x - dx * 1.5, at.y - dy * 1.5 - (flying ? 0 : r), r * 11, r * 11, now, grown * weak);
 
     const angle = flying && step > 0.5 ? Math.atan2(dy, dx) : -Math.PI / 2;
     const tail = flying ? mix(2.2, 6.5, clamp(f * 1.4)) : 2;
@@ -95,7 +96,7 @@ class Fireball extends Thrown {
   }
 
   end() {
-    this.air.remove();
+    this.air?.remove();
   }
 
   private ball(layer: Layer, x: number, y: number, long: number, size: number, tail: number, angle: number, shift: number, heat: number) {
@@ -107,14 +108,20 @@ class Fireball extends Thrown {
 class Blast implements Effect {
   private begun: number;
   private seed = Math.random();
-  private at: Box;
 
-  constructor({ layer }: Scene, { at, dx, dy }: Struck) {
-    this.at = at;
+  constructor(
+    { layer }: Scene,
+    private struck: Struck,
+  ) {
     this.begun = layer.now;
-    const { x, y, w } = at;
+    const { at, dx, dy, size } = struck;
+    const { x, y } = at;
+    const w = at.w * size;
     const k = w / 100;
-    times(120, (i) => {
+    // A smaller one has less of everything, and as much of each as of the others.
+    const step = 1 / size ** 2;
+    times(Math.round(120 / step), (n) => {
+      const i = Math.floor(n * step);
       // More of it goes on the way the ball was going.
       const a = rand(0, Math.PI * 2);
       const speed = rand(150, 900) * k;
@@ -123,7 +130,7 @@ class Blast implements Effect {
       else if (i < 104) layer.speck({ kind: "ember", x, y, vx: vx * 0.5, vy: vy * 0.5 - 50, drag: 2, fall: -30, life: rand(0.8, 1.8), size: rand(4, 9) * k, grown: 3, tint: EMBER, stray: 26 });
       else layer.speck({ kind: "fire", x: x + Math.cos(a) * w * 0.2, y: y + Math.sin(a) * w * 0.2, vx: vx * 0.42, vy: vy * 0.42 - 30, drag: 3.6, fall: -120, life: rand(0.35, 0.7), size: rand(18, 34) * k, grown: rand(8, 18) * k, tint: [0.3, 0.3, 0.3] });
     });
-    times(12, () => {
+    times(Math.round(12 / step), () => {
       const a = rand(0, Math.PI * 2);
       layer.speck({ kind: "smoke", x: x + Math.cos(a) * w * 0.3, y: y + Math.sin(a) * w * 0.3, vx: Math.cos(a) * 90 * k, vy: Math.sin(a) * 70 * k - 40, drag: 2.2, fall: -40, wait: rand(0.08, 0.25), life: rand(0.8, 1.4), size: 24 * k, grown: rand(60, 95) * k, tint: [0.07, 0.055, 0.06] });
     });
@@ -131,11 +138,13 @@ class Blast implements Effect {
 
   frame(now: number, layer: Layer) {
     const t = now - this.begun;
-    const { x, y, w } = this.at;
-    const glow = Math.exp(-t * 5.5);
+    const { at, size } = this.struck;
+    const { x, y } = at;
+    const w = at.w * size;
+    const glow = Math.exp(-t * 5.5) * size;
     layer.draw("light", x, y, [w * 5, w * 5], { uColor: [0.55 * glow, 0.21 * glow, 0.05 * glow], uReach: w * 5 });
     if (t < 0.8) layer.draw("boom", x, y, [w * 1.55, w * 1.55], { uReach: w * 1.55, uAge: t / 0.8, uSeed: this.seed });
-    if (t < 0.5) layer.draw("ring", x, y, [w * 2.7, w * 2.7], { uColor: [1.2, 0.62, 0.24], uReach: w * 2.7, uAge: t / 0.5, uStart: 0.1, uCard: [0, 0], uCardTurn: 0, uSeed: this.seed });
+    if (t < 0.5) layer.draw("ring", x, y, [w * 2.7, w * 2.7], { uColor: [1.2 * size, 0.62 * size, 0.24 * size], uReach: w * 2.7, uAge: t / 0.5, uStart: 0.1, uCard: [0, 0], uCardTurn: 0, uSeed: this.seed });
     return t < 1;
   }
 }
@@ -153,7 +162,7 @@ const blast = (scene: Scene, struck: Struck) => new Blast(scene, struck);
 export const FIRE: Magic = {
   flight: FLIGHT,
   jolt: 7,
-  gather: (scene, from) => new Fireball(scene, from),
+  gather: (scene, from, slight) => new Fireball(scene, from, slight),
   spend: (scene, card) => new Burn(scene, card, { wait: 0, lasts: 0.5, lit: [0.5, 0], lift: card.box.w * 0.5 }),
   strike: { ...gentle(GLOW, "ember"), harm: blast, banish: blast },
   // Lit where the ball comes in, which is from the caster's side.

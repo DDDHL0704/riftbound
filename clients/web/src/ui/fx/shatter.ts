@@ -24,7 +24,7 @@ type Piece = {
   life: number;
 };
 type Breaking = {
-  /** Seconds until it is hit. */
+  /** Seconds until it is hit, Infinity where only the blow tells. */
   wait: number;
   /** Until then it runs so far at those who hit it, upwards if this is below 0. */
   leap?: number;
@@ -88,10 +88,11 @@ export class Shatter implements Effect {
   private blow: [number, number] = [0, 0];
 
   constructor(
-    { layer, cards }: Scene,
+    private scene: Scene,
     private card: Remains,
     private how: Breaking,
   ) {
+    const { layer, cards } = scene;
     this.begun = layer.now + how.wait;
     this.crack = how.crack ?? 0.1;
     const { box, marks } = card;
@@ -163,6 +164,7 @@ export class Shatter implements Effect {
   /** The way of the blow that breaks it: the pieces go on with it. */
   hit(dx: number, dy: number) {
     this.blow = [dx, dy];
+    if (this.begun === Infinity) this.begun = this.scene.layer.now;
   }
 
   frame(now: number, layer: Layer) {

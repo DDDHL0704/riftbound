@@ -4,7 +4,7 @@ import { clamp, rand, times, type Box, type Scene } from "../kit";
 import type { Effect, Layer, Rgb } from "../layer";
 import type { Remains } from "../remains";
 import { HEAD } from "../shaders";
-import { Bless, extent, flare, gentle } from "./landing";
+import { Bless, dimmed, extent, flare, gentle } from "./landing";
 import type { Magic, Struck } from "./magic";
 import { gathers, Thrown, type Flying } from "./thrown";
 
@@ -44,21 +44,24 @@ void main() {
 
 const GOLD: Rgb = [1.5, 1.08, 0.36];
 
-/** Light that gathers to a small sun; let go, it rises, and a shaft of it falls on the target. */
+/** Light that gathers to a small sun; let go, it rises, and a shaft of it falls on the target. That of an ability flies there itself. */
 class Dawn extends Thrown {
-  constructor(scene: Scene, from: Box) {
-    super(scene, from, FLIGHT);
+  constructor(scene: Scene, from: Box, slight?: boolean) {
+    super(scene, from, FLIGHT, slight);
   }
 
   protected show(layer: Layer, flight: Flying) {
     const { t, f, grown, weak } = flight;
     const { r } = this;
     const flying = f > 0;
-    const at = flying ? { x: this.home.x, y: this.home.y - (f * f * 6 + f) * r } : flight.at;
-    const power = grown * weak * (flying ? 1 - f : 1);
+    const rises = flying && !this.slight;
+    const at = rises ? { x: this.home.x, y: this.home.y - (f * f * 6 + f) * r } : flight.at;
+    const power = grown * weak * (rises ? 1 - f : 1);
     flare(layer, { ...at, w: r, turn: 0 }, GOLD, 0.17 * power, 13);
     layer.draw("sun", at.x, at.y, [r * 3.4, r * 3.4], { uColor: GOLD, uSize: r * 0.8 * grown * (1 + 0.05 * Math.sin(t * 5)), uPower: power, uSeed: this.seed });
-    if (!flying)
+    if (this.slight)
+      times(3, () => layer.speck({ kind: Math.random() < 0.5 ? "glint" : "ember", x: at.x + rand(-0.5, 0.5) * r, y: at.y + rand(-0.5, 0.5) * r, vx: rand(-30, 30), vy: rand(-30, 30), drag: 1.4, life: rand(0.25, 0.55), size: rand(3, 8), grown: 2, tint: GOLD }));
+    else if (!flying)
       times(gathers(flight) ? 3 : 1, () => {
         const a = rand(0, Math.PI * 2);
         const far = rand(2, 4.4) * r;
@@ -87,7 +90,7 @@ class Judgement implements Effect {
   ) {
     this.begun = layer.now;
     const { x, y, w } = struck.at;
-    const k = w / 100;
+    const k = (w * struck.size) / 100;
     times(Math.round((struck.deed === "harm" ? 64 : 34) * struck.share), (i) => {
       const a = rand(0, Math.PI * 2);
       const speed = rand(140, 760) * k;
@@ -97,16 +100,17 @@ class Judgement implements Effect {
 
   frame(now: number, layer: Layer) {
     const t = now - this.begun;
-    const { at, deed, gone, share } = this.struck;
-    const { x, y, w } = at;
+    const { at, deed, gone, share, size } = this.struck;
+    const { x, y } = at;
+    const w = at.w * size;
     const k = w / 100;
     const strong = (deed === "harm" ? 1 : 0.6) * share;
     const left = 1 - clamp((t - 0.12) / 0.62);
     flare(layer, at, GOLD, 0.26 * strong * Math.exp(-t * 4.5));
-    if (left > 0) shaft(layer, at, 1.1, (1.25 * strong * left) ** 1.2, 0.62 * (0.55 + 0.45 * left), this.seed);
+    if (left > 0 && size === 1) shaft(layer, at, 1.1, (1.25 * strong * left) ** 1.2, 0.62 * (0.55 + 0.45 * left), this.seed);
     if (t < 0.5) layer.draw("ring", x, y, [w * 2.6, w * 2.6], { uColor: GOLD.map((c) => c * share), uReach: w * 2.6, uAge: t / 0.5, uStart: 0.1, uCard: [0, 0], uCardTurn: 0, uSeed: this.seed });
     const half = extent(at);
-    layer.draw("shine", x, y, [half[0] + 40, half[1] + 40], { uColor: GOLD, uCard: half, uRound: w * 0.05, uRim: strong * Math.exp(-t * (gone ? 9 : 3.4)), uGleam: 0, uFlash: 0.6 * strong * Math.exp(-t * 10) });
+    layer.draw("shine", x, y, [half[0] + 40, half[1] + 40], { uColor: GOLD, uCard: half, uRound: at.w * 0.05, uRim: strong * Math.exp(-t * (gone ? 9 : 3.4)), uGleam: 0, uFlash: 0.6 * strong * Math.exp(-t * 10) });
     if (t < 0.5) times(2, () => layer.speck({ kind: Math.random() < 0.5 ? "glint" : "ember", x: x + rand(-0.6, 0.6) * w, y: y + rand(-0.8, 0.8) * w, vx: rand(-14, 14) * k, vy: rand(20, 80) * k, drag: 0.8, life: rand(0.6, 1.1), size: rand(4, 9) * k, grown: 2, tint: GOLD, stray: 10 }));
     return t < 0.95;
   }
@@ -141,8 +145,8 @@ const judgement = (scene: Scene, struck: Struck) => new Judgement(scene, struck)
 export const HOLY: Magic = {
   flight: FLIGHT,
   jolt: 6,
-  gather: (scene, from) => new Dawn(scene, from),
+  gather: (scene, from, slight) => new Dawn(scene, from, slight),
   spend: (scene, card) => ascend(scene, card, 0, 0.5),
-  strike: { ...gentle(GOLD, "ember"), harm: judgement, banish: judgement, help: (scene, { at }) => new Grace(scene, at, GOLD, "ember") },
+  strike: { ...gentle(GOLD, "ember"), harm: judgement, banish: judgement, help: (scene, struck) => (struck.size < 1 ? new Bless(scene, struck.at, dimmed(GOLD, struck), "ember") : new Grace(scene, struck.at, GOLD, "ember")) },
   slay: (scene, card, { wait, over }) => ascend(scene, card, wait, 0.85, over),
 };

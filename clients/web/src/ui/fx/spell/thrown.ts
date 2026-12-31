@@ -7,6 +7,10 @@ const PATIENCE = 1.5;
 /** How long it takes to go out. */
 const OUT = 0.3;
 
+/** That of an ability is so much smaller, and so much quicker, but never too quick to be seen. */
+const SLIGHT = 0.6;
+export const slightFlight = (flight: number) => Math.max(flight * 0.55, 0.12);
+
 type Point = { x: number; y: number };
 /** One frame of it: `t` seconds old, `f` from 0 to 1 on its way. */
 export type Flying = {
@@ -22,7 +26,10 @@ export type Flying = {
   weak: number;
 };
 
-/** What gathers over the card a spell was cast from, waits for that to resolve and flies at its target. */
+/**
+ * What gathers over the card a spell was cast from, waits for that to resolve and flies at its target. `slight`: that of an
+ * ability, which does not gather and comes straight out of its card.
+ */
 export abstract class Thrown implements Effect {
   protected seed = Math.random();
   /** Its size. */
@@ -41,10 +48,18 @@ export abstract class Thrown implements Effect {
     protected scene: Scene,
     from: Box,
     private flight: number,
+    protected slight = false,
   ) {
     this.begun = scene.layer.now;
     this.left = this.begun + PATIENCE;
     this.r = Math.max(from.w, 84) * 0.3;
+    if (slight) {
+      this.begun -= GATHER;
+      this.r *= SLIGHT;
+      this.flight = slightFlight(flight);
+      this.home = { x: from.x, y: from.y };
+      return;
+    }
     // Over the card, towards the table.
     const up = from.y > window.innerHeight / 2 ? -1 : 1;
     this.home = { x: from.x, y: from.y + up * (from.w * RATIO * 0.5 + this.r * 1.7) };

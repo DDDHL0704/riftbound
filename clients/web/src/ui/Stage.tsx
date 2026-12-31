@@ -60,7 +60,7 @@ export const lastMarks = (marks: Mark[]) => marks.filter((m) => !marks.some((lat
 /** A unit where it stands on the table, and not the same card in a hand or on a pile. */
 export const unitOn = (id: unknown) => {
   const el = byOid(id);
-  return el?.matches(".obj") ? el : null;
+  return el?.matches(".obj") && !el.closest(".hand__card") ? el : null;
 };
 
 const flashes = new WeakMap<Element, Map<string, number>>();
@@ -97,7 +97,10 @@ export function Stage({ meId }: { meId: string }) {
       return [mark];
     };
     const unhear = onTold((event) => stamp(taken(event)));
-    const unwipe = onWipe(() => setMarks((cur) => (cur.length ? [] : cur)));
+    const unwipe = onWipe(() => {
+      setMarks((cur) => (cur.length ? [] : cur));
+      setBolts((cur) => (cur.length ? [] : cur));
+    });
     // Measured in the store listener, before React renders the snapshot that moves the cards.
     const unsubscribe = client.subscribe(() => {
       const fresh = client.state.eventBatches.filter((b) => b.seq > lastSeq);
@@ -107,11 +110,13 @@ export function Stage({ meId }: { meId: string }) {
       const nextMarks: Mark[] = [];
       // A spell gathers where it was cast and flies when it resolves (fx/spell).
       const fires = fresh.flatMap((b) => claim(b, meId).cast);
+      // As one of an ability does (fx/skill).
+      const aimed = (e: GameEvent) => fresh.some((b) => claim(b, meId).aimed.has(e));
       for (const e of fresh.flatMap((b) => b.events.filter((e) => !claim(b, meId).told.has(e)))) {
         const p = e.payload ?? {};
         if (e.kind === "STACK_ITEM_ADDED") {
           const targets = (Array.isArray(p.targetObjectIds) ? p.targetObjectIds : p.targetObjectId ? [p.targetObjectId] : []) as string[];
-          if (!targets.length || fires.some((c) => c.id === p.sourceObjectId)) continue;
+          if (!targets.length || fires.some((c) => c.id === p.sourceObjectId) || aimed(e)) continue;
           const mine = p.controllerId === meId;
           // A spell from the opponent's hidden hand starts from their side of the table.
           const from = centre(byOid(p.sourceObjectId)) ?? centre(document.querySelector(mine ? ".hand" : ".opp-hand"));
@@ -242,8 +247,8 @@ type FlightsProps = {
   quiet?: boolean;
 };
 
-/** What one step gives to show: cards that go somewhere, units that changed where they stand, and the table around them. */
-type Step = { leaving: Leaving[]; changes: UnitChange[]; table: TableChange; chain: Pos | null };
+/** What one step gives to show: cards that go somewhere, units that changed where they stand (`lit`: the layer has a light of its own there), and the table around them. */
+type Step = { leaving: Leaving[]; changes: UnitChange[]; lit: Set<string>; table: TableChange; chain: Pos | null };
 /** A card that breaks apart on the chain. */
 type Broken = Pos & { id: number; cardNo?: string; wait: number; ends: number };
 
@@ -274,7 +279,7 @@ export class Flights extends Component<FlightsProps, { flying: Flying[]; broken:
     // The layer has a ring of its own for a legend (fx/legend).
     if (fresh.some((b) => claim(b, meId).any)) table.legends = [];
     // Nothing is drawn in a background tab, but it is heard, as is all else that happens there.
-    if (document.hidden) return { leaving: [], changes: [], table, chain: null };
+    if (document.hidden) return { leaving: [], changes: [], lit: new Set(), table, chain: null };
     const leaving = planFlights(prev.snapshot, snapshot, events, meId).flatMap((flight) => {
       const el = standing(flight.from);
       const start = el && boxOf(el);
@@ -282,13 +287,14 @@ export class Flights extends Component<FlightsProps, { flying: Flying[]; broken:
     });
     // A replay and a watcher's table have no chain to point at: there it is the middle of the table.
     const chain = table.countered.length ? centre(document.querySelector(".chainchip__pile") ?? document.querySelector(".fields")) : null;
-    return { leaving, changes: planChanges(prev.snapshot, snapshot, events), table, chain };
+    const lit = new Set(fresh.flatMap((b) => claim(b, meId).acts.map((act) => act.target)));
+    return { leaving, changes: planChanges(prev.snapshot, snapshot, events), lit, table, chain };
   }
 
   componentDidUpdate(_prev: FlightsProps, _state: unknown, step: Step | "jump" | null) {
     if (step === "jump") return this.clear();
     if (step?.leaving.length) this.launch(step.leaving);
-    if (step?.changes.length) showChanges(step.changes, step.leaving);
+    if (step?.changes.length) showChanges(step);
     if (step) this.showTable(step);
   }
 
@@ -410,16 +416,16 @@ const LIGHTS = ["fx-might", "fx-stun", "fx-boon", "fx-legend"];
 
 /**
  * A unit's might goes up or down, or it is stunned or given a boon: shown on the unit itself (stage.css, .fx-might and
- * on), and on one that gear flies to when that has landed.
+ * on), and on one that gear flies to when that has landed. Where the layer has its light only the number and the mark are.
  */
-function showChanges(changes: UnitChange[], leaving: Leaving[]) {
+function showChanges({ changes, leaving, lit }: Step) {
   if (motionSpeed() === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const geared = new Map(leaving.map((f, i) => [f.to.at === "card" && byOid(f.to.id)?.parentElement?.closest("[data-oid]"), flightDelay(i, leaving.length) + flightTime(f)]));
   changes.forEach((c, i) => {
     const unit = byOid(c.id);
     if (!unit) return;
     const wait = Math.max(flightDelay(i, changes.length), geared.get(unit) ?? 0);
-    const show = (cls: string, style?: Record<string, string>) => flash(unit, cls, wait * 1000 + 700, { "--after": `${wait}s`, ...style });
+    const show = (cls: string, style?: Record<string, string>) => flash(unit, cls, wait * 1000 + 700, { "--after": `${wait}s`, "--glow": lit.has(c.id) ? "none" : '""', ...style });
     if (c.might) show("fx-might", { "--by": `"${c.might > 0 ? "+" : "−"}${Math.abs(c.might)}"`, "--tone": `var(--might-${c.might > 0 ? "up" : "down"})` });
     if (c.stunned) show("fx-stun");
     if (c.boon) show("fx-boon");
