@@ -16349,17 +16349,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 events.AddRange(controlResult.Events);
             }
 
-            var shouldAdvanceNextBattlefieldTask = completedBattlefieldObjectIds.Any(battlefieldObjectId =>
-                !nextState.PendingTaskQueue.Tasks.Any(task =>
-                    string.Equals(task.Kind, "START_BATTLE", StringComparison.Ordinal)
-                    && string.Equals(task.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal)));
-            if (shouldAdvanceNextBattlefieldTask)
-            {
-                var taskAdvance = AdvancePendingBattlefieldTasksAfterStateChange(nextState, intent.PlayerId, state);
-                nextState = taskAdvance.State;
-                events.AddRange(taskAdvance.Events);
-            }
-            else if (TryResolveStartBattleTask(nextState, completedBattlefieldObjectIds, out var startBattleTask))
+            // CN 331.1, 323.11–12. Conquest observers are still being collected.
+            // StartDuelAfterChain can open the next field once the chain is empty.
+            if (TryResolveStartBattleTask(nextState, completedBattlefieldObjectIds, out var startBattleTask))
             {
                 var battleTaskPlayerId = startBattleTask.PlayerId?.Trim() ?? string.Empty;
                 var battlePromptState = nextState with { ActivePlayerId = battleTaskPlayerId };
@@ -16666,7 +16658,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var state = result.State;
         if (!result.Accepted || state.TimingState != TimingStates.NeutralOpen || IsChainUnfinished(state)
             || state.EndStep is null && !IsChainUnfinished(before)
-                && result.Events.All(e => e.Kind is not ("TRIGGER_NOT_CONFIRMED" or "BATTLE_CLOSED"))) return null;
+                && result.Events.All(e => e.Kind is not ("TRIGGER_NOT_CONFIRMED" or "BATTLE_CLOSED" or "SPELL_DUEL_CLOSED"))) return null;
         var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, playerId, before);
         return advance.State == state ? null : result with
         {
