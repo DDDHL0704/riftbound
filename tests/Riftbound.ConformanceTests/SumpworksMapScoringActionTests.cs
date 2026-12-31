@@ -36,6 +36,31 @@ public sealed class SumpworksMapScoringActionTests
     {
         var game = new Driver(WithMap(RadGearTestPosition.Create(), owner: stolen ? "P1" : "P2")); await Conquer(game);
         Assert.Equal(1, game.State.PlayerScores["P1"]); Assert.Empty(game.State.PlayerZones["P2"].Hand); await Draw(game);
+        Assert.False(game.State.SpellDuelState.IsActive);
+        Assert.Null(game.State.FocusPlayerId);
+        Assert.Equal(TimingStates.NeutralOpen, game.State.TimingState);
+        Assert.Single(game.Events(), e => e.Event.Kind == "SPELL_DUEL_CLOSED");
+        await game.Act("P1", new EndTurnCommand());
+    }
+
+    [Fact]
+    public async Task OnlyTheTriggerBeforeConquestReturnsFocusToTheDuel()
+    {
+        var state = RadGearTestPosition.PutUnitInBase(RadGearTestPosition.Create(), "ORACLE", "RAD·053/167", "P1");
+        var game = new Driver(WithMap(state));
+        await game.Act("P1", new MoveUnitCommand("ORACLE", "BASE", "BATTLEFIELD:OTHER"));
+        await game.Top();
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+        Assert.Equal("P1", game.State.FocusPlayerId);
+
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+        Assert.False(game.State.SpellDuelState.IsActive);
+        Assert.Equal("P2", game.State.PriorityPlayerId);
+        await Draw(game);
+        Assert.Equal(PromptTypes.MainAction, game.PromptFor("P1").View?.Type);
+        Assert.DoesNotContain(CommandTypes.PassFocus, game.PromptFor("P1").EnabledActions());
     }
 
     [Fact]

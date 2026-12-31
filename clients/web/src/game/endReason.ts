@@ -5,6 +5,12 @@ import type { GameEvent, Snapshot } from "./types";
 /** Whether the game is over. A tournament's may end with no winner: neither player got ready in time, or both dropped out. */
 export const gameOver = (snapshot: Snapshot) => snapshot.timing.roomStatus === "FINISHED";
 
+/** Whether a best of three goes on after this game. */
+export const matchContinues = ({ series }: Snapshot) => Boolean(series && series.bestOf > 1 && series.phase !== "finished");
+
+/** Whether the whole match is over: nobody has anything left to come back to. */
+export const matchOver = (snapshot: Snapshot) => gameOver(snapshot) && !matchContinues(snapshot);
+
 /** What a player did who was given the loss (TournamentGameLossDecision, RankedFinishReasons). */
 const LOST_BY: Record<string, string> = {
   GAME_LOSS: "被判本局负",

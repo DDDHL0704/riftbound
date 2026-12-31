@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -86,7 +87,7 @@ public sealed partial class RejectedCommandCacheRecoveryTests
         var entry = run.JournalEntries[^1];
         using var command = new NpgsqlCommand();
         typeof(PostgresMatchJournal).GetMethod("AddCommandPayload", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [command, entry]);
-        var payload = Assert.IsType<string>(command.Parameters["payload"].Value);
+        var payload = Encoding.UTF8.GetString(Assert.IsType<byte[]>(command.Parameters["payload"].Value));
         using var doc = JsonDocument.Parse(payload);
         Assert.True(doc.RootElement.TryGetProperty("errorCode", out var code));
         Assert.Equal(entry.ErrorCode, code.ValueKind == JsonValueKind.Null ? null : code.GetString());
@@ -122,7 +123,7 @@ public sealed partial class RejectedCommandCacheRecoveryTests
             using var command = new NpgsqlCommand();
             typeof(PostgresMatchJournal).GetMethod("AddCommandPayload", BindingFlags.NonPublic | BindingFlags.Static)!
                 .Invoke(null, [command, recorded]);
-            var actualPayload = Assert.IsType<string>(command.Parameters["payload"].Value);
+            var actualPayload = Encoding.UTF8.GetString(Assert.IsType<byte[]>(command.Parameters["payload"].Value));
             var payload = actualPayload;
             if (recorded.RawCommand is not null && variant != "actual")
             {

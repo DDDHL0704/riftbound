@@ -136,6 +136,36 @@ public sealed class MatchRewindTests
         Assert.Equal(repeat.ServerTick, session.SnapshotFor(actor).Tick);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetryRebuildsBothSeatViewsFromTheOriginalStep(bool rewind)
+    {
+        var session = new MatchSession("retry-views", new CoreRuleEngine(), NoopMatchJournal.Instance,
+            NoopMatchPlayerStore.Instance, Room with { RewindAllowed = rewind }, TimeProvider.System);
+        var actor = (await OpenConstructed(session)).State.ActivePlayerId;
+        Accepted(await Send(session, actor, "stop", new SetStopAtEveryWindowCommand(true)));
+        var keep = new MulliganCommand([]);
+        var first = Accepted(await Send(session, actor, "keep", keep));
+        Assert.Equal(first with { IsDuplicate = true }, await Send(session, actor, "keep", keep));
+        Assert.True(first.Prompts[actor].StopAtEveryWindow);
+        Assert.NotNull(first.Snapshots[actor].Clock);
+        Accepted(await Send(session, actor, "resume", new SetStopAtEveryWindowCommand(false)));
+        var next = Accepted(await Send(session, Other(actor), "other-keep", keep));
+
+        var retry = Accepted(await Send(session, actor, "keep", keep));
+        Assert.True(retry.IsDuplicate);
+        Assert.Equal(first.ServerTick, retry.ServerTick);
+        Assert.Equal(next.ServerTick, session.SnapshotFor(actor).Tick);
+        Assert.Equal(first.Snapshots.Count, retry.Snapshots.Count);
+        Assert.Equal(first.Prompts.Count, retry.Prompts.Count);
+        Assert.NotSame(first.Snapshots[actor], retry.Snapshots[actor]);
+        Assert.NotSame(first.Prompts[actor], retry.Prompts[actor]);
+        Assert.Equal(MatchStateHasher.HashValue(first.Snapshots), MatchStateHasher.HashValue(retry.Snapshots));
+        Assert.Equal(MatchStateHasher.HashValue(first.Prompts), MatchStateHasher.HashValue(retry.Prompts));
+        Assert.Equal(MatchStateHasher.HashValue(first.EventMessages), MatchStateHasher.HashValue(retry.EventMessages));
+    }
+
     [Fact]
     public async Task OrdinarySettlementReusesPromptsBeforeApplyingTheRewindProjection()
     {
@@ -610,10 +640,58 @@ public sealed class MatchRewindTests
         Assert.Equal(7, final.Seq);
     }
 
-    private static async Task<ResolutionResult> OpenConstructed(IMatchSession session)
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RewindRestoresTheSelectedTurnsDrawsAndChampionPlay(bool beforePlay)
+    {
+        var journal = new SealedSubmittedOpeningTests.Journal();
+        var players = new PlayerStore();
+        var engine = new CoreRuleEngine();
+        IMatchSession room = new MatchSession("rewind-turn-history", engine, journal, players, Room);
+        var actor = (await OpenConstructed(room, "lillia-lowcurve")).State.ActivePlayerId;
+        var other = Other(actor);
+        async Task<ResolutionResult> Act(string player, string id, GameCommand command)
+            => Accepted(await Send(room, player, id, command, room.PromptFor(player)));
+
+        await Act(actor, "keep", new MulliganCommand([]));
+        await Act(other, "keep", new MulliganCommand([]));
+        await Act(actor, "end-first", new EndTurnCommand());
+        var opening = (await Act(other, "end-other", new EndTurnCommand())).State;
+        var id = Assert.Single(opening.PlayerZones[actor].ChampionZone);
+        var costs = opening.PlayerZones[actor].Base.Where(i => opening.CardObjects[i].Tags.Contains(CardObjectTags.RuneCard)
+            && !opening.CardObjects[i].IsExhausted).Take(3).Select(i => $"TAP_RUNE:{i}").ToArray();
+        var play = new PlayCardCommand(id, "UNL-082/219", [], Destination: "BASE", OptionalCosts: costs);
+        var played = await Act(actor, "champion", play);
+        Assert.Equal(id, Assert.Single(played.State.CardPlays.Resolved).Source.ObjectId);
+        var ended = await Act(actor, "end", new EndTurnCommand());
+        Assert.Empty(ended.State.CardPlays.Resolved);
+        Assert.Equal(1, ended.State.DrawLedger.Counts[other]);
+
+        var target = (beforePlay ? played : ended).Snapshots[actor].LastRewindTargetStep!.Value;
+        var request = await Request(room, other, "request", target);
+        room = await Recover(journal, players, engine);
+        var restored = (await Act(actor, "yes", new AcceptRewindCommand(request.RequestStep))).State;
+        Assert.Equal(opening.TurnNumber, restored.TurnNumber);
+        Assert.Equal(1, restored.DrawLedger.Counts[actor]);
+        Assert.Equal(0, restored.DrawLedger.Counts.GetValueOrDefault(other));
+        Assert.Equal(beforePlay ? 0 : 1, restored.CardPlays.Finalized.Count);
+        Assert.Equal(beforePlay ? 0 : 1, restored.CardPlays.Resolved.Count);
+        room = await Recover(journal, players, engine);
+        var resumed = beforePlay ? (await Act(actor, "play-again", play)).State : restored;
+        Assert.Equal(id, Assert.Single(resumed.CardPlays.Resolved).Source.ObjectId);
+        var next = await Act(actor, "end-again", new EndTurnCommand());
+        Assert.Empty(next.State.CardPlays.Finalized);
+        Assert.Empty(next.State.CardPlays.Resolved);
+        Assert.Equal(1, next.State.DrawLedger.Counts[other]);
+        await Recover(journal, players, engine);
+    }
+
+    private static async Task<ResolutionResult> OpenConstructed(IMatchSession session, string? deckId = null)
     {
         var catalog = await OfficialCardCatalog.LoadDefaultAsync();
-        var deck = PreconstructedDeckCatalog.Build(catalog).First().Decklist;
+        var decks = PreconstructedDeckCatalog.Build(catalog);
+        var deck = (deckId is null ? decks.First() : decks.Single(d => d.Id == deckId)).Decklist;
         foreach (var player in Players)
         {
             await session.EnsurePlayerAsync(player, default);

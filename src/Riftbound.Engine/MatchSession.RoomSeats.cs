@@ -122,9 +122,14 @@ public sealed partial class MatchSession
         }
     }
 
-    internal static void RequireAvailableSeat(int count, string status, bool eligibleForPools)
+    internal static void RequireSeatCapacity(int count)
     {
         if (count >= 2) throw new MatchSessionException(ErrorCodes.RoomFull, "房间已有两名玩家。");
+    }
+
+    internal static void RequireAvailableSeat(int count, string status, bool eligibleForPools)
+    {
+        RequireSeatCapacity(count);
         if (status is not (MatchStatuses.Empty or MatchStatuses.Seating))
             throw new MatchSessionException(ErrorCodes.PhaseNotAllowed, "对局开始后不能新增玩家席位。");
         if (!eligibleForPools)
@@ -132,16 +137,22 @@ public sealed partial class MatchSession
                 "复用卡池的房间仅供旧房间参与者加入。");
     }
 
-    private async ValueTask<(PlayerSessionDto Player, ResolutionResult? Transition)> RegisterPlayerAsync(
-        string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval = null,
-        RoomPassword? hostPassword = null, bool identityVerified = false)
+    internal static string RequireRosterMember(MatchSessionOptions options, string playerId)
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
         if (options.RankedPlayerIds is { } roster && !roster.Contains(normalizedPlayerId, StringComparer.Ordinal))
             throw new MatchSessionException(ErrorCodes.PlayerNotInRoom, "排位房间只允许配对的玩家加入。");
         if (options.PrivatePlayerIds is { } participants && !participants.Contains(normalizedPlayerId, StringComparer.Ordinal))
-            throw new MatchSessionException(ErrorCodes.PlayerNotInRoom, MatchMode == MatchModes.Tournament
+            throw new MatchSessionException(ErrorCodes.PlayerNotInRoom, options.Mode == MatchModes.Tournament
                 ? "赛事房间只允许该对阵的玩家入座。" : "邀请房间只允许受邀双方加入。");
+        return normalizedPlayerId;
+    }
+
+    private async ValueTask<(PlayerSessionDto Player, ResolutionResult? Transition)> RegisterPlayerAsync(
+        string playerId, CancellationToken cancellationToken, RoomJoinApproval? approval = null,
+        RoomPassword? hostPassword = null, bool identityVerified = false)
+    {
+        var normalizedPlayerId = RequireRosterMember(options, playerId);
         await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {

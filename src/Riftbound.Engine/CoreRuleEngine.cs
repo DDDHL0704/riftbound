@@ -21423,7 +21423,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
         else if (DamageDestructionSpec(behavior.CardNo) is { } damageDestructionSpec)
         {
-            if (damageDestructionSpec.Kind == TriggerKinds.SpellNextDamageOrInspiredDestroy && stackItem.PlayedAfterAnotherCardThisTurn)
+            // CN 158.2, 420.4.b, 812.1.c: the spell checks its controller's other
+            // confirmations when executing this instruction, including responses.
+            if (damageDestructionSpec.Kind == TriggerKinds.SpellNextDamageOrInspiredDestroy
+                && EncourageActive(state, stackItem.ControllerId, stackItem.SourceObjectId))
             {
                 var targets = stackItem.TargetObjectIds.Where(id => IsFieldObjectControlledByZonePlayer(playerZones, cardObjects, id)).ToHashSet();
                 var removal = ResolveFieldDestructions(state, playerZones, cardObjects, stackItem,

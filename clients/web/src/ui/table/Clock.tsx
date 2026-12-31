@@ -19,9 +19,14 @@ const stamp = (clock: MatchClock) => {
 const RESUME_MS = 1500;
 let command: { sentAt: number; answeredAt: number | null } | null = null;
 let wasPending = false;
+// Nobody knows here what a clock has done since the page's seat went away with its connection: all of them stand at that
+// moment, and go on from the figures that come back with the seat.
+let awaySince: number | null = null;
+const clockNow = () => awaySince ?? performance.now();
 client.subscribe(() => {
-  const { snapshot, pending } = client.getState();
+  const { snapshot, pending, restoring } = client.getState();
   const now = performance.now();
+  awaySince = restoring ? (awaySince ?? now) : null;
   if (pending && !wasPending) command = { sentAt: now, answeredAt: null };
   if (!pending && wasPending && command) command.answeredAt = now;
   wasPending = pending;
@@ -60,7 +65,7 @@ function useReading(clock: MatchClock | null | undefined) {
   }, [running]);
   const shown = useRef(new Map<string, number>());
   if (!clock) return null;
-  const now = performance.now();
+  const now = clockNow();
   const at = stamp(clock);
   return (key: string, base: number, on: boolean) => {
     const ms = base + (on ? Math.max(0, (key === client.getState().handle ? ownStop(clock, now) : now) - at) : 0);
@@ -95,13 +100,14 @@ export function PlayerTime({
   if (!read || !clock || !playerId || !(playerId in clock.playerElapsedMs)) return null;
   const on = clock.runningPlayerIds.includes(playerId);
   const used = read(playerId, clock.playerElapsedMs[playerId], on);
+  const runs = on && awaySince === null;
   const budget = ranked && playerId in ranked.totalRemainingMs ? ranked.totalRemainingMs[playerId] + clock.playerElapsedMs[playerId] : null;
   const left = budget === null ? null : budget - used;
   const text = clockText(left ?? used);
   const name = left === null ? label : label.replace("用时", "剩余时间");
   return (
     <span
-      className={`${className}${on ? " is-running" : ""}${left !== null && left < LOW_TOTAL_MS ? " is-low" : ""}`}
+      className={`${className}${runs ? " is-running" : ""}${left !== null && left < LOW_TOTAL_MS ? " is-low" : ""}`}
       role="timer"
       aria-label={`${name} ${text}`}
       title={name}
@@ -126,7 +132,7 @@ export function RankedWarning({ clock, ranked, me, opp }: { clock?: MatchClock |
     const id = window.setInterval(() => tick((n) => n + 1), 250);
     return () => window.clearInterval(id);
   }, [live]);
-  if (!clock || !ranked) return null;
+  if (!clock || !ranked || awaySince !== null) return null;
   const now = performance.now();
   const since = (playerId: string) => (playerId === client.getState().handle ? ownStop(clock, now) : now) - stamp(clock);
   const idle = (playerId: string | undefined) => {
@@ -160,7 +166,7 @@ export function MatchTime({ clock, className }: { clock?: MatchClock | null; cla
   if (!read || !clock) return null;
   const text = clockText(read("match", clock.matchElapsedMs, clock.matchRunning));
   return (
-    <span className={`${className}${clock.matchRunning ? " is-running" : ""}`} role="timer" aria-label={`整局用时 ${text}`} title="整局用时">
+    <span className={`${className}${clock.matchRunning && awaySince === null ? " is-running" : ""}`} role="timer" aria-label={`整局用时 ${text}`} title="整局用时">
       {text}
     </span>
   );

@@ -27,7 +27,14 @@ class DailyWorkflowTests(unittest.TestCase):
                 setup = blocks[job].split('      - uses: actions/setup-dotnet@', 1)[1].split('\n      - ', 1)[0]
                 with self.subTest(workflow=filename, job=job):
                     self.assertIn('DOTNET_INSTALL_DIR: ${{ runner.temp }}/' + install_dir, setup)
-                    self.assertIn('8.0.x', setup)
+                    if job == 'rule_suite':
+                        self.assertNotIn('8.0.x', setup)
+                        self.assertIn("if: steps.runner_sdk.outputs.matches != 'true'", setup)
+                        check = blocks[job].split('      - uses: actions/setup-dotnet@', 1)[0]
+                        self.assertIn('BUILD_SDK: ${{ needs.prepare.outputs.sdk }}', check)
+                        self.assertIn('if [ "$(dotnet --version)" = "$BUILD_SDK" ]; then', check)
+                    else:
+                        self.assertIn('8.0.x', setup)
                     self.assertIn('10.0.403' if job.endswith('prepare') else 'outputs.sdk }}', setup)
                     self.assertNotIn('10.0.x', setup)
 
@@ -40,6 +47,8 @@ class DailyWorkflowTests(unittest.TestCase):
 
     def test_complete_shards_share_preparation_and_the_derived_targeted_gate(self):
         text, jobs = self.workflow(), self.jobs()
+        self.assertEqual(['l2_required'], [job for job in jobs if 'sparse-checkout:' in jobs[job]])
+        self.assertIn('sparse-checkout: scripts\n', jobs['l2_required'])
         self.assertEqual({'prepare', 'rule_suite', 'web_client', 'l2_required'}, set(jobs))
         self.assertIn('name: L2 required', jobs['l2_required'])
         self.assertIn('needs: [prepare, rule_suite, web_client]', jobs['l2_required'])

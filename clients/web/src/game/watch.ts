@@ -29,6 +29,9 @@ export type Watch<F, E> = {
 /** The longest record a watch keeps; older lines drop off the top. */
 export const WATCH_EVENTS = 600;
 
+/** The most frames, each a whole board, held for an answer. With older ones dropped it leaves a gap, and the watch syncs once more. */
+export const WATCH_HELD = 60;
+
 export function startWatch<F, E>(): Watch<F, E> {
   return { watchId: null, seq: -1, frame: null, reset: true, events: [], held: [], syncing: false, over: [] };
 }
@@ -52,7 +55,7 @@ export function takeFrame<F, E>(
     if (watch.watchId === message.watchId && message.seq <= watch.seq) return release({ ...watch, syncing: false }, lines);
     return release({ ...watch, watchId: message.watchId, seq: message.seq, frame: message.frame, reset: true, events: lines(message.frame), syncing: false }, lines);
   }
-  if (watch.watchId === null || watch.syncing) return { watch: { ...watch, held: [...watch.held, message] }, sync: false };
+  if (watch.watchId === null || watch.syncing) return { watch: { ...watch, held: [...watch.held, message].slice(-WATCH_HELD) }, sync: false };
   return apply(watch, message, lines);
 }
 
