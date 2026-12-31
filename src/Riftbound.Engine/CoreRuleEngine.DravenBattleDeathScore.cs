@@ -7,6 +7,8 @@ namespace Riftbound.Engine;
 public sealed record DravenBattleDeathScoreContext(ObjectBinding Source, string CardNo, string ControllerId,
     string BattlefieldId, long DeathTick, string DeathId, string Role)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RuleTextInstanceBinding? Origin { get; init; }
     public string? OpponentId { get; init; }
 }
 
@@ -19,21 +21,26 @@ public sealed partial class CoreRuleEngine
     // replacement must not publish the prospective observation (CN 808.1.d.1).
     // Pass the actual mutable location frame, including any movement performed
     // earlier in the same parent; do not reconstruct locality from zone lists.
-    private static DravenBattleDeathScoreContext? CaptureDravenBattleDeathScore(MatchState state,
+    private static IReadOnlyList<DravenBattleDeathScoreContext> CaptureDravenBattleDeathScores(MatchState state,
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
         IReadOnlyDictionary<string, ObjectLocationState> locations, CardObjectState unit, string deathId, long deathTick)
     {
-        if (unit.CardNo is not ("SFD·148/221" or "SFD·148a/221") || !IsFaceUpNonStandbyUnit(unit)
+        if (!IsFaceUpNonStandbyUnit(unit)
             || !IsObjectOnField(zones, unit.ObjectId) || !IsInitialBattleDuel(state, out var battle)
             || !battle.InitialRolesEstablished
             || !locations.TryGetValue(unit.ObjectId, out var at) || at.Zone != "BATTLEFIELD"
             || at.BattlefieldObjectId != battle.BattlefieldId
             || !cards.TryGetValue(unit.ObjectId, out var current) || current.ObjectGeneration != unit.ObjectGeneration)
-            return null;
+            return [];
         var controller = EffectiveFieldControllerId(zones, unit.ObjectId, unit);
-        if (!state.Seats.ContainsKey(controller)) return null;
-        return new(new(unit.ObjectId, unit.ObjectGeneration), unit.CardNo!, controller, battle.BattlefieldId,
-            deathTick, deathId, controller == battle.InitialAttackingPlayerId ? "ATTACKER" : "DEFENDER");
+        if (!state.Seats.ContainsKey(controller)) return [];
+        // CN 383.2.c.3: capture all texts before the unit leaves and its armaments detach.
+        return AttachedRuleTextRules.Instances(zones, cards, unit)
+            .Where(text => IsDravenBattleWinScorePrinting(text.CardNo))
+            .Select(text => new DravenBattleDeathScoreContext(new(unit.ObjectId, unit.ObjectGeneration),
+                text.CardNo, controller, battle.BattlefieldId, deathTick, deathId,
+                controller == battle.InitialAttackingPlayerId ? "ATTACKER" : "DEFENDER") { Origin = text.Origin })
+            .ToArray();
     }
 
     // Shared recovery must authenticate this context against the original death,
@@ -46,8 +53,12 @@ public sealed partial class CoreRuleEngine
             && context.DeathTick > 0 && !string.IsNullOrWhiteSpace(context.DeathId)
             && context.Role is "ATTACKER" or "DEFENDER";
 
+    internal static string DravenBattleDeathTriggerId(DravenBattleDeathScoreContext context)
+        => $"draven-death-score-{context.DeathId}-{context.Source.ObjectId}"
+            + (context.Origin is null ? "" : "-" + MatchStateHasher.HashValue(context.Origin));
+
     private static TriggerQueueItemState BuildDravenBattleDeathScoreTrigger(DravenBattleDeathScoreContext context)
-        => new($"draven-death-score-{context.DeathId}-{context.Source.ObjectId}", context.ControllerId,
+        => new(DravenBattleDeathTriggerId(context), context.ControllerId,
             context.Source.ObjectId, DravenBattleDeathScoreEffect, "UNIT_DESTROYED")
         { SourceCardNo = context.CardNo, EnqueuedAtTick = context.DeathTick, DravenBattleDeathScore = context };
 
