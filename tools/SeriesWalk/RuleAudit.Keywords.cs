@@ -1,0 +1,157 @@
+using System.Text.RegularExpressions;
+using Riftbound.Contracts;
+using Riftbound.Engine;
+
+internal sealed partial class RuleAudit
+{
+    private readonly HashSet<string> seenCards = [], equipmentPlayed = [], usedSites = [], hasty = [], discarded = [];
+    private readonly List<(string Player,string Id)> confirmed = [];
+    private readonly Dictionary<string,int> conquests = [];
+    private readonly HashSet<string> playedHere = [], lostUnit = [];
+    private readonly HashSet<(string Id,long Generation,string Ability)> used = [];
+
+    private void ResetKeywords()
+    {
+        confirmed.Clear();
+        conquests.Clear();
+        playedHere.Clear();
+        lostUnit.Clear();
+        equipmentPlayed.Clear();
+        usedSites.Clear();
+        used.Clear();
+        hasty.Clear();
+        discarded.Clear();
+    }
+
+    private int Queued(string id, string effect) => events.Count(e => e.Kind == "TRIGGER_QUEUED"
+        && Text(e,"sourceObjectId") == id && Text(e,"effectKind") == effect);
+
+    private void Keywords()
+    {
+        foreach (var c in Board(after))
+            if (c.CardNo != null) seenCards.Add(c.CardNo);
+        // 315.1.b and 315.2.a.1 are different steps: ready triggers can
+        // suspend the start of the turn before ephemeral is due.
+        if ((Has("TURN_START_BEGAN") || before.TurnStartStep is "READY" or "START")
+            && after.TurnStartStep is not ("READY" or "START") && after.Status == MatchStatuses.InProgress)
+        {
+            foreach (var c in Board(after).Where(c => c.ControllerId == after.TurnPlayerId && c.AttachedToObjectId == null
+                && (Symbol(Printed(c),"瞬息") > 0 || c.Tags.Contains("瞬息"))))
+            {
+                var suppressed = Field(after,c) is { } at && Board(after).Any(other => other.ControllerId == c.ControllerId
+                    && Field(after,other) == at && Printed(other).Contains("你在我所处战场的{{瞬息}}效果不会触发"));
+                Check("ephemeral", Queued(c.ObjectId,"CAPTURED_EPHEMERAL_START_DESTROY") == (suppressed ? 0 : 1),c.CardNo ?? "");
+            }
+        }
+        foreach (var e in events)
+        {
+            var id = Text(e,"sourceObjectId") ?? "";
+            var p = Text(e,"playerId") ?? "";
+            switch (e.Kind)
+            {
+                case "TURN_START_BEGAN":
+                    ResetKeywords();
+                    foreach (var c in Board(after))
+                    {
+                        if (before.CardObjects.TryGetValue(c.ObjectId,out var old) && old.ObjectGeneration == c.ObjectGeneration
+                            && (old.UntilEndOfTurnPowerModifiers.Count > 0 || Stunned(old)
+                                || old.UntilEndOfTurnEffects.Any(t => t.StartsWith("BASE_MIGHT_THIS_TURN:"))))
+                            Check("expiry", !Stunned(c) && c.UntilEndOfTurnPowerModifiers.Count == 0
+                                && !c.UntilEndOfTurnEffects.Any(t => t.StartsWith("BASE_MIGHT_THIS_TURN:")), c.CardNo ?? "");
+                    }
+                    break;
+                case "BASE_MIGHT_SET_UNTIL_END_OF_TURN" when cards.TryGetValue(Text(e,"cardNo") ?? "", out var change):
+                    var printed = Regex.Match(change.CardEffect,@"基础战力在本回合内变为(\d+)");
+                    if (printed.Success) Check("baseSet",Number(e,"baseMight") == int.Parse(printed.Groups[1].Value),change.CardNo);
+                    break;
+                case "CARD_DISCARDED":
+                    discarded.Add(p);
+                    break;
+                case "CARD_PLAYED":
+                    if (Text(e,"cardNo") is { } no && cards.TryGetValue(no,out var face))
+                    {
+                        seenCards.Add(no);
+                        if (face.CardEffect.Contains("{{鼓舞"))
+                        {
+                            var item = after.StackItems.FirstOrDefault(t => t.SourceObjectId == id && t.CardNo == no
+                                && before.StackItems.All(old => old.StackItemId != t.StackItemId));
+                            if (item != null) Check("inspire", item.PlayedAfterAnotherCardThisTurn
+                                == confirmed.Any(c => c.Player == p && c.Id != id), no);
+                        }
+                        if (face.CardCategoryName == "装备") equipmentPlayed.Add(p);
+                        if (face.CardCategoryName is "装备" or "单位" or "英雄单位" && p == before.TurnPlayerId
+                            && Text(e,"destination") is { } dest && dest.StartsWith("BATTLEFIELD:")) usedSites.Add(dest[12..]);
+                        if (face.CardCategoryName is "装备" or "单位" or "英雄单位" && Text(e,"destination")?.StartsWith("BATTLEFIELD:") == true)
+                            playedHere.Add(p);
+                    }
+                    confirmed.Add((p,id));
+                    break;
+                case "COST_PAID" when Choices(e).Any(c => c.StartsWith("HASTE_READY")):
+                    hasty.Add(id);
+                    break;
+                case "ABILITY_ACTIVATED" when Text(e,"abilityId") is { } ability && before.CardObjects.TryGetValue(id,out var active):
+                    if (active.AttachedRuleText == null && Regex.IsMatch(Printed(active),"每回合仅[可限能]使用一次"))
+                        Check("onceSkill", used.Add((id,active.ObjectGeneration,ability)),active.CardNo!);
+                    break;
+                case "TRIGGER_QUEUED" when before.CardObjects.TryGetValue(id,out var observer):
+                    // Mandatory triggers consume the allowance even when countered, 383.3.e.
+                    var kind = Text(e,"observerKind") ?? Text(e,"effectKind");
+                    if (observer.AttachedRuleText == null && Printed(observer).Contains("每回合") && kind is
+                        "UNIT_ENEMY_DESTROYED_HERE_ONCE_PER_TURN_CALL_RUNE" or "SOURCE_BATTLEFIELD_ENEMY_DESTROYED_ONCE_GOLD"
+                        or "STANDBY_PLAYED_DRAW_OUTSIDE_TURN_DISCARD")
+                        Check("onceSkill", used.Add((id,observer.ObjectGeneration,kind)),observer.CardNo!);
+                    break;
+                case "EQUIPMENT_PLAYED_TO_BASE" or "EQUIPMENT_PLAYED_TO_BATTLEFIELD" or "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD":
+                    if (!after.CardObjects.TryGetValue(id,out var card)) break;
+                    var predict = Symbol(Printed(card),"预知");
+                    if (predict > 0)
+                        Check("predict", events.Count(t => t.Kind == "TRIGGER_QUEUED" && Text(t,"sourceObjectId") == id
+                            && Text(t,"effectKind") == "INSIGHT_TRIGGER" && Text(t,"triggeredByEventKind") == e.Kind) == predict,card.CardNo!);
+                    if (hasty.Remove(id)) Check("hasteReady", e.Payload.GetValueOrDefault("isExhausted") is not true,card.CardNo!);
+                    if (Symbol(Printed(card),"部署") > 0)
+                        Check("deploy", e.Kind == "EQUIPMENT_PLAYED_TO_BATTLEFIELD" && Field(after,card) != null,card.CardNo!);
+                    break;
+                case "UNIT_DESTROYED" when Text(e,"targetObjectId") is { } victim && before.CardObjects.TryGetValue(victim,out var dead):
+                    if (dead.ControllerId != null) lostUnit.Add(dead.ControllerId);
+                    LastBreath(dead);
+                    break;
+                case "BATTLEFIELD_CONQUERED" or "BATTLEFIELD_HELD" when after.Status == MatchStatuses.InProgress:
+                    if (e.Kind == "BATTLEFIELD_CONQUERED") conquests[p] = conquests.GetValueOrDefault(p) + 1;
+                    var field = Text(e,"battlefieldObjectId");
+                    if (field == null) break;
+                    foreach (var source in Board(after).Where(c => Field(after,c) == field))
+                    {
+                        if (e.Kind == "BATTLEFIELD_HELD" && source.ControllerId != p && Symbol(Printed(source),"部署") > 0)
+                            Check("deployHold", Queued(source.ObjectId,"DEPLOYMENT_OPPONENT_HELD_DESTROY") == 1, source.CardNo!);
+                        if (source.ControllerId == p && Unit(source) && Symbol(Printed(source),"狩猎") > 0)
+                            Check("huntTrigger", Queued(source.ObjectId,"HOLD_EXPERIENCE") > 0, source.CardNo!);
+                    }
+                    break;
+                case "TRIGGER_RESOLVED" when Text(e,"effectKind") == "HOLD_EXPERIENCE":
+                    var stack = before.StackItems.LastOrDefault(t => t.SourceObjectId == id && t.EffectKind == "HOLD_EXPERIENCE");
+                    if (stack != null && cards.TryGetValue(stack.CardNo,out var hunter) && Symbol(hunter.CardEffect,"狩猎") is > 0 and var xp
+                        && before.CardObjects.TryGetValue(id,out var c0) && c0.AttachedRuleText == null
+                        && !Board(before).Any(g => g.AttachedToObjectId == id) && c0.GrantedTags?.Any(t => t.StartsWith("狩猎")) != true)
+                        Check("huntXp", events.Any(t => t.Kind == "EXPERIENCE_GAINED" && Text(t,"sourceObjectId") == id
+                            && Text(t,"playerId") == stack.ControllerId && Number(t,"amount") == xp),stack.CardNo);
+                    break;
+            }
+        }
+    }
+
+    // CN 808.1–2. Each independent line triggers, including attached lower text.
+    private void LastBreath(CardObjectState dead)
+    {
+        if (dead.AttachedRuleText != null || Printed(dead).Contains("如果此处没有其他友方单位")) return;
+        int lines = Regex.Count(Printed(dead),@"(?m)^\s*\{\{绝念>?}}");
+        if (dead.EmpowermentCount > 0 && Printed(dead).Contains("{{已强化>}}{{>绝念>}}")) lines++;
+        var board = Board(before).ToArray();
+        foreach (var gear in board.Where(c => c.AttachedToObjectId == dead.ObjectId))
+            if (Lower.Value.TryGetValue(gear.CardNo ?? "",out var box)) lines += Symbol(box.LowerText,"绝念");
+        if (lines == 0) return;
+        var expected = lines * (1 + board.Count(c => c.ControllerId == dead.ControllerId && Printed(c).Contains("你的所有{{绝念}}效果")));
+        var actual = events.Count(t => t.Kind == "TRIGGER_QUEUED" && Text(t,"sourceObjectId") == dead.ObjectId
+            && Text(t,"triggeredByEventKind") == "UNIT_DESTROYED");
+        Check("lastBreath", expected == actual, $"{dead.CardNo} {actual}/{expected}");
+    }
+}

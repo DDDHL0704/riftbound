@@ -85,6 +85,15 @@ internal sealed partial class RuleAudit
             Check("combat", assigned.Sum(a => a.Damage) == sum && assigned.All(a => a.Damage > 0
                 && side.Any(c => c.ObjectId == a.SourceObjectId) && targets.Any(c => c.ObjectId == a.TargetObjectId)),
                 $"{assigned.Sum(a => a.Damage)}/{sum}");
+            if (units.All(c => calculated.ContainsKey(c.ObjectId)))
+            {
+                foreach (var c in side)
+                {
+                    var points = assigned.Where(a => a.SourceObjectId == c.ObjectId).Sum(a => a.Damage);
+                    Check(Stunned(c) ? "stunPool" : "sourcePool", points == Contribution(c, units, calculated), c.CardNo ?? "");
+                }
+                power = calculated;
+            }
             if (targets.Length > 1) Allocation(assigned, targets, power);
             submitted.AddRange(assigned);
         }
@@ -97,12 +106,14 @@ internal sealed partial class RuleAudit
             if (units.Length == 2 && units[0].ControllerId != units[1].ControllerId
                 && !units.Any(ModifiedDamage) && !hits.Any(e => e.Payload.ContainsKey("preventedDamage")))
             {
-                var power = Might(previous);
+                var independent = units.All(c => calculated.ContainsKey(c.ObjectId));
+                var power = independent ? calculated : Might(previous);
                 foreach (var unit in units)
                 {
                     var expected = Contribution(unit, units, power);
                     var given = hits.Where(e => Text(e, "sourceObjectId") == unit.ObjectId).ToArray();
                     var other = units.Single(t => t != unit);
+                    if (independent) Check("printedDuel", given.Sum(e => Number(e,"damage")) == expected, unit.CardNo!);
                     Check("duelDamage", given.Sum(e => Number(e, "damage")) == expected
                         && given.All(e => Text(e, "targetObjectId") == other.ObjectId),
                         $"{given.Sum(e => Number(e, "damage"))}/{expected} {unit.CardNo}/{other.CardNo}");
@@ -110,12 +121,23 @@ internal sealed partial class RuleAudit
             }
         }
 
+        if (command is DeclareBattleCommand or AssignCombatDamageCommand)
+            foreach (var end in events.Where(e => e.Kind == "BATTLE_CLEANUP_COMPLETED"))
+                if (end.Payload.GetValueOrDefault("continuation") is BattleResultContinuation outcome)
+                    Overkill(outcome);
+
         foreach (var e in events.Where(e => e.Kind == "COMBAT_DAMAGE_ASSIGNED"))
         {
             // 467.2.c.1.a. Both players submit independently before damage is applied.
             Check("assigned", e.Payload.GetValueOrDefault("assignments") is IEnumerable<CombatDamageAssignmentDto> both
                 && both.OrderBy(a => a.SourceObjectId).ThenBy(a => a.TargetObjectId).ThenBy(a => a.Damage)
                     .SequenceEqual(submitted.OrderBy(a => a.SourceObjectId).ThenBy(a => a.TargetObjectId).ThenBy(a => a.Damage)));
+            var hits = events.Where(t => t.Kind == "DAMAGE_APPLIED" && Text(t,"combatRole") != null).ToArray();
+            if (!hits.Any(t => t.Payload.ContainsKey("preventedDamage")) && !Has("DAMAGE_PREVENTED")
+                && submitted.All(a => !ModifiedDamage(before.CardObjects[a.TargetObjectId])))
+                foreach (var pair in submitted.GroupBy(a => (a.SourceObjectId,a.TargetObjectId)))
+                    Check("allocatedHits", hits.Where(t => Text(t,"sourceObjectId") == pair.Key.SourceObjectId
+                        && Text(t,"targetObjectId") == pair.Key.TargetObjectId).Sum(t => Number(t,"damage")) == pair.Sum(a => a.Damage));
             submitted.Clear();
         }
         if (Has("BATTLE_CLOSED")) submitted.Clear();
@@ -154,16 +176,44 @@ internal sealed partial class RuleAudit
         unit.UntilEndOfTurnEffects.Any(t => t.Contains("PREVENT") || t.Contains("IMMUNE") || t.Contains("DOUBLE"))
         || Printed(unit).Contains("抵挡") || Printed(unit).Contains("免疫伤害");
 
+    // CN 467.2.c.3–5, SFD·120, UNL-018. Only excess assigned to defenders
+    // counts at conquest. Marked damage lowers the lethal threshold.
+    private int Lethal(CardObjectState unit, int might)
+    {
+        if (Board(before).Any(c => Unit(c) && c.ControllerId != unit.ControllerId
+            && Printed(c).Contains("你造成的任意数量伤害，都足以将敌方单位摧毁"))) return 1;
+        return Math.Max(1,might - unit.Damage);
+    }
+
+    private void Overkill(BattleResultContinuation outcome)
+    {
+        var units = Participants(outcome.BattlefieldId);
+        var defenders = units.Where(c => c.ControllerId == outcome.DefendingPlayerId).ToArray();
+        if (defenders.Length == 0 || units.Any(c => !calculated.ContainsKey(c.ObjectId) || ModifiedDamage(c))
+            || Has("DAMAGE_PREVENTED") || events.Any(e => e.Payload.ContainsKey("preventedDamage"))) return;
+        int excess;
+        if (submitted.Count > 0)
+            excess = defenders.Sum(d => Math.Max(0,submitted.Where(a => a.TargetObjectId == d.ObjectId).Sum(a => a.Damage)
+                - Lethal(d,calculated[d.ObjectId])));
+        else if (units.Length == 2 && defenders.Length == 1)
+            excess = Math.Max(0,Contribution(units.Single(c => c != defenders[0]),units,calculated)
+                - Lethal(defenders[0],calculated[defenders[0].ObjectId]));
+        else return;
+        Check("overkill", outcome.AssignedOverkillDamage == excess, $"{outcome.AssignedOverkillDamage}/{excess}");
+        if (excess > 0) Sample("excess");
+    }
+
     private void Allocation(IReadOnlyList<CombatDamageAssignmentDto> assigned, CardObjectState[] targets,
         Dictionary<string,int> power)
     {
         // CN 467.2.c.5 and .10 change the lethal threshold, not the attacker's pool.
         if (targets.Any(ModifiedDamage)) return;
-        int Need(CardObjectState c) => Math.Max(1, power[c.ObjectId] - c.Damage);
+        int Need(CardObjectState c) => Lethal(c, power[c.ObjectId]);
         int Given(CardObjectState c) => assigned.Where(a => a.TargetObjectId == c.ObjectId).Sum(a => a.Damage);
         Check("lethalOrder", targets.Count(c => Given(c) > 0 && Given(c) < Need(c)) <= 1
             && (!targets.Any(c => Given(c) > Need(c)) || targets.All(c => Given(c) >= Need(c))));
-        bool Front(CardObjectState c) => c.Tags.Contains("壁垒");
+        if (targets.Any(c => Given(c) > Need(c))) Sample("overflow");
+        bool Front(CardObjectState c) => Symbol(Printed(c),"壁垒") > 0 || c.Tags.Contains("壁垒");
         bool Rear(CardObjectState c) => c.Tags.Contains("后排");
         foreach (var c in targets)
         {

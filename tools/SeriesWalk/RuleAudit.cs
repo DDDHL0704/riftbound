@@ -17,7 +17,7 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
     private MatchState before = null!, after = null!;
     private string actor = "";
 
-    public string Report(int seed) => JsonSerializer.Serialize(new { seed, steps, games, legends, colors, counts, failures, examples });
+    public string Report(int seed) => JsonSerializer.Serialize(new { seed, steps, games, legends, colors, seenCards, samples, counts, failures, examples });
     public bool Passed => failures.Count == 0;
 
     // Enough to replay a failing prefix. Do not log hands, targets, orders or private IDs.
@@ -56,6 +56,7 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
             started.Clear();
             scored.Clear();
             inventory.Clear();
+            ResetKeywords();
             foreach (var (id, d) in after.PlayerDecklists)
             {
                 legends.Add(d.LegendCardNo);
@@ -76,7 +77,10 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
         Sequence();
         Windows(command, result);
         Numbers();
+        Costs();
+        Keywords();
         Combat(command, result);
+        BoardMight(result);
     }
 
     private readonly Dictionary<string, (string? Owner, string? Number)> inventory = [];

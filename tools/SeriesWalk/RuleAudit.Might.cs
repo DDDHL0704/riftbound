@@ -1,0 +1,194 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Riftbound.Engine;
+
+internal sealed partial class RuleAudit
+{
+    // The public catalog has no armament Might field. Read the transcribed CN
+    // lower boxes, independently of the engine's equip profiles.
+    private sealed record LowerBox(string CardNo, string LowerText, int BaseMightBonus);
+    private static readonly Lazy<Dictionary<string, LowerBox>> Lower = new(() =>
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "data", "official", "armament-text.zh-CN.json");
+        using var doc = JsonDocument.Parse(File.ReadAllText(path));
+        return doc.RootElement.GetProperty("records").Deserialize<LowerBox[]>(JsonSerializerOptions.Web)!
+            .ToDictionary(c => c.CardNo);
+    });
+
+    private static IEnumerable<CardObjectState> Board(MatchState s) => s.CardObjects.Values.Where(c =>
+        !c.IsFaceDown && s.ObjectLocations.GetValueOrDefault(c.ObjectId)?.Zone is "BATTLEFIELD" or "BASE" or "LEGEND");
+    private static string? Field(MatchState s, CardObjectState c) =>
+        s.ObjectLocations.GetValueOrDefault(c.ObjectId)?.BattlefieldObjectId;
+    private static bool Stunned(CardObjectState c) => c.UntilEndOfTurnEffects.Contains("STUNNED") || c.Tags.Contains("眩晕");
+    private static int Amount(string digits) => digits.Length == 0 ? 1 : int.Parse(digits);
+    // Standalone symbols, not reminder text or references in another ability.
+    private static int Symbol(string text, string name) =>
+        Regex.Matches(text, @"(?:^|[\n，])\s*\{\{" + name + @"(\d*)\}\}").Sum(m => Amount(m.Groups[1].Value));
+
+    private readonly Dictionary<string,int> samples = [];
+    private void Sample(string key) => samples[key] = samples.GetValueOrDefault(key) + 1;
+    private Dictionary<string,int> calculated = [];
+    private void BoardMight(ResolutionResult result)
+    {
+        var previous = calculated;
+        calculated = [];
+        if (!ReferenceEquals(after, result.State) || result.Snapshots.Count == 0) return;
+        // A suspended instruction stores its checkpoint and the intermediate
+        // board being shown. Compare the projection with that same instant.
+        var state = after.PendingRuleChoice?.Request.Preview ?? after;
+        var board = Board(state).ToArray();
+        var visible = Might(result.Snapshots);
+        foreach (var unit in board.Where(Unit))
+        {
+            var id = unit.ObjectId;
+            if (before.PendingRuleChoice == null && after.PendingRuleChoice == null && previous.TryGetValue(id, out var prior)) ModifierSnapshot(unit, prior);
+            if (PrintedMight(state, unit, board) is not int expected)
+            {
+                Sample("unmodeledUnit");
+                continue;
+            }
+            calculated[id] = expected;
+            var present = visible.TryGetValue(id, out var shown);
+            Check("displayMight", present && shown == expected, $"{unit.CardNo} {shown}/{expected}");
+            if (unit.BoonCount > 0) Sample("boon");
+            if (unit.Damage > 0 && AtRest(after) && after.Status == MatchStatuses.InProgress)
+                Check("printedLethal", unit.Damage < expected, $"{unit.CardNo} {unit.Damage}/{expected}");
+        }
+    }
+
+    // CN 479.4.b: a restricted non-passive modifier remembers the amount
+    // applied on resolution, even if a static bonus changes afterwards.
+    private void ModifierSnapshot(CardObjectState u, int prior)
+    {
+        if (!before.CardObjects.TryGetValue(u.ObjectId,out var old) || u.ObjectGeneration != old.ObjectGeneration
+            || u.BoonCount != old.BoonCount || u.IsAttacking != old.IsAttacking || u.IsDefending != old.IsDefending
+            || u.UntilEndOfTurnPowerModifiers.Count != old.UntilEndOfTurnPowerModifiers.Count + 1) return;
+        var delta = u.UntilEndOfTurnPowerModifiers[^1];
+        if (delta.ChosenNegativeMight != null || !cards.TryGetValue(delta.SourceCardNo ?? "",out var source)
+            || source.CardCategoryName != "法术") return;
+        var match = Regex.Match(source.CardEffect,@"(?:让|给予)(?:一名|两名)(?:友方|敌方)?单位在?本回合内\{\{S}}([+-]\d+)");
+        if (!match.Success || Regex.Count(source.CardEffect,@"\{\{S}}[+-]") != 1) return;
+        var expected = int.Parse(match.Groups[1].Value);
+        if (source.CardEffect.Contains("不得低于1")) expected = Math.Max(expected,Math.Min(0,1-prior));
+        Check("modifierSnapshot", delta.PowerDelta == expected,$"{source.CardNo} {delta.PowerDelta}/{expected}");
+    }
+
+    // CN 143.2, 427, 475–481. Start with ink, add counters, temporary effects,
+    // active text and each lower box. Never read Power or the resolved bonus tags.
+    private int? PrintedMight(MatchState state, CardObjectState u, CardObjectState[] board)
+    {
+        if (u.CardNo is not { } no || !cards.TryGetValue(no, out var face) || face.Power is not int ink
+            || u.TokenFactoryCardNo != null || u.CopyFaceTransitions?.Count > 0 || u.AttachedRuleText != null
+            || u.GrantedTags?.Any(t => t.StartsWith("强攻") || t.StartsWith("坚守")) == true) return null;
+        var text = face.CardEffect;
+        var change = u.UntilEndOfTurnEffects.FirstOrDefault(t => t.StartsWith("BASE_MIGHT_THIS_TURN:"));
+        if (change != null)
+        {
+            ink = int.Parse(change.Split(':')[1]);
+            Sample("baseSet");
+        }
+        var p = u.ControllerId!;
+        var field = Field(state,u);
+        var xp = state.PlayerExperience.GetValueOrDefault(p);
+        bool Here(CardObjectState c) => Field(state,c) == field;
+        bool Ally(CardObjectState c) => c.ControllerId == p;
+        var friends = board.Where(c => Unit(c) && Ally(c)).ToArray();
+        var others = friends.Where(c => c != u && Here(c)).ToArray();
+        var gear = board.Where(c => c.AttachedToObjectId == u.ObjectId).ToArray();
+        var equipment = board.Count(c => Ally(c) && c.Tags.Contains("CARD_TYPE:EQUIPMENT"));
+        var attack = Symbol(text,"强攻");
+        var guard = Symbol(text,"坚守");
+        if (text.Contains("如果你本回合内已经弃置过手牌") && discarded.Contains(p)) attack++;
+        if (u.EmpowermentCount > 0)
+        {
+            var role = Regex.Match(text,@"\{\{已强化>}}\s*我获得(?:\{\{法盾}}和)?\{\{(强攻|坚守)(\d*)}}");
+            if (role.Success && role.Groups[1].Value == "强攻") attack += Amount(role.Groups[2].Value);
+            if (role.Success && role.Groups[1].Value == "坚守") guard += Amount(role.Groups[2].Value);
+        }
+        int bonus = 0;
+        foreach (var item in gear)
+        {
+            if (!Lower.Value.TryGetValue(item.CardNo ?? "", out var box) || box.CardNo == "SFD·042/221") return null;
+            attack += Symbol(box.LowerText,"强攻");
+            guard += Symbol(box.LowerText,"坚守");
+            bonus += box.BaseMightBonus * (text.Contains("武装提供双倍基础战力加成") ? 2 : 1);
+            if (box.CardNo == "UNL-039/219" && xp >= 3) bonus++;
+            if (box.CardNo == "VEN·027" && field != null && others.Length == 1) bonus += 2;
+        }
+        var level = Regex.Match(text, @"\{\{等级(\d+)>}}[\s]*我获得\{\{S}}\+(\d+)");
+        if (level.Success && xp >= int.Parse(level.Groups[1].Value)) bonus += int.Parse(level.Groups[2].Value);
+        var empowered = Regex.Match(text, @"\{\{已强化>}}\s*我获得\{\{S}}\+(\d+)");
+        if (empowered.Success && u.EmpowermentCount > 0) bonus += int.Parse(empowered.Groups[1].Value);
+        if (text.Contains("我每拥有1个") && face.CardName == "凯尔") bonus += 2 * u.EmpowermentCount;
+        if (text.Contains("如果我拥有增益，则我额外获得") && u.BoonCount > 0) bonus++;
+        if (text.Contains("如果我独自进攻或防守") && (u.IsAttacking || u.IsDefending) && others.Length == 0) bonus += 2;
+        if (text.Contains("如果我和另一名单位一起进攻") && u.IsAttacking && others.Any(c => c.IsAttacking)) bonus += 2;
+        if (text.Contains("如果你在此处有其他单位") && others.Length > 0) bonus++;
+        if (text.Contains("我拥有等同于此处敌方单位数量")) attack += board.Count(c => Unit(c) && !Ally(c) && Here(c));
+        if (text.Contains("我拥有等同于你控制装备数量")) attack += equipment;
+        if (text.Contains("每有一件友方装备，我便获得")) bonus += equipment;
+        if (Regex.IsMatch(text,"你每控制一[名个]指示物单位，我便获得")) bonus += friends.Count(c => c.TokenFactoryCardNo != null);
+        if (text.Contains("你每控制一名其他休眠的单位")) bonus += friends.Count(c => c != u && c.IsExhausted);
+        if (text.Contains("如果你拥有不少于八枚符文") && board.Count(c => Ally(c) && c.Tags.Contains("CARD_TYPE:RUNE")) >= 8) bonus += 4;
+        if (text.Contains("如果此处有一名被眩晕的敌方单位") && board.Any(c => !Ally(c) && Here(c) && Stunned(c))) bonus += 2;
+        if (text.Contains("你在此处每控制一名和我同名的其他单位"))
+            bonus += others.Count(c => cards.GetValueOrDefault(c.CardNo ?? "")?.CardName == face.CardName);
+        if (field != null)
+        {
+            if (face.CardName == "慎的弟子" && others.Length == 1) guard += 3;
+            if (text.Contains("我所处的战场每有一名拥有增益")) bonus += friends.Count(c => Here(c) && c.BoonCount > 0);
+            if (text.Contains("我所处的战场你每有一名拥有")) bonus += friends.Count(c => Here(c) && c.Tags.Contains("瞬息"));
+            if (face.CardName == "满载的旅人" && board.Any(c => Here(c) && Ally(c) && Printed(c).StartsWith("{{部署}}"))) bonus++;
+            if (face.CardName == "坚定游骑" && board.Count(c => c != u && Here(c) && Ally(c)
+                && (Unit(c) || c.Tags.Contains("CARD_TYPE:EQUIPMENT"))) >= 2) bonus += 2;
+        }
+        var aura = 0;
+        foreach (var source in board.Where(c => c != u && Ally(c) && c.AttachedToObjectId == null))
+        {
+            var line = Printed(source);
+            if (Here(source))
+            {
+                if (line.Contains("此处的其他友方单位获得{{强攻}}") || line.Contains("此处的友方单位具有{{强攻}}")) attack++;
+                if (line.Contains("此处的友方单位具有{{坚守2}}")) guard += 2;
+                if (line.Contains("此处的其他友方单位获得{{S}}+1")) aura++;
+                if (line.Contains("我所在战场上其他拥有增益") && field != null && u.BoonCount > 0) aura += 2;
+            }
+            if (line.Contains("其他友方单位获得{{S}}+2") && line.Contains("男爵巢穴")) aura += 2;
+            if (line.Contains("你的所有单位具有{{S}}+2")) aura += 2;
+            if (line.Contains("你的单位获得{{S}}+1。如果我{{已强化}}")) aura += source.EmpowermentCount > 0 ? 2 : 1;
+            if (line.Contains("你的{{已强化}}单位获得") && source.EmpowermentCount > 0 && u.EmpowermentCount > 0) aura += 2;
+            if (line.Contains("{{等级6>}} 你的单位获得") && xp >= 6) aura++;
+            if (line.Contains("如果你只有一名友方单位防守") && u.IsDefending && others.Length == 0) aura += 2;
+            if (face.Tag.Contains("机械") && line.Contains("你的“机械”属性单位获得"))
+            {
+                if (line.Contains("{{强攻}}")) attack++;
+                else if (line.Contains("{{坚守}}")) guard++;
+                else if (line.Contains("{{S}}+1")) aura++;
+            }
+            if (line.Contains("你的每件武装都会提供")) attack += gear.Length;
+        }
+        if (field != null && state.CardObjects.TryGetValue(field, out var site))
+        {
+            var line = Printed(site);
+            if (line.Contains("此处的所有单位获得{{S}}+1")) aura++;
+            if (line.Contains("此处的英雄单位具有") && face.CardCategoryName == "英雄单位") aura++;
+            if (line.Contains("此处拥有{{壁垒}}的单位获得") && u.Tags.Contains("壁垒")) aura++;
+            if (line.Contains("此处拥有{{瞬息}}的单位获得") && u.Tags.Contains("瞬息")) guard++;
+            if (line.Contains("如果防守此处的单位落单") && u.IsDefending && others.Length == 0) aura -= 2;
+            if (site.TokenFactoryCardNo != null || line.Contains("使其在本次战斗期间获得") && u.IsDefending) return null;
+        }
+        if (u.EmpowermentCount > 0 && text.Contains("你的{{已强化}}单位获得")) aura += 2;
+        if (Stunned(u) && board.Any(c => Here(c) && !Ally(c) && Printed(c).Contains("此处被眩晕的敌方单位"))) return null;
+        if (gear.Length > 0) Sample("attached");
+        if (aura != 0) Sample("aura");
+        if (attack > 0 && u.IsAttacking) Sample("assault");
+        if (guard > 0 && u.IsDefending) Sample("steadfast");
+        if (level.Success && xp >= int.Parse(level.Groups[1].Value)) Sample("level");
+        if (u.EmpowermentCount > 0 && text.Contains("已强化")) Sample("empowered");
+        var temporary = u.UntilEndOfTurnPowerModifiers.Sum(m => m.PowerDelta);
+        Check("temporaryLedger", temporary == u.UntilEndOfTurnPowerModifier, no);
+        var value = ink + u.BoonCount + bonus + temporary + aura + (u.IsAttacking ? attack : 0) + (u.IsDefending ? guard : 0);
+        if (u.IsDefending && text.Contains("如果我变为{{强力}}单位") && value >= 5) value++;
+        return Math.Max(0, value);
+    }
+}
