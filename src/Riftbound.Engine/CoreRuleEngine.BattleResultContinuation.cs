@@ -83,7 +83,7 @@ public sealed partial class CoreRuleEngine
             // CN 317.2.f: retire the resolved skill before expiry clears its grant and consumption.
             collected = RecordUnitEventTurnPlayHistory(state, collected);
             var completed = RecordCardPlayHistory(state, RefreshRuleDerivedKeywordLayers(ApplyObjectContinuity(state,
-                PrepareTriggerConfirmation(AdvanceTurnStartSequence(AdvanceEndStep(AdvanceObservedDeckPlays(PrepareTriggerConfirmation(PublishPendingTriggers(CaptureDeathTriggerSources(state,
+                PrepareTriggerConfirmation(AdvanceTurnStartSequence(AdvanceEndStep(AdvanceObservedDeckPlays(PrepareTriggerConfirmation(PublishPendingTriggers(PrepareTriggerHandoff(state,
                     RecordCombatMightSourceLocations(state, RecordDistributionSourceLocations(state, collected))))))))))));
             // Checked target intents may become confirmed while earned skills
             // are published. Observe those selections before opening responses.

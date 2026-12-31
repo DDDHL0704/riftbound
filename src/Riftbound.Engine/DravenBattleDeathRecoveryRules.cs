@@ -18,6 +18,7 @@ internal static class DravenBattleDeathRecoveryRules
         return effect == Effect && c.Source is { Generation: >= 0 }
             && !string.IsNullOrWhiteSpace(c.Source.ObjectId) && c.Source.ObjectId == source
             && c.CardNo is "SFD·148/221" or "SFD·148a/221" && c.CardNo == cardNo
+            && AttachedRuleTextRules.ValidCaptured(state, c.Origin, source, c.Source.Generation, c.CardNo)
             && c.ControllerId == controller && state.Seats.ContainsKey(controller)
             && !string.IsNullOrWhiteSpace(c.BattlefieldId) && !string.IsNullOrWhiteSpace(c.DeathId)
             && c.DeathTick > 0 && c.DeathTick <= state.Tick && c.Role is "ATTACKER" or "DEFENDER"
@@ -26,13 +27,13 @@ internal static class DravenBattleDeathRecoveryRules
 
     internal static bool Valid(MatchState state, StackItemState item)
         => ValidContext(state, item.DravenBattleDeathScore, item.EffectKind, item.SourceObjectId, item.ControllerId, item.CardNo)
-            && (item.DravenBattleDeathScore is not { } c || item.StackItemId == "ordered-" + Id(c)
+            && (item.DravenBattleDeathScore is not { } c || item.StackItemId == "ordered-" + CoreRuleEngine.DravenBattleDeathTriggerId(c)
                 && item.UnitBattleWinDraw is null && item.LegendBattleWinDraw is null && item.KhazixBattleWin is null
                 && item.DravenBattleWinScore is null && item.DeathObserver is null && item.TargetObjectIds.Count == 0);
 
     internal static bool Valid(MatchState state, TriggerQueueItemState item)
         => ValidContext(state, item.DravenBattleDeathScore, item.EffectKind, item.SourceObjectId, item.ControllerId, item.SourceCardNo)
-            && (item.DravenBattleDeathScore is not { } c || c.OpponentId is null && item.TriggerId == Id(c)
+            && (item.DravenBattleDeathScore is not { } c || c.OpponentId is null && item.TriggerId == CoreRuleEngine.DravenBattleDeathTriggerId(c)
                 && item.EnqueuedAtTick == c.DeathTick && item.TriggeredByEventKind == "UNIT_DESTROYED"
                 && item.UnitBattleWinDraw is null && item.LegendBattleWinDraw is null && item.KhazixBattleWin is null
                 && item.DravenBattleWinScore is null && item.DeathObserver is null);
@@ -91,7 +92,7 @@ internal static class DravenBattleDeathRecoveryRules
                 && Text(e.Event, "deathId") == c.DeathId && Text(e.Event, "targetObjectId") == c.Source.ObjectId).ToArray();
             var fact = deaths.Length == 1 ? Read<DestroyedUnitFact>(deaths[0].Event.Payload.GetValueOrDefault("destroyedUnitFact")) : null;
             if (fact is null || fact.ObjectId != c.Source.ObjectId || fact.Generation != c.Source.Generation
-                || fact.CardNo != c.CardNo || fact.ControllerId != c.ControllerId)
+                || c.Origin is null && fact.CardNo != c.CardNo || fact.ControllerId != c.ControllerId)
                 errors.Add("Draven battle-death skill differs from its original destroyed incarnation");
 
             var roles = frame.Events.LastOrDefault(e => e.Sequence < births[0].Sequence && e.Event.Kind == "BATTLE_ROLES_ESTABLISHED"
@@ -112,7 +113,6 @@ internal static class DravenBattleDeathRecoveryRules
         }
     }
 
-    private static string Id(DravenBattleDeathScoreContext c) => $"draven-death-score-{c.DeathId}-{c.Source.ObjectId}";
     private static T? Read<T>(object? value) where T : class
     {
         if (value is null) return null;

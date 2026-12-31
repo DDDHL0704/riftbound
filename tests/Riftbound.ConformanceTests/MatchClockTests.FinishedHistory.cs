@@ -68,14 +68,14 @@ public sealed partial class MatchClockTests
         Assert.Equal(frame.Commands.Count, journal.Entries.Count);
     }
 
-    private sealed class ReplayCounter(CoreRuleEngine engine) : IRuleEngine
+    internal sealed class ReplayCounter(CoreRuleEngine engine, Func<ValueTask>? beforeFirst = null) : IRuleEngine
     {
         public int Commands { get; private set; }
-        public ValueTask<ResolutionResult> ResolveAsync(MatchState state, PlayerIntent intent, GameCommand command,
+        public async ValueTask<ResolutionResult> ResolveAsync(MatchState state, PlayerIntent intent, GameCommand command,
             CancellationToken cancellationToken)
         {
-            Commands++;
-            return engine.ResolveAsync(state, intent, command, cancellationToken);
+            if (++Commands == 1 && beforeFirst is not null) await beforeFirst();
+            return await engine.ResolveAsync(state, intent, command, cancellationToken);
         }
     }
 }

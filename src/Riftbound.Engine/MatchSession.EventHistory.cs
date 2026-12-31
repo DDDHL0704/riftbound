@@ -2,23 +2,42 @@ using Riftbound.Contracts;
 
 namespace Riftbound.Engine;
 
+internal sealed class FinishedMatchHistory(Func<Task<MatchSession>> replay)
+{
+    private Task<MatchSession>? current;
+
+    internal Task<MatchSession> LoadAsync()
+    {
+        // A disconnected reader only stops waiting. Retry only if the shared replay itself failed.
+        lock (this)
+        {
+            if (current is null or { IsFaulted: true } or { IsCanceled: true })
+                current = Task.Run(replay);
+            return current;
+        }
+    }
+}
+
 public sealed partial class MatchSession
 {
     private Dictionary<string, List<WsServerMessage>> eventHistory = new(StringComparer.Ordinal);
 
-    private Lazy<Task<MatchSession>>? finishedHistory;
+    private FinishedMatchHistory? finishedHistory;
+
+    public ValueTask PrepareCommandHistoryAsync(CancellationToken token) =>
+        Volatile.Read(ref finishedHistory) is { } pending
+            ? RestoreFinishedHistoryAsync(pending, token) : ValueTask.CompletedTask;
 
     private async ValueTask EnterCommandAsync(CancellationToken token)
     {
-        if (Volatile.Read(ref finishedHistory) is { } pending)
-            await RestoreFinishedHistoryAsync(pending, token).ConfigureAwait(false);
+        await PrepareCommandHistoryAsync(token).ConfigureAwait(false);
         await EnterSessionAsync(token).ConfigureAwait(false);
     }
 
-    private async ValueTask RestoreFinishedHistoryAsync(Lazy<Task<MatchSession>> pending, CancellationToken token)
+    private async ValueTask RestoreFinishedHistoryAsync(FinishedMatchHistory pending, CancellationToken token)
     {
         // Events and duplicate receipts need their original visibility. Do not block seats during replay.
-        var verified = await pending.Value.WaitAsync(token).ConfigureAwait(false);
+        var verified = await pending.LoadAsync().WaitAsync(token).ConfigureAwait(false);
         await serialGate.WaitAsync(token).ConfigureAwait(false);
         try
         {

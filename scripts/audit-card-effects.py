@@ -1575,6 +1575,18 @@ def source_attack_damage_route(card: dict, clause: dict, sources: Sources) -> di
         result('missing', '进攻伤害缺少精确数值来源、目标选择及当前来源位置的独立结算消费者')
 
 
+@lru_cache(maxsize=128)
+def first_method_source(code: str, name: str) -> str:
+    # Several clauses inspect the same method. Key on file contents so even
+    # a one-token change in a source guard must be scanned again.
+    start = re.search(r'(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b' + re.escape(name) + r'\s*\(', code)
+    if not start:
+        return ''
+    tail = code[start.end():]
+    end = re.search(r'(?m)^    (?:private|internal|public) ', tail)
+    return code[start.start():start.end() + end.start()] if end else code[start.start():]
+
+
 def standby_unit_observer_route(card: dict, clause: dict, sources: Sources) -> dict | None:
     text = normalize(unparenthesize(clause["text"]))
     hidden = text == normalize("当你正面朝下放置一张卡牌时，让我变为活跃状态。")
@@ -1592,13 +1604,7 @@ def standby_unit_observer_route(card: dict, clause: dict, sources: Sources) -> d
     prefix = "src/Riftbound.Engine/"
 
     def member(filename, name):
-        code = sources.files.get(prefix + filename, "")
-        start = re.search(r"(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b" + re.escape(name) + r"\s*\(", code)
-        if not start:
-            return ""
-        tail = code[start.end():]
-        end = re.search(r"(?m)^    (?:private|internal|public) ", tail)
-        return code[start.start():start.end()] + (tail[:end.start()] if end else tail)
+        return first_method_source(sources.files.get(prefix + filename, ''), name)
 
     checks = [
         ("CoreRuleEngine.StandbyUnitObservers.cs", "CaptureStandbyUnitObservers", [
@@ -1684,13 +1690,7 @@ def targeted_spell_cost_route(card: dict, clause: dict, sources: Sources) -> dic
         and behaviors[0]['targetedSpellManaOrPowerReduction'] == 1
     prefix = 'src/Riftbound.Engine/'
     def member(filename, name):
-        code = sources.files.get(prefix + filename, '')
-        start = re.search(r'(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b' + re.escape(name) + r'\s*\(', code)
-        if not start:
-            return ''
-        tail = code[start.end():]
-        end = re.search(r'(?m)^    (?:private|internal|public) ', tail)
-        return code[start.start():start.end()] + (tail[:end.start()] if end else tail)
+        return first_method_source(sources.files.get(prefix + filename, ''), name)
     checks = [
         ('CoreRuleEngine.TargetedSpellCostReductions.cs', 'TargetedSpellReducers', [
             '!IsSpellPlayBehavior(spell)', 'ids.Distinct(StringComparer.Ordinal)', 'IsFaceUpNonStandbyUnit(source)',
@@ -1741,13 +1741,7 @@ def combat_spell_cost_route(card: dict, clause: dict, sources: Sources) -> dict 
     prefix = "src/Riftbound.Engine/"
 
     def member(filename, name):
-        code = sources.files.get(prefix + filename, "")
-        start = re.search(r"(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b" + re.escape(name) + r"\s*\(", code)
-        if not start:
-            return ""
-        tail = code[start.end():]
-        end = re.search(r"(?m)^    (?:private|internal|public) ", tail)
-        return code[start.start():start.end()] + (tail[:end.start()] if end else tail)
+        return first_method_source(sources.files.get(prefix + filename, ''), name)
 
     checks = [
         ("CoreRuleEngine.CombatSpellCosts.cs", "IsSpellCostSourceInBattle", [
@@ -2219,13 +2213,7 @@ def confirmed_spell_mana_alternative_route(card: dict, clause: dict, sources: So
     prefix = "src/Riftbound.Engine/"
 
     def member(filename, name):
-        code = sources.files.get(prefix + filename, "")
-        start = re.search(r"(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b" + re.escape(name) + r"\s*\(", code)
-        if not start:
-            return ""
-        tail = code[start.end():]
-        end = re.search(r"(?m)^    (?:private|internal|public) ", tail)
-        return code[start.start():start.end()] + (tail[:end.start()] if end else tail)
+        return first_method_source(sources.files.get(prefix + filename, ''), name)
 
     checks = [
         ("CoreRuleEngine.SpellManaAlternativeCost.cs", "ControllerConfirmedSpellWithPaidMana", [
@@ -2442,15 +2430,7 @@ def paid_target_play_stun_route(card: dict, clause: dict, sources: Sources) -> d
             and not meaningful(profile.get('playsSourceToBaseAsEquipment'))
     prefix = 'src/Riftbound.Engine/'
     def member(filename, name):
-        code = sources.files.get(prefix + filename, '')
-        start = re.search(r'(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b'
-            + re.escape(name) + r'\s*\(', code)
-        if not start:
-            return ''
-        rest = code[start.start():]
-        offset = start.end() - start.start()
-        end = re.search(r'(?m)^    (?:private|internal|public) ', rest[offset:])
-        return rest[:offset + end.start()] if end else rest
+        return first_method_source(sources.files.get(prefix + filename, ''), name)
     checks = [
         ('CoreRuleEngine.cs', 'ResolveCoreAsync', [
             'return Complete(ResolvePlayCard(state, intent, playCardCommand));',
@@ -2537,14 +2517,7 @@ def paid_equipment_theft_route(card: dict, clause: dict, sources: Sources) -> di
     prefix = 'src/Riftbound.Engine/'
 
     def member(filename, name):
-        code = sources.files.get(prefix + filename, '')
-        found = re.search(r'(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b' + re.escape(name) + r'\s*\(', code)
-        if not found:
-            return ''
-        rest = code[found.start():]
-        offset = found.end() - found.start()
-        end = re.search(r'(?m)^    (?:private|internal|public) ', rest[offset:])
-        return rest[:offset + end.start()] if end else rest
+        return first_method_source(sources.files.get(prefix + filename, ''), name)
 
     checks = [
         ('CoreRuleEngine.cs', 'ResolveCoreAsync', ['return Complete(ResolvePlayCard(state, intent, playCardCommand));',
@@ -3546,15 +3519,7 @@ def paid_legend_group_movement_route(card: dict, clause: dict, sources: Sources)
     prefix = 'src/Riftbound.Engine/'
 
     def member(filename, name):
-        code = sources.files.get(prefix + filename, '')
-        start = re.search(r'(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b'
-                          + re.escape(name) + r'\s*\(', code)
-        if not start:
-            return ''
-        rest = code[start.start():]
-        offset = start.end() - start.start()
-        end = re.search(r'(?m)^    (?:private|internal|public) ', rest[offset:])
-        return rest[:offset + end.start()] if end else rest
+        return first_method_source(sources.files.get(prefix + filename, ''), name)
 
     checks = [
         ('CoreRuleEngine.LegendPlayCosts.cs', 'CanExhaustLegendForPlay', [
@@ -3671,15 +3636,7 @@ def source_play_condition_movement_route(card: dict, clause: dict, sources: Sour
             and not any(meaningful(value) for key, value in event.items() if key not in expected)
     prefix = 'src/Riftbound.Engine/'
     def member(filename, name):
-        code = sources.files.get(prefix + filename, '')
-        start = re.search(r'(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b'
-            + re.escape(name) + r'\s*\(', code)
-        if not start:
-            return ''
-        rest = code[start.start():]
-        offset = start.end() - start.start()
-        end = re.search(r'(?m)^    (?:private|internal|public) ', rest[offset:])
-        return rest[:offset + end.start()] if end else rest
+        return first_method_source(sources.files.get(prefix + filename, ''), name)
     checks = [
         ('CoreRuleEngine.UnitEvents.cs', 'CaptureOtherUnitPlayed', [
             'CaptureSourcePlayConditions(entered, player, observations)']),
@@ -3829,13 +3786,7 @@ def attack_armament_play_attachment_route(card: dict, clause: dict, sources: Sou
     prefix = 'src/Riftbound.Engine/'
 
     def member(filename, name):
-        code = sources.files.get(prefix + filename, '')
-        start = re.search(r'(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b' + re.escape(name) + r'\s*\(', code)
-        if not start:
-            return ''
-        rest = code[start.start():]
-        end = re.search(r'(?m)^    (?:private|internal|public) (?:static )?', rest[start.end() - start.start():])
-        return rest[:start.end() - start.start() + end.start()] if end else rest
+        return first_method_source(sources.files.get(prefix + filename, ''), name)
 
     checks = [
         ('CoreRuleEngine.UnitEvents.cs', 'CaptureAttackUnitEvents', ['CaptureUnitEvents(state.PlayerZones, state.CardObjects, attackers, "ATTACK")']),
@@ -4031,14 +3982,7 @@ def revealed_unit_deck_selection_route(card: dict, clause: dict, sources: Source
     prefix = 'src/Riftbound.Engine/'
 
     def member(filename, name):
-        code = sources.files.get(prefix + filename, '')
-        start = re.search(r'(?m)^    (?:private|internal|public) (?:static )?[^\n]*\b' + re.escape(name) + r'\s*\(', code)
-        if not start:
-            return ''
-        rest = code[start.start():]
-        offset = start.end() - start.start()
-        end = re.search(r'(?m)^    (?:private|internal|public) (?:static )?', rest[offset:])
-        return rest[:offset + end.start()] if end else rest
+        return first_method_source(sources.files.get(prefix + filename, ''), name)
 
     helper = 'CoreRuleEngine.UnitEventDeckSelection.cs'
     deck = 'CoreRuleEngine.DeckChoices.cs'

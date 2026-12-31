@@ -23,6 +23,17 @@ class EffectClauseAuditTests(unittest.TestCase):
         self.engine.mkdir(parents=True)
         self.sources = audit.Sources(self.root, [])
 
+    def test_method_lookup_keeps_the_first_overload_and_tracks_source_edits(self):
+        first = '    internal static bool Ready() => true;\n'
+        second = '    private bool Ready(int count) => count > 0;\n'
+        code = first + second
+        self.assertEqual(first, audit.first_method_source(code, 'Ready'))
+        self.assertEqual(second, audit.first_method_source(second, 'Ready'))
+        self.assertEqual('', audit.first_method_source(code, 'Read'))
+        self.assertEqual(first.replace('true', 'false'),
+                         audit.first_method_source(code.replace('true', 'false'), 'Ready'))
+        self.assertEqual(first, audit.first_method_source(code, 'Ready'))
+
     def test_lee_sin_has_three_clauses_not_an_extra_reminder(self):
         clauses = audit.split_clauses("{{坚守}}（如果我是防守方，则{{S}}+1。）\n{{横置}}：给予我增益。（我获得一个{{S}}+1增益。）\n我可以拥有不限数量的增益。")
         self.assertEqual(["keyword", "activated", "rule"], [c["kind"] for c in clauses])

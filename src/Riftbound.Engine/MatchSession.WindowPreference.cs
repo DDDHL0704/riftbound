@@ -15,9 +15,12 @@ public sealed partial class MatchSession
         stopSeats = enabled ? stopSeats.Add(seat) : stopSeats.Remove(seat);
     }
 
-    public ActionPromptDto WithWindowPreference(ActionPromptDto prompt)
+    public ActionPromptDto WithWindowPreference(ActionPromptDto prompt) => WithWindowPreference(prompt, state.Seats, stopSeats);
+
+    private static ActionPromptDto WithWindowPreference(ActionPromptDto prompt,
+        IReadOnlyDictionary<string, string> seats, ImmutableHashSet<string> stops)
     {
-        var enabled = state.Seats.TryGetValue(prompt.PlayerId, out var seat) && stopSeats.Contains(seat);
+        var enabled = seats.TryGetValue(prompt.PlayerId, out var seat) && stops.Contains(seat);
         return prompt.StopAtEveryWindow == enabled ? prompt : prompt with { StopAtEveryWindow = enabled };
     }
 
