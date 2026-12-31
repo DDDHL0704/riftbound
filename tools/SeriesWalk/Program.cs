@@ -58,11 +58,11 @@ if (args.FirstOrDefault() == "rules")
         new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (seed, _) =>
     {
         var audit = new RuleAudit(catalog);
-        var walk = new SeriesWalk(seed);
+        var walk = new SeriesWalk(seed) { InspectPayment = audit.InspectPayment };
         try
         {
-            if (limited) await walk.PlayLimited(args[1], targets, audit.Step);
-            else await walk.PlayStandard(args[1] == "series", audit.Step);
+            if (limited) await walk.PlayLimited(args[1], targets, audit.PaymentStep);
+            else await walk.PlayStandard(args[1] == "series", audit.PaymentStep);
             Console.WriteLine($"DONE {audit.Report(seed, limited ? walk.LimitedSummary() : null)}");
             if (!audit.Passed || walk.HasPromptMismatch) Interlocked.Increment(ref errors);
         }
@@ -70,7 +70,7 @@ if (args.FirstOrDefault() == "rules")
         {
             Interlocked.Increment(ref errors);
             var frame = error.StackTrace?.Split('\n').FirstOrDefault(line =>
-                line.Contains("SeriesWalk.") || line.Contains("RuleAudit."));
+                line.Contains("SeriesWalk.") || line.Contains("RuleAudit.") || line.Contains("PaymentAudit."));
             Console.WriteLine($"STOP {audit.Report(seed, limited ? walk.LimitedSummary() : null)} {error.GetType().Name} {frame?.Trim()}");
         }
     });
