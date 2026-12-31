@@ -137,10 +137,16 @@ internal sealed partial class RuleAudit
                     {
                         var recycled = before.PlayerZones[p].Graveyard;
                         var zones = after.PlayerZones[p];
-                        Check("exhaustedDeck", before.PlayerZones[p].MainDeck.Count <= events.Where(v => v.Kind == "CARD_DRAWN"
+                        Check("exhaustedDeck", before.PlayerZones[p].MainDeck.Count <= events.Where(v => v.Kind is "CARD_DRAWN" or "CARDS_BURNED"
                             && Text(v,"playerId") == p).Sum(v => Number(v,"count")));
                         if (recycled.Count > 0)
-                            Check("recycle", recycled.All(id => zones.MainDeck.Contains(id) || zones.Hand.Contains(id)));
+                        {
+                            // CN 432.2.d, 441. A recycled card can immediately be burned again.
+                            var burned = events.SkipWhile(v => v != e).Where(v => v.Kind == "CARDS_BURNED"
+                                && Text(v, "playerId") == p).SelectMany(v => (IEnumerable<string>)v.Payload["cardIds"]!).ToHashSet();
+                            Check("recycle", recycled.All(id => zones.MainDeck.Contains(id) || zones.Hand.Contains(id)
+                                || burned.Contains(id) && zones.Graveyard.Contains(id)));
+                        }
                     }
                     scores[opponent] = points;
                     break;
@@ -171,10 +177,21 @@ internal sealed partial class RuleAudit
                         Check("prevention", Number(e,"amount") > 0 && e.Payload.GetValueOrDefault("preventingSourceObjectIds")
                             is IEnumerable<string> sources && sources.Any());
                     break;
+                // CN 203.1, 729. Some abilities publish the debit only on the receipt.
+                // A separate EXPERIENCE_SPENT event represents the same payment.
+                case "COST_PAID" when !events.Any(v => v.Kind == "EXPERIENCE_SPENT" && Text(v,"playerId") == p):
+                    var debit = Number(e, e.Payload.ContainsKey("experience") ? "experience" : "experienceCost");
+                    if (debit > 0)
+                    {
+                        exp[p] = exp.GetValueOrDefault(p) - debit;
+                        Check("experience", exp[p] >= 0 && Number(e,"remainingExperience") == exp[p]);
+                    }
+                    break;
                 case "EXPERIENCE_GAINED" or "EXPERIENCE_SPENT":
                     bool gain = e.Kind == "EXPERIENCE_GAINED";
                     exp[p] = exp.GetValueOrDefault(p) + Number(e,"amount") * (gain ? 1 : -1);
-                    Check("experience", Number(e, gain ? "totalExperience" : "remainingExperience") == exp[p]);
+                    var balance = gain ? "totalExperience" : "remainingExperience";
+                    Check("experience", exp[p] >= 0 && (!gain && !e.Payload.ContainsKey(balance) || Number(e, balance) == exp[p]));
                     break;
             }
         }
@@ -212,7 +229,13 @@ internal sealed partial class RuleAudit
             var ambush = text.Contains("{{伏击}}") && before.CardObjects.Values.Any(c => Unit(c)
                 && c.ControllerId == actor && before.ObjectLocations.GetValueOrDefault(c.ObjectId)?.BattlefieldObjectId is { } id
                 && (play.Destination == id || play.Destination == "BATTLEFIELD:" + id));
-            var response = text.Contains("{{反应}}") || text.Contains("{{灵便}}") || ambush || card.IsFaceDown && text.Contains("{{待命}}");
+            // CN 819.1.b–c. Jax's corrected text grants Quick-Draw in every zone.
+            var quickDraw = cards[play.CardNo].Tag.Split('|').Contains("武装")
+                && before.CardObjects.Values.Any(c => Unit(c) && c.ControllerId == actor
+                    && before.ObjectLocations.GetValueOrDefault(c.ObjectId)?.Zone is "BASE" or "BATTLEFIELD"
+                    && Printed(c).Contains("你各处的武装都获得{{灵便}}"));
+            var response = text.Contains("{{反应}}") || text.Contains("{{灵便}}") || quickDraw || ambush
+                || card.IsFaceDown && text.Contains("{{待命}}");
             Check("response", instructed || (before.StackItems.Count > 0
                 ? before.PriorityPlayerId == actor && response
                 : before.FocusPlayerId == actor && (response || text.Contains("{{迅捷}}"))));
@@ -248,11 +271,30 @@ internal sealed partial class RuleAudit
                     if (Text(e,"triggeredByEventKind") is "UNIT_MOVED_TO_BATTLEFIELD" or "UNIT_MOVED_TO_BASE"
                         or "STANDARD_MOVEMENT_EXHAUSTION_COST") movement.Add(id);
                     break;
-                case "TRIGGER_EXPIRED" or "TRIGGER_RESOLVED" or "TRIGGER_PAYMENT_DECLINED":
+                case "TRIGGER_PAYMENT_DECLINED":
+                    // CN 405.2. Declining a trigger removes its pending stack item immediately.
+                    if ((item ?? before.PendingPayment?.ResolvingStackItemId
+                        ?? before.PendingCardChoice?.ResolvingStackItemId) is { } declined)
+                    {
+                        chain.Remove(declined);
+                        Check("decline", after.StackItems.All(i => i.StackItemId != declined));
+                    }
+                    waiting.Remove(Text(e,"triggerId")!);
+                    break;
+                case "TRIGGER_EXPIRED" or "TRIGGER_RESOLVED":
                     waiting.Remove(Text(e,"triggerId")!); break;
                 case "TRIGGERS_MOVED_TO_STACK":
                     if (e.Payload.GetValueOrDefault("orderedTriggerIds") is IEnumerable<string> ordered) waiting.ExceptWith(ordered);
                     if (e.Payload.GetValueOrDefault("stackItemIds") is IEnumerable<string> ids) chain.UnionWith(ids);
+                    break;
+                case "CARD_PLAYED" when command is PlayCardCommand deckPlay && before.PendingEffectPlay != null:
+                    // CN 352.1–2. The real play replaces only this card's pending slot.
+                    foreach (var slot in before.StackItems.Where(s =>
+                        (s.DeckPlayPendingCard?.Card.ObjectId ?? s.ObservedDeckPlay?.Card.ObjectId) == deckPlay.SourceObjectId))
+                    {
+                        chain.Remove(slot.StackItemId);
+                        Check("pendingPlay", after.StackItems.All(i => i.StackItemId != slot.StackItemId));
+                    }
                     break;
                 case "STACK_ITEM_ADDED" when item != null: chain.Add(item); break;
                 case "STACK_ITEM_RESOLVED" or "PERMANENT_CONFIRMED" when item != null:

@@ -44,25 +44,47 @@ public sealed partial class SeriesWalk(int seed)
 
     public async Task Play()
     {
-        var set = new[] { "OGN", "SFD", "RAD" }[seed / 3 % 3];
+        var set = limitedSet ?? new[] { "OGN", "SFD", "RAD" }[seed / 3 % 3];
         run = new(options: single ? MatchSessionOptions.ForOpeningRule(OpeningRules.Standard)
             : format == "standard" ? MatchSessionOptions.ForConstructedSeries()
             : MatchSessionOptions.ForSealed(set, null, 3, format == "draft"), seed: seed);
         foreach (var player in Players) await run.Join(player);
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+        if (limitedSet != null) prints = catalog.Cards.ToDictionary(c => c.CardNo);
         if (format == "draft")
         {
-            for (var round = 1; round <= 52; round++)
+            var hands = new Dictionary<(string, int), (string CardNo, bool Foil)[]>();
+            var picked = Players.ToDictionary(player => player, _ => new List<string>());
+            for (var round = 1; round <= PassDraft.PerSeat; round++)
             foreach (var player in Players)
             {
                 var draft = run.Live.SnapshotFor(player).Draft!;
-                var card = draft.Cards[random.Next(draft.Cards.Count)];
+                var card = limitedSet == null ? draft.Cards[random.Next(draft.Cards.Count)] : DraftChoice(draft);
+                if (limitedSet != null)
+                {
+                    Assert.Equal(round, draft.PickNumber);
+                    Assert.Equal(PassDraft.PackSize - (round - 1) % PassDraft.PackSize, draft.Cards.Count);
+                    // Copy IDs are local to one pick. Only the prints and foil flags survive the pass.
+                    if (hands.Remove((player, round), out var passed))
+                        Assert.True(passed.SequenceEqual(draft.Cards.Select(c => (c.CardNo, c.Foil)).Order()));
+                    if (draft.Cards.Count > 1)
+                        hands[(Players.Single(p => p != player), round + 1)] = draft.Cards
+                            .Where(c => c.CopyId != card.CopyId).Select(c => (c.CardNo, c.Foil)).Order().ToArray();
+                    picked[player].Add(card.CardNo);
+                }
                 var prompt = run.Live.PromptFor(player);
                 var raw = JsonSerializer.SerializeToElement(new { cmdType = CommandTypes.DraftPick, pickNumber = round,
                     copyId = card.CopyId, promptId = prompt.PromptId, snapshotTick = prompt.SnapshotTick });
-                await run.Act(player, new DraftPickCommand(round, card.CopyId), raw);
+                var prior = State;
+                var pick = new DraftPickCommand(round, card.CopyId);
+                var result = await run.Act(player, pick, raw);
+                observe?.Invoke(0, prior, player, pick, result);
                 picks++;
             }
+            if (limitedSet != null)
+                foreach (var player in Players)
+                    Assert.True(picked[player].Order().SequenceEqual(State.PlayerSealedPools![player].Pool
+                        .SelectMany(pair => Enumerable.Repeat(pair.Key, pair.Value)).Order()));
             await Check();
         }
         foreach (var player in Players)
@@ -72,7 +94,7 @@ public sealed partial class SeriesWalk(int seed)
             else
             {
                 var pool = State.PlayerSealedPools![player];
-                decks[player] = await SealedSubmittedOpeningTests.Deck(pool, false, false, 1);
+                if (limitedSet == null) decks[player] = await SealedSubmittedOpeningTests.Deck(pool, false, false, 1);
                 sideboards[player] = [];
             }
         }
@@ -298,7 +320,13 @@ public sealed partial class SeriesWalk(int seed)
         }
         foreach (var player in Players)
         {
-            if (game > 1) Swap(catalog, player);
+            if (limitedSet != null)
+            {
+                var deck = LimitedDeck(catalog, player);
+                if (game > 1 && !deck.MainDeck.Order().SequenceEqual(decks[player].MainDeck.Order())) swaps++;
+                decks[player] = deck;
+            }
+            else if (game > 1) Swap(catalog, player);
             if (format != "standard")
             {
                 var pool = State.PlayerSealedPools![player].Pool;
@@ -394,7 +422,8 @@ public sealed partial class SeriesWalk(int seed)
             }
             var prompt = Players.Select(run.Live.PromptFor).First(p => p.Actionable);
             last = $"{game}/{step} {prompt.PlayerId} {string.Join(",", prompt.EnabledActions())}";
-            var command = await Next(State, prompt);
+            var command = limitedSet == null ? await Next(State, prompt) : await LimitedAction(prompt);
+            if (limitedSet != null) Assert.Contains(command.CmdType, prompt.EnabledActions());
             step++;
             await Act(prompt.PlayerId, command, step % 6 == 0);
         }
@@ -421,7 +450,7 @@ public sealed partial class SeriesWalk(int seed)
                 var runes = prompt.Candidates!.First(c => c.Enabled && c.Action == CommandTypes.TapRune).Sources!;
                 if (runes.Count > 0) return new TapRuneCommand(runes[random.Next(runes.Count)].Id);
             }
-            if (actions.Contains(CommandTypes.PlayCard))
+            if (limitedSet == null && actions.Contains(CommandTypes.PlayCard))
             {
                 var response = TokenRecoveryWalkTests.Choose(state, prompt, random);
                 if (response is PlayCardCommand && (await new CoreRuleEngine().ResolveAsync(state,
@@ -455,7 +484,7 @@ public sealed partial class SeriesWalk(int seed)
                 var choices = prompt.Candidates!.First(c => c.Enabled && c.Action == CommandTypes.RecycleRune).Sources!;
                 if (choices.Count != 0) return new RecycleRuneCommand(choices[random.Next(choices.Count)].Id);
             }
-            if (actions.Contains(CommandTypes.PlayCard))
+            if (limitedSet == null && actions.Contains(CommandTypes.PlayCard))
             {
                 var engine = new CoreRuleEngine();
                 for (var i = 0; i < 5; i++)
