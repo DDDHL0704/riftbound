@@ -401,6 +401,25 @@ internal static class RoomSeatJournalSqlAcceptance
             write => storage.DeleteUnfinishedAsync(room, null, write), token));
         Check(closed == DevelopmentMatchRemoval.Removed && await registry.FindAsync(room, default) is null
             && await Registry().IsClosedRoomAsync(room, default), "Disconnected closure left the room available.");
+        Check(await registry.ReleasePersistedRoomIdsAsync(default) == 1
+            && await registry.ReleasePersistedRoomIdsAsync(default) == 0,
+            "A durable closure must release its local room ID exactly once.");
+        Check(await registry.IsClosedRoomAsync(room, default), "Releasing the local ID lost the closure.");
+        foreach (var id in new[] { room, room.ToLowerInvariant() })
+        {
+            try
+            {
+                await registry.GetOrCreateAsync(id, default);
+                throw new Exception("A removed room was recreated after releasing the local ID.");
+            }
+            catch (MatchSessionException error) when (error.Code == ErrorCodes.MatchNotFound) { }
+        }
+        try
+        {
+            await registry.CreatePairAsync(room, MatchSessionOptions.ForRanked(actor, "seat-b"), actor, "seat-b", default);
+            throw new Exception("A new pair reused a closed room ID.");
+        }
+        catch (MatchSessionException error) when (error.Code == ErrorCodes.InvalidPayload) { }
         try
         {
             await session.ReadyAsync(actor, "after-close", null, default);
