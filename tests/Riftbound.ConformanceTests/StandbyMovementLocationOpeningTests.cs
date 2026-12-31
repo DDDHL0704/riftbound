@@ -184,7 +184,8 @@ public sealed class StandbyMovementLocationOpeningTests
     {
         string[] cards = [card, card, card, Poro, Poro, Poro];
         var game = await BattlefieldOpening.Start(room, HomeCard, AwayCard,
-            p1Roles: ("OGN·259/298", "OGN·205/298"), p1MainCards: cards, catalog: catalog);
+            p1Roles: ("OGN·259/298", "OGN·205/298"), p1MainCards: cards, catalog: catalog,
+            seed: BattlefieldOpening.EarlyDrawSeed);
         for (var round = 0; round < 33 && (Hand(game, card).Length == 0 || Hand(game, Poro).Length < poroCount
             || ReadyRunes(game).Length < 9); round++)
             await game.Round();

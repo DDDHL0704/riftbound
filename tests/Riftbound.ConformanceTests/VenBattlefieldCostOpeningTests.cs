@@ -12,7 +12,8 @@ public sealed class VenBattlefieldCostOpeningTests
     {
         const string fieldCard = "VEN·158", ward = "OGN·013/298", spell = "OGN·004/298";
         var game = await BattlefieldOpening.Start("haisu-cost-opening", fieldCard, "OGN·276/298",
-            p1MainCards: [ward, ward, ward], p2MainCards: [spell, spell, spell]);
+            p1MainCards: [ward, ward, ward], p2MainCards: [spell, spell, spell],
+            seed: BattlefieldOpening.EarlyDrawSeed);
         await DrawUntil(game, () => Hand(game, "P1", ward).Length > 0 && Hand(game, "P2", spell).Length >= 2);
         var unit = Hand(game, "P1", ward)[0];
         await PlayUnit(game, unit);
@@ -33,7 +34,8 @@ public sealed class VenBattlefieldCostOpeningTests
     {
         const string fieldCard = "VEN·164", poro = "OGN·210/298", spell = "OGN·069/298";
         var game = await BattlefieldOpening.Start("sandswept-tomb-cost-opening", fieldCard, "OGN·276/298",
-            p1Roles: ("OGN·261/298", "OGN·238/298"), p1MainCards: [poro, poro, poro, spell, spell, spell]);
+            p1Roles: ("OGN·261/298", "OGN·238/298"), p1MainCards: [poro, poro, poro, spell, spell, spell],
+            seed: BattlefieldOpening.EarlyDrawSeed);
         await DrawUntil(game, () => Hand(game, "P1", poro).Length >= 2 && Hand(game, "P1", spell).Length >= 2);
         var poros = Hand(game, "P1", poro);
         await PlayUnit(game, poros[0]);
@@ -56,7 +58,8 @@ public sealed class VenBattlefieldCostOpeningTests
     {
         const string poro = "OGN·210/298", reaction = "OGN·048/298";
         var game = await BattlefieldOpening.Start($"vortex-cost-opening-{fieldCard}", fieldCard, "OGN·276/298",
-            p1Roles: ("OGN·261/298", "OGN·238/298"), p1MainCards: [poro, poro, poro, reaction, reaction, reaction]);
+            p1Roles: ("OGN·261/298", "OGN·238/298"), p1MainCards: [poro, poro, poro, reaction, reaction, reaction],
+            seed: BattlefieldOpening.EarlyDrawSeed);
         await DrawUntil(game, () => Hand(game, "P1", poro).Length > 0 && Hand(game, "P1", reaction).Length > 0);
         var unit = Hand(game, "P1", poro)[0];
         await PlayUnit(game, unit);
