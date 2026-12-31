@@ -65,12 +65,6 @@ public sealed partial class CoreRuleEngine
     {
         if (!result.Accepted) return result;
         var state = result.State;
-        if (result.Events.Any(e => e.Kind == "BATTLE_CLOSED")) {
-            var next = AdvancePendingBattlefieldTasksAfterStateChange(state, state.ActivePlayerId, before);
-            state = next.State;
-            result = result with { State = state, Events = result.Events.Concat(next.Events).ToArray(),
-                Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
-        }
         if (!IsInitialBattleDuel(state, out var context)) return result;
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
         var newAttackers = new List<string>(); var newDefenders = new List<string>();

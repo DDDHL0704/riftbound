@@ -108,7 +108,14 @@ public sealed class LanternSeaFiendGroupReturnTests
         var game = new Driver(state); await game.Act("P1", new PlayCardCommand("PERCH", "UNL-130/219", []));
         var choice = game.State.PendingCardChoice!;
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["P2"])); await game.Top();
+        // CN 309, 323.5, 355.2.a: P2 still controls OTHER while the Perch skill is resolving.
+        var location = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Equal("TOKEN_PLAY_LOCATION", location.Kind);
+        Assert.Equal("P2", location.PlayerId);
+        Assert.Contains(location.Options, option => option.Id == "BATTLEFIELD:OTHER");
+        await game.PlaceTokensInBase();
         var token = Assert.Single(game.State.CardObjects.Values, card => card.TokenFactoryCardNo == P6TokenFactoryCatalog.WarhawkTokenCardNo);
+        Assert.Contains(token.ObjectId, game.State.PlayerZones["P2"].Base);
         var power = game.State.RunePools["P1"].TotalPower;
         await Play(game); Assert.Equal(power - 1, game.State.RunePools["P1"].TotalPower); await game.Top();
         Assert.DoesNotContain(token.ObjectId, game.State.CardObjects.Keys);

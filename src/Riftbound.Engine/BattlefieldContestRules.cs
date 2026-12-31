@@ -1,3 +1,5 @@
+using Riftbound.Contracts;
+
 namespace Riftbound.Engine;
 
 /// <summary>CN 190.3 and 464.2.c: the player whose units caused the contest attacks.</summary>
@@ -70,7 +72,8 @@ internal static class BattlefieldContestRules
             ? state.TurnPlayerId : battlefield.OccupantControllerIds.FirstOrDefault() ?? string.Empty;
     }
 
-    public static MatchState RecordNewContests(MatchState state, MatchState? previous, string causingPlayerId)
+    public static MatchState RecordNewContests(MatchState state, MatchState? previous, string causingPlayerId,
+        IReadOnlyList<GameEvent> events)
     {
         if (previous is null) return state;
         var markers = state.UntilEndOfTurnEffects.ToHashSet(StringComparer.Ordinal);
@@ -88,8 +91,9 @@ internal static class BattlefieldContestRules
             var entrants = battlefield.OccupantControllerIds
                 .Except(old?.OccupantControllerIds ?? [], StringComparer.Ordinal).ToArray();
             var initiator = opposing.Length == 1 ? opposing[0] : entrants.Length == 1 ? entrants[0]
-                : battlefield.OccupantControllerIds.Contains(causingPlayerId, StringComparer.Ordinal)
-                    ? causingPlayerId : Presumed(state, battlefield);
+                : FirstEntrant(battlefield, events, previous, state)
+                    ?? (battlefield.OccupantControllerIds.Contains(causingPlayerId, StringComparer.Ordinal)
+                        ? causingPlayerId : Presumed(state, battlefield));
             if (string.IsNullOrWhiteSpace(initiator) || initiator == recorded) continue;
             var prefix = MarkerPrefix(battlefield.BattlefieldObjectId);
             markers.RemoveWhere(effect => effect.StartsWith(prefix, StringComparison.Ordinal));
@@ -97,6 +101,36 @@ internal static class BattlefieldContestRules
             changed = true;
         }
         return changed ? state with { UntilEndOfTurnEffects = markers.Order(StringComparer.Ordinal).ToArray() } : state;
+    }
+
+    // CN 190.3.a.1–2: the first unit to enter or change sides starts the
+    // contest here. One spell (including its repeats) can contest several fields.
+    private static string? FirstEntrant(BattlefieldState field, IReadOnlyList<GameEvent> events,
+        MatchState previous, MatchState state)
+    {
+        foreach (var entry in events)
+        {
+            var data = entry.Payload;
+            var destination = entry.Kind switch
+            {
+                "UNIT_MOVED_TO_BATTLEFIELD" => data.GetValueOrDefault("battlefieldObjectId") as string
+                    ?? (data.GetValueOrDefault("targetObjectId") is string mover
+                        ? state.ObjectLocations.GetValueOrDefault(mover)?.BattlefieldObjectId : null),
+                "UNIT_PLAYED_TO_BATTLEFIELD" when data.GetValueOrDefault("destination") is string zone
+                    && zone.StartsWith("BATTLEFIELD:", StringComparison.Ordinal) => zone["BATTLEFIELD:".Length..],
+                "UNIT_TOKEN_CREATED" => data.GetValueOrDefault("battlefieldId") as string
+                    ?? data.GetValueOrDefault("battlefieldObjectId") as string,
+                "UNIT_CONTROL_GAINED" or "UNIT_CONTROL_RETURNED" when data.GetValueOrDefault("destinationZone") is not "BASE"
+                    && data.GetValueOrDefault("targetObjectId") is string unit
+                    => previous.ObjectLocations.GetValueOrDefault(unit)?.BattlefieldObjectId
+                        ?? state.ObjectLocations.GetValueOrDefault(unit)?.BattlefieldObjectId,
+                _ => null
+            };
+            if (destination != field.BattlefieldObjectId) continue;
+            var controller = data.GetValueOrDefault("controllerId") as string ?? data.GetValueOrDefault("playerId") as string;
+            if (controller is not null && controller != field.ControllerId) return controller;
+        }
+        return null;
     }
 
     // CN 190.3.b: a battlefield stays contested by the same player for as long as a duel or a battle goes on there.

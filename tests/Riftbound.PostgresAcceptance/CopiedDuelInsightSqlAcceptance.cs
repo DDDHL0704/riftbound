@@ -35,20 +35,8 @@ internal static class CopiedDuelInsightSqlAcceptance
             var attacks = new List<object>();
             foreach (var player in initial.Seats.Keys)
                 await players.SavePlayerSessionAsync(room, player, initial.Seats[player], ReconnectTokenHasher.Hash("duel-sql-" + player), default);
-            var entries = row.GetProperty("acceptedCommands").EnumerateArray().ToArray();
-            for (var i = 0; i < entries.Length; i++)
-            {
-                var command = GameCommandJsonMapper.Map(entries[i].GetProperty("rawCommand"));
-                if (command is OrderTriggersCommand)
-                {
-                    await CopiedDuelOpening.DeclineFirstDuel(entries, i, songs, current, session.PromptFor("P1"),
-                        async action => (await Command("P1", "prefix-" + count, action)).State);
-                    i += songs + 1;
-                    continue;
-                }
-                if (i == 6 || command is AssembleEquipmentCommand or MoveUnitCommand or PlayCardCommand { CardNo: "UNL-079/219" or "SFD·059/221" }) await Cold();
-                await Command(entries[i].GetProperty("playerId").GetString()!, "prefix-" + count, command);
-            }
+            await CopiedDuelInsightOpening.Play(row, () => current,
+                (actor, command) => Command(actor, "prefix-" + count, command), Cold);
             Check(current.TriggerQueue.Count == songs + 1 && current.TriggerQueue.Count(t => t.InsightContext?.Origin is not null) == songs
                 && current.TriggerQueue.All(t => t.ControllerId == "P1" && t.SourceCardNo == "UNL-079/219" && t.InsightContext is { Kind: "DUEL", Count: 1, ReturnFocusPlayerId: "P2" })
                 && current.TurnPlayerId == "P2", "Original and copied optional duel triggers retain off-turn controller and initiator.");

@@ -7491,6 +7491,8 @@ public sealed partial class FullGameEndToEndTests
             BattlefieldObjectIdForCardNo(beforeBattle.State, "P1", FirstTurnExtraRuneBattlefieldCardNo)
         };
         Assert.All(expectedOtherBattlefieldObjectIds, objectId => Assert.Contains(objectId, beforeBattle.State.PlayerZones["P1"].Battlefields));
+        Assert.All(expectedOtherBattlefieldObjectIds, id =>
+            Assert.Contains("P1", beforeBattle.State.BattlefieldStates[id].OccupantControllerIds));
         Assert.Equal(2, expectedOtherBattlefieldObjectIds.Length);
         var expectedDrawnObjectIds = beforeBattle.State.PlayerZones["P1"].MainDeck
             .Take(expectedOtherBattlefieldObjectIds.Length)
@@ -27435,6 +27437,10 @@ public sealed partial class FullGameEndToEndTests
             midgameState,
             FirstTurnExtraRuneBattlefieldCardNo,
             "B0-P1-BATTLEFIELD-FIRST-TURN-RUNE-SEAT-OF-POWER");
+        // CN 323.5: both other fields must stay controlled through battle cleanup
+        // for Seat of Power to count them when its conquest trigger resolves.
+        foreach (var no in new[] { WinningScoreIncreaseBattlefieldCardNo, FirstTurnExtraRuneBattlefieldCardNo })
+            midgameState = WithEstablishedBattlefield(midgameState, BattlefieldObjectIdForCardNo(midgameState, "P1", no), "P1");
 
         var battlefieldId = BattlefieldObjectIdForCardNo(
             midgameState,

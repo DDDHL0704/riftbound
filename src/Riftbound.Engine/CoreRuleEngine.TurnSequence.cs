@@ -36,17 +36,19 @@ public sealed partial class CoreRuleEngine
             ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
     }
 
-    private static bool TurnSequenceBlocked(MatchState state) => state.StackItems.Count > 0
-        || state.TriggerQueue.Any(IsImmediateTrigger) || state.PendingPayment is not null
-        || state.PendingHandChoice is not null || state.PendingCardChoice is not null || state.PendingEffectPlay is not null;
-
-    private static ResolutionResult AdvanceTurnStartSequence(ResolutionResult result)
+    private static ResolutionResult AdvanceTurnStartSequence(MatchState before, ResolutionResult result, int eventOffset)
     {
         if (!result.Accepted) return result;
         var state = result.State;
         var events = result.Events.ToList();
-        while (state.Status == MatchStatuses.InProgress && state.TurnStartStep is not null && !TurnSequenceBlocked(state))
+        while (state.Status == MatchStatuses.InProgress && state.TurnStartStep is not null && !IsChainUnfinished(state))
         {
+            // CN 323.5 precedes each step, in particular Hold after beginning abilities.
+            var cleanup = ClearUnoccupiedBattlefieldControl(before, result with { State = state, Events = [] },
+                eventOffset + events.Count);
+            state = cleanup.State;
+            events.AddRange(cleanup.Events);
+            if (state.Status != MatchStatuses.InProgress || IsChainUnfinished(state)) break;
             var stepStart = state;
             var stepEventIndex = events.Count;
             var player = state.TurnPlayerId;
@@ -143,8 +145,6 @@ TurnStartStep = null, Phase = MatchPhases.Main,
                         TimingState = TimingStates.NeutralOpen, ActivePlayerId = player, PriorityPlayerId = null,
                         PassedPriorityPlayerIds = [], FocusPlayerId = null };
                     state = QueueNextMainUnitEvents(state, events);
-                    var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, player, result.State);
-                    state = advance.State; events.AddRange(advance.Events);
                     break;
                 default: throw new InvalidOperationException($"Unknown turn-start continuation: {state.TurnStartStep}");
             }
@@ -158,6 +158,7 @@ TurnStartStep = null, Phase = MatchPhases.Main,
             collected = RecordMightyTransitions(stepStart, collected);
             var published = PrepareTriggerConfirmation(PublishPendingTriggers(collected));
             events.RemoveRange(stepEventIndex, events.Count - stepEventIndex);
+            before = stepStart;
             state = published.State; events.AddRange(published.Events);
         }
         return result with { State = state, Events = events, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };

@@ -197,8 +197,13 @@ public sealed class TokenRecoveryWalkTests
                 {
                     var no = (string)row["cardNo"]!;
                     var echo = no == "UNL-200/219" && Choices("optionalCostChoices").Contains("ECHO");
+                    // An effect can require the unit to enter at a specific battlefield.
+                    // Omitting the destination would select BASE even when it isn't offered.
+                    var destination = row.GetValueOrDefault("effectPlayReason") is string
+                        && row.GetValueOrDefault("destinationChoices") is IEnumerable<ActionPromptChoiceDto> places
+                        && !places.Any(p => p.Id == "BASE") ? places.FirstOrDefault()?.Id ?? "" : "";
                     commands.Add(new PlayCardCommand(id, no, selected, row["mode"] as string ?? "",
-                        echo ? ["ECHO"] : [], RepeatChoices: echo ? [new("", selected)] : null));
+                        echo ? ["ECHO"] : [], Destination: destination, RepeatChoices: echo ? [new("", selected)] : null));
                 }
                 else
                 {
