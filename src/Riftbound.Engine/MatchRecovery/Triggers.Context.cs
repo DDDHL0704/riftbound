@@ -218,6 +218,15 @@ public static partial class MatchRecoveryValidator
             && (item.UnitEntryContext is { } entry && CoreRuleEngine.ValidUnitEntryTrigger(entry, item.EffectKind, item.ControllerId, item.SourceCardNo)
                 || item.PermanentPlayStackItemId is not null && PermanentPlayTriggerRecoveryRules.ValidQueued(state, item)));
 
+    // CN 108.7.c, 124, 383.4.b: the earned skill stays public when its source returns to hand.
+    private static bool HasValidatedPublicTargetedSelfEffect(MatchState? state, string? triggerId, string? effect, string viewer)
+        => state is not null && effect == CoreRuleEngine.FieldTriggerEffect
+            && state.TriggerQueue.Any(t => t.TriggerId == triggerId && t.EffectKind == effect
+                && t.TriggeredByEventKind == "TARGET_CONFIRMED"
+                && t.FieldContext is { Kind: CoreRuleEngine.SelfActionPowerKind, SelfAction.Action: "TARGETED" } context
+                && ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, t.SourceObjectId, viewer) == "HIDDEN"
+                && CoreRuleEngine.ValidFieldContextState(state, context, t.SourceObjectId, t.ControllerId, t.EffectKind, t.SourceCardNo));
+
     private static void ValidateTriggerQueueSourceRedactionConsistency(
         string payloadLabel,
         string? sourceObjectId,

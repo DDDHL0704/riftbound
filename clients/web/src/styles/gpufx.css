@@ -82,6 +82,11 @@
 .obj[data-entering] {
   opacity: 0;
 }
+/* One that is seen to come back from a battle first (ui/fx/battle/charge.ts) may lie over another card. */
+.obj[data-entering="back"],
+.obj[data-entering="back"] .obj__gear-item {
+  pointer-events: none;
+}
 /* Its light is that of its color (ui/fx/entrance/small.ts, ui/fx/gear). */
 .obj[data-lit] > .card-slot::after {
   animation: none;

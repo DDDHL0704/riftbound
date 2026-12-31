@@ -407,6 +407,29 @@ public sealed partial class GameHubJoinTests
         }
     }
 
+    [Fact]
+    public async Task AdminClosureReleasesAllLobbyReferencesWhilePlayersStayOnline()
+    {
+        var fixture = new SocialLobbyFixture();
+        fixture.EnableSpectators();
+        var (admin, _) = await fixture.Register("admin");
+        var (alice, bob, room) = await StartSpectatorRoom(fixture, "alice", "bob");
+        var (tab, _, _) = fixture.Connect("other-tab");
+        Assert.True((await tab.SignIn("alice", SocialLobbyFixture.Key)).Authenticated);
+        await tab.JoinRoom(room, "alice");
+        var seats = new[] { ("alice", "alice"), ("alice", "other-tab"), ("bob", "bob") };
+        foreach (var (player, connection) in seats)
+            Assert.Equal(room, fixture.Lobby.RoomFor(player, connection)?.RoomId);
+
+        Assert.True((await admin.AdminEndMatch(room)).Accepted);
+        foreach (var (player, connection) in seats)
+            Assert.Null(fixture.Lobby.RoomFor(player, connection));
+        await alice.LeaveRoom();
+        await bob.LeaveRoom();
+        Assert.Equal(SocialLobby.Lobby, fixture.Lobby.Status("alice"));
+        Assert.Equal(SocialLobby.Lobby, fixture.Lobby.Status("bob"));
+    }
+
     [Theory]
     [InlineData("closed")]
     [InlineData("finished")]
@@ -427,6 +450,7 @@ public sealed partial class GameHubJoinTests
             Assert.True((await admin.AdminBanPlayer("carol", "moderation", null)).Accepted);
         if (reason == "finished")
         {
+            Assert.True(fixture.Lobby.AtFinishedRoom("alice", id));
             var terminal = await fixture.ReadSpectatorAsync<SpectatorFrameDto>("carol");
             Assert.Equal(watch.WatchId, terminal.WatchId);
             Assert.Equal("matchEnded", terminal.Frame.Phase);

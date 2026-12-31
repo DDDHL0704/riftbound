@@ -1,4 +1,4 @@
-import { drawCard, mix, place, radians, ramp, rand, RATIO, times, type Box, type Scene } from "./kit";
+import { drawCard, leap, mix, place, radians, ramp, rand, RATIO, times, type Box, type Scene } from "./kit";
 import type { Effect, Layer, Rgb } from "./layer";
 import type { Remains } from "./remains";
 
@@ -24,8 +24,10 @@ type Piece = {
   life: number;
 };
 type Breaking = {
-  /** Seconds until it is hit. */
+  /** Seconds until it is hit, Infinity where only the blow tells. */
   wait: number;
+  /** Until then it runs so far at those who hit it, upwards if this is below 0. */
+  leap?: number;
   /** Where the blow comes from; without, it breaks from its middle. */
   from?: Point;
   /** The light on its edges. */
@@ -86,10 +88,11 @@ export class Shatter implements Effect {
   private blow: [number, number] = [0, 0];
 
   constructor(
-    { layer, cards }: Scene,
+    private scene: Scene,
     private card: Remains,
     private how: Breaking,
   ) {
+    const { layer, cards } = scene;
     this.begun = layer.now + how.wait;
     this.crack = how.crack ?? 0.1;
     const { box, marks } = card;
@@ -161,19 +164,33 @@ export class Shatter implements Effect {
   /** The way of the blow that breaks it: the pieces go on with it. */
   hit(dx: number, dy: number) {
     this.blow = [dx, dy];
+    if (this.begun === Infinity) this.begun = this.scene.layer.now;
   }
 
   frame(now: number, layer: Layer) {
     const t = now - this.begun;
-    if (t < 0) return true;
+    if (t < 0) {
+      this.run(1 + t / this.how.wait);
+      return true;
+    }
     const { box, marks } = this.card;
     if (marks) marks.style.opacity = String(1 - ramp(t, this.crack, this.crack + 0.16));
-    if (!this.broken && t > this.crack) this.burst(layer, box);
+    if (!this.broken) this.run(1);
+    if (!this.broken && t > this.crack) this.burst(layer, { ...box, y: box.y + (this.how.leap ?? 0) });
     if (!this.free && t > 0.34) {
       this.free = true;
       this.how.over?.();
     }
     return this.draw(t);
+  }
+
+  /** `k` from 0 to 1. The pieces fly from where that ends. */
+  private run(k: number) {
+    if (!this.how.leap) return;
+    const { box, marks } = this.card;
+    const at = { ...box, y: box.y + this.how.leap * leap(k), turn: 0 };
+    place(this.canvas, at);
+    if (marks) place(marks, at);
   }
 
   private burst(layer: Layer, { x, y, w }: Box) {

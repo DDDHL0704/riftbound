@@ -2,7 +2,7 @@ import { clamp, mix, rand, times, type Box, type Scene } from "../kit";
 import type { Effect, Layer, Rgb } from "../layer";
 import { HEAD } from "../shaders";
 import { Shatter } from "../shatter";
-import { Bless, flare, gentle } from "./landing";
+import { Bless, dimmed, flare, gentle } from "./landing";
 import type { Magic, Struck } from "./magic";
 import { gathers, Thrown, type Flying } from "./thrown";
 
@@ -67,8 +67,8 @@ const DUST: Rgb = [0.46, 0.34, 0.22];
 
 /** Stones that come together to a boulder, which is hurled. */
 class Boulder extends Thrown {
-  constructor(scene: Scene, from: Box) {
-    super(scene, from, FLIGHT);
+  constructor(scene: Scene, from: Box, slight?: boolean) {
+    super(scene, from, FLIGHT, slight);
   }
 
   protected show(layer: Layer, flight: Flying) {
@@ -109,8 +109,9 @@ class Crash implements Effect {
     private struck: Struck,
   ) {
     this.begun = layer.now;
-    const { at, dx, dy, deed, share } = struck;
-    const { x, y, w } = at;
+    const { at, dx, dy, deed, share, size } = struck;
+    const { x, y } = at;
+    const w = at.w * size;
     const k = w / 100;
     const hard = (deed === "harm" ? 1 : 0.4) * share;
     times(Math.round(38 * hard), (i) => {
@@ -132,8 +133,9 @@ class Crash implements Effect {
 
   frame(now: number, layer: Layer) {
     const t = now - this.begun;
-    const { at, deed, share } = this.struck;
-    const { x, y, w } = at;
+    const { at, deed, share, size } = this.struck;
+    const { x, y } = at;
+    const w = at.w * size;
     flare(layer, at, AMBER, 0.32 * share * Math.exp(-t * 7));
     if (deed === "harm" && t < 1.1) layer.draw("cracks", x, y, [w * 1.5, w * 1.5], { uReach: w * 1.5, uAge: t / 1.1, uSeed: this.seed });
     if (t < 0.4) layer.draw("ring", x, y, [w * 2.2, w * 2.2], { uColor: [0.4, 0.21, 0.08], uReach: w * 2.2, uAge: t / 0.4, uStart: 0.12, uCard: [0, 0], uCardTurn: 0, uSeed: this.seed });
@@ -146,9 +148,9 @@ const crash = (scene: Scene, struck: Struck) => new Crash(scene, struck);
 export const ROCK: Magic = {
   flight: FLIGHT,
   jolt: 13,
-  gather: (scene, from) => new Boulder(scene, from),
+  gather: (scene, from, slight) => new Boulder(scene, from, slight),
   spend: (scene, card) => new Shatter(scene, card, { wait: 0, edge: AMBER, pieces: 10, speed: 0.5, fall: 300 }),
-  strike: { ...gentle(AMBER, "stone", stone), harm: crash, banish: crash, help: (scene, { at }) => new Bless(scene, at, AMBER, "ember") },
+  strike: { ...gentle(AMBER, "stone", stone), harm: crash, banish: crash, help: (scene, struck) => new Bless(scene, struck.at, dimmed(AMBER, struck), "ember") },
   // Fewer and heavier pieces.
   slay: (scene, card, { from, wait, over }) => new Shatter(scene, card, { wait, from, edge: AMBER, pieces: 11, speed: 0.75, fall: 1250, crack: 0.04, over }),
 };

@@ -17,6 +17,7 @@ internal sealed class FinishedSessionEvictionService(
             try
             {
                 await sessions.EvictExpiredFinishedSessionsAsync(stoppingToken).ConfigureAwait(false);
+                await sessions.ReleasePersistedRoomIdsAsync(stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

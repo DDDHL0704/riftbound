@@ -935,6 +935,7 @@ public interface IMatchSessionRegistry
         throw new InvalidOperationException("This registry does not support tournament rooms.");
 
     ValueTask<IMatchSession?> FindAsync(string roomId, CancellationToken cancellationToken);
+    ValueTask<int> ReleasePersistedRoomIdsAsync(CancellationToken cancellationToken) => ValueTask.FromResult(0);
     ValueTask<int> EvictExpiredFinishedSessionsAsync(CancellationToken cancellationToken) => ValueTask.FromResult(0);
     AccountOperations AccountOperations { get; }
     RoomOperations RoomOperations { get; }
@@ -1324,7 +1325,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         {
             var canonicalRoomId = RoomIdentifiers.Canonicalize(roomId);
             using var operation = await BeginRecoveryAccessAsync(cancellationToken, canonicalRoomId).ConfigureAwait(false);
-            if (removedRooms.ContainsKey(canonicalRoomId)) continue;
+            if (await IsClosedRoomAsync(canonicalRoomId, cancellationToken).ConfigureAwait(false)) continue;
 
             var existing = sessions.GetValueOrDefault(canonicalRoomId) ?? sessions.GetValueOrDefault(roomId);
             if (existing is MatchSession live)
@@ -1430,6 +1431,18 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         var canonicalRoomId = RoomIdentifiers.Canonicalize(roomId);
         using var operation = await storageOperations.BeginAsync(cancellationToken, canonicalRoomId).ConfigureAwait(false);
         return sessions.GetValueOrDefault(canonicalRoomId) ?? sessions.GetValueOrDefault(roomId);
+    }
+
+    public async ValueTask<int> ReleasePersistedRoomIdsAsync(CancellationToken cancellationToken)
+    {
+        // Keep local-only closures. A durable marker also blocks recovery after restart.
+        if (removedRooms.IsEmpty) return 0;
+        var persisted = await recoveryStore.ListRemovedRoomsAsync(removedRooms.Keys.ToArray(), cancellationToken)
+            .ConfigureAwait(false);
+        var released = 0;
+        foreach (var roomId in persisted)
+            if (removedRooms.TryRemove(roomId, out _)) released++;
+        return released;
     }
 
     public async ValueTask<int> EvictExpiredFinishedSessionsAsync(CancellationToken cancellationToken)
@@ -1709,10 +1722,22 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         roomId = RoomIdentifiers.Canonicalize(roomId);
         RequireRoomOptions(options);
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
-        if (removedRooms.ContainsKey(roomId) || sessions.ContainsKey(roomId)
-            || await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false) is not null)
+        if (sessions.ContainsKey(roomId)
+            || await LoadPairRecoveryAsync(roomId, cancellationToken).ConfigureAwait(false) is not null)
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
         return await CommitNewPairAsync(roomId, options, firstPlayer, secondPlayer, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<MatchRecoveryFrame?> LoadPairRecoveryAsync(string roomId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await LoadNewRoomRecoveryAsync(roomId, roomId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (MatchSessionException error) when (error.Code == ErrorCodes.MatchNotFound)
+        {
+            throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
+        }
     }
 
     public async ValueTask<IMatchSession> OpenTournamentPairAsync(string roomId, MatchSessionOptions options,
@@ -1723,15 +1748,13 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         roomId = RoomIdentifiers.Normalize(roomId);
         RequireRoomOptions(options);
         using var operation = await BeginRecoveryAccessAsync(cancellationToken, roomId).ConfigureAwait(false);
-        if (removedRooms.ContainsKey(roomId))
-            throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
         if (sessions.TryGetValue(roomId, out var existing))
         {
             if (existing is not MatchSession live || !live.IsTournamentPair(options, firstPlayer, secondPlayer))
                 throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
             return existing;
         }
-        if (await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false) is { } recovery)
+        if (await LoadPairRecoveryAsync(roomId, cancellationToken).ConfigureAwait(false) is { } recovery)
         {
             if (recovery.AuthoritativeState?.SessionOptions?.TournamentId != options.TournamentId)
                 throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
@@ -1825,7 +1848,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         if (!string.Equals(roomId, state.RoomId, StringComparison.Ordinal))
             throw new ArgumentException("Development resume state must use the new room ID.", nameof(state));
         using var operation = await storageOperations.BeginAsync(cancellationToken, roomId).ConfigureAwait(false);
-        if (sessions.ContainsKey(roomId) || removedRooms.ContainsKey(roomId))
+        if (sessions.ContainsKey(roomId) || await IsClosedRoomAsync(roomId, cancellationToken).ConfigureAwait(false))
             throw new MatchSessionException(ErrorCodes.InvalidPayload, "新房间编号已被使用。");
         ReserveRoomCapacity();
         try

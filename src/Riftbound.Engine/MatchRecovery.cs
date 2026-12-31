@@ -1201,6 +1201,9 @@ public interface IMatchRecoveryStore
 
     ValueTask<bool> IsRemovedAsync(string roomId, CancellationToken cancellationToken) => ValueTask.FromResult(false);
 
+    ValueTask<IReadOnlyList<string>> ListRemovedRoomsAsync(string[] roomIds, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IReadOnlyList<string>>([]);
+
     ValueTask<IReadOnlyList<string>> ListUnenteredMatchmakingRoomsAsync(string playerId, CancellationToken cancellationToken) =>
         ValueTask.FromResult<IReadOnlyList<string>>([]);
 }
@@ -1650,6 +1653,7 @@ public static partial class MatchRecoveryValidator
                 effectKind,
                 errors,
                 HasValidatedPublicUnitEventEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicTargetedSelfEffect(authoritativeState, triggerId, effectKind, view.PlayerId)
                     || HasValidatedPublicDelayedEffect(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicEntryEffect(authoritativeState, triggerId, effectKind)
                     || hasCapturedMight
@@ -3727,6 +3731,7 @@ public static partial class MatchRecoveryValidator
             effectKind,
             errors,
             HasValidatedPublicUnitEventEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicTargetedSelfEffect(authoritativeState, triggerId, effectKind, ProjectionViewers.Spectator)
                     || HasValidatedPublicDelayedEffect(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicEntryEffect(authoritativeState, triggerId, effectKind)
                     || hasCapturedMight

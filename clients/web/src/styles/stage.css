@@ -561,7 +561,7 @@ body:has(.decide.is-side .decide__body > *) .lastplayed {
   --light: 80, 220, 130;
 }
 .obj:is(.fx-stun, .fx-boon) > .card-slot::before {
-  content: "";
+  content: var(--glow);
   position: absolute;
   inset: -5px;
   z-index: 1;

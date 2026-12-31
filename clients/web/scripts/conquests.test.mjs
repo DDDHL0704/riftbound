@@ -34,15 +34,18 @@ globalThis.document = { hidden: false, documentElement: { dataset: {} }, addEven
 // All of them in one go: each import has a state of its own.
 const files = ["ui/fx/plan.ts", "ui/fx/gpu.ts", "ui/fx/conquer/score.ts", "ui/fx/conquer/start.ts", "ui/scoring.ts", "ui/Stage.tsx", "dev/scene.ts"].map((name) => `export * from "/src/${name}";`).join("");
 const together = { name: "together", resolveId: (id) => (id === "together" ? id : null), load: (id) => (id === "together" ? files : null) };
-const { planMoments, Conquests, pointsComing, LANDS, onTold, onWipe, wipeBlows, pointsIn, pointAt, TOP, markOf, lastMarks, PLAYS } = (await runnerImport("together", { configFile: false, plugins: [together] })).module;
+const { planMoments, Conquests, pointsComing, LANDS, onSound, onTold, onWipe, wipeBlows, pointsIn, pointAt, TOP, markOf, lastMarks, PLAYS } = (await runnerImport("together", { configFile: false, plugins: [together] })).module;
 
 /** Plays on a local server, the batches that matter as a player's page got them; only the names of the players are changed. */
 const plays = JSON.parse(readFileSync(new URL("./conquestEvents.json", import.meta.url), "utf8"));
-const plansOf = (name) => plays[name].map((batch) => planMoments(batch, "me", () => undefined));
+const plansOf = (name) => structuredClone(plays[name]).map((batch) => planMoments(batch, "me", () => undefined));
 
 /** What is told, in the order it is, with the time by the layer's clock. */
 let told = [];
 let layer;
+/** What is heard before it is told, or instead of that. */
+let heard = [];
+onSound(({ kind }) => heard.push([kind, layer.now]));
 /** And where it says so, for the points among that. */
 let said = [];
 onTold((event, lit, from) => {
@@ -53,6 +56,7 @@ onTold((event, lit, from) => {
 beforeEach(() => {
   told = [];
   said = [];
+  heard = [];
   document.hidden = false;
   layer = { now: 0, scrolled: 0, effects: [], play: (e) => layer.effects.push(e), draw() {}, speck() {} };
 });
@@ -92,6 +96,25 @@ test("the stamp comes as the pillar is at the card, the point as its light is at
   assert.ok(told[0][1] < told[1][1] && told[1][1] <= LANDS + 0.03, String(told));
   assert.equal(pointsComing("me"), 0);
   assert.equal(layer.effects.length, 0);
+});
+
+test("a battlefield taken in battle: its light and stamp wait until the two sides have met, its sound and the point come no later for that", () => {
+  const draw = layer.draw;
+  let since = 0;
+  layer.draw = (look) => look === "pillar" && (since ||= layer.now);
+  start("对手打赢后征服");
+  const begun = layer.now;
+  run(2);
+  layer.draw = draw;
+  assert.ok(since - begun > 0.17, `after ${since - begun}`);
+  const [stamp, point] = ["BATTLEFIELD_CONQUERED", "SCORE_GAINED"].map((kind) => told.find(([k]) => k === kind));
+  assert.ok(point[1] <= LANDS + 0.03 && stamp[1] < 0.5, String(told));
+  // When it is heard without a battle as well.
+  const usual = () => ((told = []), (heard = []), start("征服"), run(2), told[0][1]);
+  const [[kind, at], ...more] = heard;
+  assert.deepEqual([kind, more], ["BATTLEFIELD_CONQUERED", []]);
+  assert.ok(Math.abs(at - begun - 0.128) < 0.02 && at < stamp[1] - 0.2, `${at} ${stamp[1]}`);
+  assert.ok(usual() > 0 && !heard.length, "without a battle all of it comes at one time");
 });
 
 test("the light stays on the battlefield as that moves, and where it was if that is gone", () => {
@@ -144,14 +167,14 @@ test("the last point, or no layer: both are told at once, without light of the l
   assert.deepEqual(told, [["BATTLEFIELD_CONQUERED", 0, false], ["SCORE_GAINED", 0, false]]);
 });
 
-test("the game went back: nothing more is told, and the score is right; in a hidden page it is still heard", () => {
+test("the game went back: nothing more is told, and the score is right; a hidden page is only heard: a stamp would still be up as it is back", () => {
   start("征服").finish(true);
   assert.equal(pointsComing("me"), 0);
   assert.deepEqual(told, []);
   const conquests = start("征服");
   document.hidden = true;
   conquests.finish(true);
-  assert.deepEqual(told.map(([kind]) => kind), ["BATTLEFIELD_CONQUERED", "SCORE_GAINED"]);
+  assert.deepEqual([told, heard.map(([kind]) => kind)], [[], ["BATTLEFIELD_CONQUERED", "SCORE_GAINED"]]);
 });
 
 test("a card that is gone when its point gets there: the point is told where the card was, not at the edge of the screen", () => {
@@ -216,9 +239,9 @@ test("a battle won and its battlefield conquered in one go: one stamp, and the p
 test("deaths and a conquest in one go: whatever a spell, a battle and the conquest bring is told by one of them", () => {
   const spells = JSON.parse(readFileSync(new URL("./gpuFxEvents.json", import.meta.url), "utf8"));
   const kindsOf = (set) => [...set].map((e) => e.kind);
-  // A battle won and its battlefield taken come as one batch: the page tells the first two at once, the layer the others.
+  // A battle won and its battlefield taken come as one batch: the page tells the blows and the death at once, the layer the others.
   const [won] = plansOf("对手打赢后征服");
-  assert.deepEqual(kindsOf(won.broken), ["DAMAGE_APPLIED", "UNIT_DESTROYED"]);
+  assert.deepEqual(kindsOf(won.broken), ["DAMAGE_APPLIED", "DAMAGE_APPLIED", "UNIT_DESTROYED"]);
   assert.deepEqual(kindsOf(won.told), ["BATTLEFIELD_CONQUERED", "SCORE_GAINED"]);
   // And of everything recorded, nothing is left to two of them.
   const batches = [...Object.values(plays), ...Object.values(spells.plays)].flat().concat(Object.values(PLAYS).flatMap(({ steps }) => steps.map((s) => s.events)));
