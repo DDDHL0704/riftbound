@@ -774,16 +774,12 @@ public static class MatchActionLogReplayer
                 continue;
             }
 
-            var recoveredEvents = eventIndex?.Between(command.StartedEventSequence, command.CompletedEventSequence)
-                .OrderBy(gameEvent => gameEvent.Sequence)
-                .ThenBy(gameEvent => gameEvent.Order)
-                .ToArray();
             ResolutionResult result;
             try
             {
                 if (command.CommandType != CommandTypes.SetStopAtEveryWindow)
                     session.SetReplayClock(command);
-                result = await ReplayCommandAsync(session, command, recoveredEvents, cancellationToken).ConfigureAwait(false);
+                result = await ReplayCommandAsync(session, command, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is MatchSessionException or ArgumentException or InvalidOperationException or JsonException)
             {
@@ -828,8 +824,12 @@ public static class MatchActionLogReplayer
                     $"command {command.ClientIntentId} replayed {result.Events.Count} event(s) but recovered span expects {expectedEventCount}");
             }
 
-            if (recoveredEvents is not null)
+            if (eventIndex is not null)
             {
+                var recoveredEvents = eventIndex.Between(command.StartedEventSequence, command.CompletedEventSequence)
+                    .OrderBy(gameEvent => gameEvent.Sequence)
+                    .ThenBy(gameEvent => gameEvent.Order)
+                    .ToArray();
                 if (ValidateReplayedEvents(command, result.Events, recoveredEvents, errors) is { } field)
                     ReportMismatch(field);
             }
@@ -929,29 +929,9 @@ public static class MatchActionLogReplayer
         return MatchStateHasher.HashValue(JsonSerializer.SerializeToElement(gameEvent.Payload, JournalPayloadJson));
     }
 
-    // Only the accepted journal can attest to the former order. A new movement can also
-    // open a duel in this step, but only after resource resolution or a declined trigger.
-    private static bool RecordedEarlyDuel(IReadOnlyList<RecoveredEvent>? events)
-    {
-        if (events is null) return false;
-        var moved = false;
-        foreach (var entry in events)
-        {
-            var e = entry.Event;
-            if (e.Kind == "UNIT_MOVED_TO_BATTLEFIELD") moved = true;
-            if (!moved) continue;
-            if (e.Kind is "TRIGGERS_MOVED_TO_STACK" or "TRIGGER_RESOLVED" or "TRIGGER_NOT_CONFIRMED") return false;
-            if (e.Kind == "SPELL_DUEL_STARTED" || e.Kind == "CARD_CHOICE_REQUESTED"
-                && e.Payload.GetValueOrDefault("choiceWindow")?.ToString() == CoreRuleEngine.BattlefieldCombatChoiceWindow)
-                return true;
-        }
-        return false;
-    }
-
     private static async ValueTask<ResolutionResult> ReplayCommandAsync(
         MatchSession session,
         RecoveredCommand recovered,
-        IReadOnlyList<RecoveredEvent>? events,
         CancellationToken cancellationToken)
     {
         if (recovered.TypedCommand is { } input
@@ -1009,7 +989,7 @@ public static class MatchActionLogReplayer
                     command,
                     rawCommand,
                     cancellationToken,
-                    replayAcceptedCommand: recovered.Accepted, recordedEarlyDuel: RecordedEarlyDuel(events))
+                    replayAcceptedCommand: recovered.Accepted)
                 .ConfigureAwait(false)
         };
     }

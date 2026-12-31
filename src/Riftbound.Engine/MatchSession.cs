@@ -7067,8 +7067,7 @@ public sealed partial class MatchSession : IMatchSession
         GameCommand command,
         JsonElement? rawCommand,
         CancellationToken cancellationToken,
-        bool replayAcceptedCommand,
-        bool recordedEarlyDuel = false)
+        bool replayAcceptedCommand)
     {
         var normalizedPlayerId = NormalizePlayerId(playerId);
         RequirePlayer(normalizedPlayerId);
@@ -7203,8 +7202,8 @@ public sealed partial class MatchSession : IMatchSession
                 var intent = new PlayerIntent(normalizedIntentId, normalizedPlayerId, command.CmdType);
                 if (command is DeclareBattleCommand && !stopSeats.IsEmpty)
                     intent = intent with { StopAtEveryWindowSeats = stopSeats.Order(StringComparer.Ordinal).ToArray() };
-                result = replayAcceptedCommand && ruleEngine is CoreRuleEngine core
-                    ? await core.ResolveAsync(state, intent, command, cancellationToken, replayAcceptedCommand, recordedEarlyDuel).ConfigureAwait(false)
+                result = replayAcceptedCommand && command is PlayCardCommand && ruleEngine is CoreRuleEngine core
+                    ? await core.ResolveAsync(state, intent, command, cancellationToken, replayAcceptedCommand).ConfigureAwait(false)
                     : await ruleEngine.ResolveAsync(state, intent, command, cancellationToken).ConfigureAwait(false);
                 result = CompleteSeriesGame(result);
             }

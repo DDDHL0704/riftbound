@@ -540,12 +540,6 @@ public sealed partial class CoreRuleEngine
                 var priority = BattleResponsePriorityPlayerId(next, controller);
                 next = next with { ActivePlayerId = priority, PriorityPlayerId = priority, TimingState = TimingStates.NeutralClosed };
             }
-            else
-            {
-                var advance = AdvancePendingBattlefieldTasksAfterStateChange(next, controller, state);
-                next = advance.State;
-                events = [.. events, .. advance.Events];
-            }
         }
         return new(true, null, next, events, ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next));
     }

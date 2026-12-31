@@ -3463,7 +3463,7 @@ def held_next_unit_ready_boon_route(card: dict, clause: dict, sources: Sources) 
             '"UNIT_EVENT_TURN_PLAY_GRANT_CREATED"', '"UNIT_EVENT_TURN_PLAY_GRANT_USED"',
             '"UNIT_EVENT_TURN_PLAY_SKILL_CAPTURED"', '"UNIT_EVENT_TURN_PLAY_SKILL_RETIRED"',
             'UnitEventTurnPlaySkills(before)', 'UnitEventTurnPlaySkills(result.State)']),
-        ('CoreRuleEngine.cs', 'ResolveCoreAsync', ['CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId))']),
+        ('CoreRuleEngine.cs', 'ResolveCoreAsync', ['CollectResolutionEffects(state, RecordContests(state, result, contestPlayer))']),
         ('CoreRuleEngine.BattleResultContinuation.cs', 'CollectResolutionEffects', [
             'collected = RecordUnitEventTurnPlayHistory(state, collected)', 'AdvanceEndStep(']),
         ('MatchRecovery.UnitEventTurnPlayGrants.cs', 'ValidateUnitEventTurnPlayHistory', [

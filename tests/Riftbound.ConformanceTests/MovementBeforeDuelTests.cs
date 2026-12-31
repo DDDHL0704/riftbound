@@ -15,6 +15,123 @@ public sealed class MovementBeforeDuelTests
         return Put(state, "MASK", "OGN·060/298", "P2", "BASE");
     }
 
+    // CN 323.11–12, 344, 383.3: a trigger earned by the resolving skill also precedes the duel.
+    private static void WaitingFor(Driver game, string source)
+    {
+        Assert.Equal(source, Assert.Single(game.State.StackItems).SourceObjectId);
+        Assert.False(game.State.SpellDuelState.IsActive);
+        Assert.False(game.State.CardObjects["ENEMY"].IsDefending);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "SPELL_DUEL_STARTED" or "BATTLE_ROLES_ESTABLISHED");
+    }
+
+    private static async Task ResolveDefense(Driver game)
+    {
+        Assert.True(game.State.SpellDuelState.IsActive);
+        Assert.True(game.State.CardObjects["ENEMY"].IsDefending);
+        Assert.Equal("MASK", Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.Top();
+        Assert.Equal("P1", game.State.FocusPlayerId);
+        Assert.Single(game.Events(), e => e.Event.Kind == "SPELL_DUEL_STARTED");
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task MerchantDiscardResolvesJinxBeforeDefense()
+    {
+        var state = Put(Defended(), "MERCHANT", "OGN·185/298", "P1", "BASE");
+        state = Put(state, "JINX", "OGN·202/298", "P1", "BASE");
+        state = CommonTriggerTimingTests.Change(state, "JINX", card => card with { IsExhausted = true });
+        state = Put(state, "FODDER", "OGN·219/298", "P1", "HAND");
+        var game = new Driver(Put(state, "KEEP", "OGN·219/298", "P1", "HAND"));
+        await game.Act("P1", new MoveUnitCommand("MERCHANT", "BASE", "BATTLEFIELD:BF"));
+        WaitingFor(game, "MERCHANT");
+        await game.Top();
+        var choice = Assert.IsType<PendingHandChoiceState>(game.State.PendingHandChoice);
+        await game.Act("P1", new ChooseHandCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["FODDER"]));
+        Assert.Contains("FODDER", game.State.PlayerZones["P1"].Graveyard);
+        WaitingFor(game, "JINX");
+        Assert.True(game.State.CardObjects["JINX"].IsExhausted);
+        await game.Top();
+        Assert.False(game.State.CardObjects["JINX"].IsExhausted);
+        Assert.Equal(state.CardObjects["JINX"].Power + 1, game.State.CardObjects["JINX"].Power);
+        await ResolveDefense(game);
+    }
+
+    [Fact]
+    public async Task SecondDrawFromMovementConfirmsAndResolvesGemBeforeDefense()
+    {
+        var state = Put(Defended(), "MOVER", "SFD·048/221", "P1", "BASE");
+        state = Put(state, "GEM", "UNL-074/219", "P1", "BASE");
+        var game = new Driver(state with { DrawLedger = new(state.TurnNumber, new Dictionary<string, int> { ["P1"] = 1 }) });
+        await game.Act("P1", new MoveUnitCommand("MOVER", "BASE", "BATTLEFIELD:BF"));
+        WaitingFor(game, "MOVER");
+        await game.Top();
+        Assert.Equal(2, game.State.DrawLedger.Counts["P1"]);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("TRIGGER_CONFIRMATION", choice.ChoiceWindow);
+        WaitingFor(game, "GEM");
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["MOVER"]));
+        WaitingFor(game, "GEM");
+        await game.Top();
+        Assert.Equal(state.CardObjects["MOVER"].Power + 2, game.State.CardObjects["MOVER"].Power);
+        await ResolveDefense(game);
+    }
+
+    // CN 323.5–6: occupancy is checked at open cleanup, after all responses and movement skills.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LastOccupantKeepsControlAndStandbyUntilTheChainOpens(bool returnInResponse)
+    {
+        var state = PutUnitInBase(Create(), "NILAH", "UNL-115/219", "P1");
+        state = RadUnitEffectTestFixture.Place(state, "NILAH", "P1", "BATTLEFIELD", "BF");
+        state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "SECRET", "OGN·135/298", "P1", "HAND");
+        var game = new Driver(Put(state, "SONG", "RAD·098/167", "P2", "HAND"));
+        await game.Act("P1", new HideCardCommand("SECRET", "OGN·135/298", "BATTLEFIELD:BF", ["STANDBY_A"]));
+        await game.Act("P1", new MoveUnitCommand("NILAH", "BATTLEFIELD:BF", "BATTLEFIELD:OTHER", ["ROAM"]));
+        WaitingFor(game, "NILAH");
+        Assert.Empty(game.State.BattlefieldStates["BF"].OccupantControllerIds);
+        AssertRetained();
+        if (returnInResponse)
+        {
+            await game.Act("P1", new PassPriorityCommand());
+            await game.Act("P2", new PlayCardCommand("SONG", "RAD·098/167", ["NILAH"], Destination: "BATTLEFIELD:BF"));
+            await game.Top();
+            Assert.Equal("BF", game.State.ObjectLocations["NILAH"].BattlefieldObjectId);
+            Assert.Equal(2, game.State.StackItems.Count);
+            AssertRetained();
+            await game.Top();
+            WaitingFor(game, "NILAH");
+            await game.Top();
+            Assert.Equal(2, game.State.PlayerExperience["P1"]);
+            Assert.Empty(game.State.StackItems);
+            AssertRetained();
+            Assert.DoesNotContain(game.Events(), e => e.Event.Kind is "SPELL_DUEL_STARTED" or "BATTLE_ROLES_ESTABLISHED");
+        }
+        else
+        {
+            await game.Top();
+            Assert.Equal(1, game.State.PlayerExperience["P1"]);
+            Assert.Null(game.State.BattlefieldStates["BF"].ControllerId);
+            Assert.Contains("SECRET", game.State.PlayerZones["P1"].Graveyard);
+            var xp = Assert.Single(game.Events(), e => e.Event.Kind == "EXPERIENCE_GAINED");
+            var lost = Assert.Single(game.Events(), e => e.Event.Kind == "BATTLEFIELD_CONTROL_LOST");
+            var started = Assert.Single(game.Events(), e => e.Event.Kind == "SPELL_DUEL_STARTED");
+            Assert.True(xp.Sequence < lost.Sequence && lost.Sequence < started.Sequence);
+            Assert.Equal(xp.Tick, started.Tick);
+        }
+        await game.Replay();
+
+        void AssertRetained()
+        {
+            Assert.Equal("P1", game.State.BattlefieldStates["BF"].ControllerId);
+            Assert.True(game.State.CardObjects["SECRET"].IsFaceDown);
+            Assert.Equal("BF", game.State.ObjectLocations["SECRET"].BattlefieldObjectId);
+            Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "BATTLEFIELD_CONTROL_LOST");
+        }
+    }
+
     [Theory]
     [InlineData("single")]
     [InlineData("group")]
@@ -40,13 +157,7 @@ public sealed class MovementBeforeDuelTests
         Assert.Equal("VEN·011", Assert.Single(game.State.StackItems).CardNo);
         Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "BATTLE_ROLES_ESTABLISHED");
         await game.Top();
-        Assert.True(game.State.SpellDuelState.IsActive);
-        Assert.True(game.State.CardObjects["ENEMY"].IsDefending);
-        Assert.Equal("MASK", Assert.Single(game.State.StackItems).SourceObjectId);
-        await game.Top();
-        Assert.Equal("P1", game.State.FocusPlayerId);
-        Assert.Single(game.Events(), e => e.Event.Kind == "SPELL_DUEL_STARTED");
-        await game.Replay();
+        await ResolveDefense(game);
     }
 
     [Fact]

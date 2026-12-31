@@ -51,9 +51,7 @@ public sealed partial class CoreRuleEngine
             BattleResolutions = AppendBattleResolutionEvents(state.BattleResolutions, events, settled.Tick, battlefield,
                 attackingPlayer, defendingPlayer, winner, originalAttackers, originalDefenders, zones, cards, settled.ObjectLocations,
                 TryReadBattleResponseDeclarationContext(state, battlefield, out var publicBattle) ? publicBattle.PublicObjectBindings : null) };
-        var advance = AdvancePendingBattlefieldTasksAfterStateChange(settled, attackingPlayer, state);
-        events.AddRange(advance.Events);
-        return new(true, null, advance.State, events, ResolutionResult.BuildSnapshots(advance.State), BuildCorePrompts(advance.State));
+        return new(true, null, settled, events, ResolutionResult.BuildSnapshots(settled), BuildCorePrompts(settled));
     }
 
     private static MatchState ResolveBattleWinLegendDraw(MatchState state, Dictionary<string, PlayerZones> zones,

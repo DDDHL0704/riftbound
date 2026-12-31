@@ -3,7 +3,7 @@ namespace Riftbound.Engine;
 
 public sealed partial class CoreRuleEngine
 {
-    // CN 323.6 precedes 323.8: release unsupported control before a new showdown.
+    // CN 323.5, 323.6.a: only an open state can lose control and its face-down cards.
     // Existing combat/showdown retains its control until its own conclusion.
     private static (MatchState State,IReadOnlyList<GameEvent> Events) ClearUnoccupiedBattlefieldControl(MatchState state)
     {
