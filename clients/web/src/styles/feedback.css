@@ -75,6 +75,17 @@
   color: #2a1a02;
   font-size: 13px;
 }
+.conn__leave {
+  margin-left: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
 /* A command still waiting for its answer: the same strip, quieter. */
 .conn--sending {
   z-index: 102;

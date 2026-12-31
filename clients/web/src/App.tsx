@@ -15,7 +15,9 @@ import { Watch } from "./ui/Watch";
 let resumed = false;
 
 export function App() {
-  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const live = useSyncExternalStore(client.subscribe, client.getState);
+  // Nothing goes out while the seat is away: the room's pages stand as they do while a command is on its way.
+  const state = live.restoring ? { ...live, pending: true } : live;
   const updateReady = useUpdateReady();
   useCards();
 
@@ -46,7 +48,7 @@ export function App() {
 
   const atTable = screen.type === Table;
   // The login page says it in its form; every other page, lobby and setup included, shows the strip (P1-10).
-  const connNote = screen.type !== LoginScreen && state.connectionNote;
+  const connNote = screen.type !== LoginScreen && (state.connectionNote || (state.restoring && "正在恢复对局…"));
   return (
     <>
       {!atTable && <Ambient variant="gate" />}
@@ -55,6 +57,11 @@ export function App() {
       {connNote && (
         <div className="conn" role="status">
           {connNote}
+          {state.restoring && atTable && (
+            <button className="conn__leave" onClick={() => client.backToTournament()}>
+              {client.tournamentOf(state.roomId) ? "回到比赛" : "返回大厅"}
+            </button>
+          )}
         </div>
       )}
       {updateReady && (
