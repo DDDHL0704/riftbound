@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
+using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
 using System.Threading.RateLimiting;
 
@@ -173,6 +174,8 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
                 return new(true, 0, false);
             }
 
+            if (methodName == nameof(GameHub.ReportDisconnect)) return new(false, 0, false);
+
             // Rejected calls affect the excess timer but never consume rolling-window permits.
             if (bucket.LastRejectedAt is not { } previousRejection
                 || clock.GetElapsedTime(previousRejection, now) > settings.HubMethodTenSeconds)
@@ -222,7 +225,10 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
             if (lastLogByKey.TryGetValue(logKey, out var last)
                 && clock.GetElapsedTime(last, now) < TimeSpan.FromMinutes(1)) return;
             lastLogByKey[logKey] = now;
-            logger?.LogWarning("Rate limit {RateLimitType} for {ObjectType} {Key}", type, objectType, key);
+            if (type is "hub-connect" or "hub-method" or "hub-disconnect")
+                logger?.LogWarning("Rate limit {RateLimitType} for {ObjectType}", type, objectType);
+            else
+                logger?.LogWarning("Rate limit {RateLimitType} for {ObjectType} {Key}", type, objectType, key);
         }
     }
 
@@ -327,7 +333,7 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
     }
 }
 
-internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : IHubFilter
+internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits, ConnectionDiagnostics? diagnostics = null) : IHubFilter
 {
     private static readonly HashSet<string> ExemptMethods = new(StringComparer.Ordinal)
     {
@@ -352,11 +358,13 @@ internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : 
             var decision = limits.TryHubMethod(invocation.Context.ConnectionId, ip, invocation.HubMethodName);
             if (!decision.Allowed)
             {
+                if (invocation.HubMethodName == nameof(GameHub.ReportDisconnect)) return null;
                 // The filter runs before the Hub method body, leaving application state untouched on rejection.
                 if (decision.Disconnect)
                 {
                     limits.LogLimited("hub-disconnect", ip,
                         $"连接 {invocation.Context.ConnectionId} 方法 {invocation.HubMethodName}");
+                    diagnostics?.ServerClosing(invocation.Context.ConnectionId, "rate_limit");
                     invocation.Context.Abort();
                 }
                 throw RateLimited(decision.RetryAfterSeconds);
