@@ -34,8 +34,16 @@ internal sealed partial class RuleAudit
             foreach (var text in texts)
             {
                 // The battlefield cap applies to both players, including replacement extras.
-                if (text == "VEN·036" && after.ObjectLocations[unit.ObjectId].Zone == "BATTLEFIELD") return 1;
-                if (text == "RAD·092/167" && unit.ControllerId == player) count++;
+                if (text == "VEN·036" && after.ObjectLocations[unit.ObjectId].Zone == "BATTLEFIELD")
+                {
+                    Sample("chimeraCap");
+                    return 1;
+                }
+                if (text == "RAD·092/167" && unit.ControllerId == player)
+                {
+                    Sample("wyvernExtra");
+                    count++;
+                }
             }
         }
         return count;

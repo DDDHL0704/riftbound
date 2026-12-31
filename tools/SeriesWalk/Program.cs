@@ -41,6 +41,13 @@ if (args.FirstOrDefault() == "rules")
         return 2;
     }
     var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+    if (!limited)
+    {
+        // Public catalog only. No decklists, hands or hidden placements in the log.
+        var pool = catalog.Cards.Where(c => !c.CardCategoryName.Contains("指示物")
+            && Riftbound.Engine.ChinaStandardBanList.IsAllowed(c, Riftbound.Engine.OfficialDeckFormat.ChinaStandard20260724));
+        Console.WriteLine("POOL " + System.Text.Json.JsonSerializer.Serialize(pool.Select(c => c.CardNo)));
+    }
     var errors = 0;
     var targets = args.Length == 5 ? File.ReadAllLines(args[4]).ToHashSet() : new HashSet<string>();
     if (limited) LimitedCoverage.Catalog(catalog);
@@ -71,6 +78,25 @@ if (args.FirstOrDefault() == "rules")
 }
 
 if (args.FirstOrDefault() == "pairs") return await PairedWalk.Run(args);
+
+// Rotate single, constructed best-of-three and sealed best-of-three.
+if (args.FirstOrDefault() == "resume")
+{
+    if (args is not ["resume", var firstText, var countText] || !int.TryParse(firstText, out var firstSeed)
+        || !int.TryParse(countText, out var total) || firstSeed < 0 || total < 1 || (long)firstSeed + total > int.MaxValue)
+    {
+        Console.Error.WriteLine("Usage: SeriesWalk resume firstSeed count");
+        return 2;
+    }
+    var differences = 0;
+    await Parallel.ForEachAsync(Enumerable.Range(firstSeed, total),
+        new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (seed, _) =>
+    {
+        var audit = new SeriesResumeWalk(seed);
+        if (!await audit.Play()) Interlocked.Increment(ref differences);
+    });
+    return differences == 0 ? 0 : 1;
+}
 
 // Supply a range, or --seeds followed by just the series to reproduce.
 if (args is ["battlefields", var startSeed, var seedCount])
