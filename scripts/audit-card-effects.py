@@ -3799,7 +3799,9 @@ def attack_armament_play_attachment_route(card: dict, clause: dict, sources: Sou
             'IsArmamentPlayAttachmentPermission(parent)', 'EffectPlaySourceZone: "HAND"',
             'EffectPlayMaximumManaCost: UnitEventSpec(parent.CardNo)!.Amount',
             'EffectPlayIgnoreBaseMana: true', 'EffectPlayIgnoreBasePower: true',
-            'EffectPlayOptional: false', 'EffectPlayRequiresArmament = true']),
+            'EffectPlayRequiresArmament = true']),
+        ('CoreRuleEngine.EffectPlay.cs', 'BeginEffectPlay', [
+            'var fromHand = sourceZone == "HAND"', 'fromHand && zones[actor].Hand.Count > 0', 'fromHand || behavior.EffectPlayOptional']),
         ('CoreRuleEngine.ArmamentPlayAttachment.cs', 'ArmamentEffectPlaySourceAllowed', [
             '!card.IsFaceDown', '!IsTokenObject(card)', 'OfficialArmamentCatalog.Find(card.CardNo)',
             'gear.PlaysSourceToBaseAsEquipment', 'EffectPlayCandidateCostAllowed(card, definition)']),
@@ -3827,7 +3829,11 @@ def attack_armament_play_attachment_route(card: dict, clause: dict, sources: Sou
         ('CoreRuleEngine.ArmamentPlayAttachment.cs', 'ValidArmamentPlayAttachmentPermission', [
             '!ValidUnitEvent(', '!ValidUnitEventTargets(parent)', 'pending.IgnoreAllCosts',
             'pending.DestinationPolicy != "ANY"', 'pending.SourceZone != "HAND"',
-            'parent.TriggerCost is null', 'ValidTriggerCostReceipt(state, parent)', 'expected.Count == pending.Sources.Count', 'pending.Sources.GetValueOrDefault(pair.Key, -1) == pair.Value']),
+            'parent.TriggerCost is null', 'ValidTriggerCostReceipt(state, parent)',
+            'ValidPrivateHandSources(state, pending, zones, definition)']),
+        ('CoreRuleEngine.EffectPlay.cs', 'ValidPrivateHandSources', [
+            '!pending.Optional || zones.Hand.Count == 0', 'EffectPlaySourceMatches(card, definition)',
+            'expected.Count == pending.Sources.Count', 'pending.Sources.GetValueOrDefault(pair.Key, -1) == pair.Value']),
         ('CoreRuleEngine.TriggerCosts.cs', 'LeadingTriggerCost', ['IsOptionalArmamentPlayEvent(optional)']),
         ('CoreRuleEngine.TriggerCosts.cs', 'TriggerCostChoices', ['IsOptionalArmamentPlayEvent(optionalPlay)']),
         ('MatchRecovery.ArmamentPlayAttachment.cs', 'ValidateArmamentPlayAttachmentConfirmationHistory', [
@@ -4811,7 +4817,11 @@ def standby_hand_base_cost_waiver_route(card: dict, clause: dict, sources: Sourc
     validity = member("CoreRuleEngine.StandbyHandPlay.cs", "ValidStandbyHandPlayHere")
     exact = exact and all(marker in validity for marker in ["ValidTriggerCostReceipt(state, parent)",
         'pending.SourceZone != "HAND" || pending.IgnoreAllCosts || !pending.IgnoreBaseMana || !pending.IgnoreBasePower',
-        "state.CardObjects[id].ObjectGeneration", "pending.Sources.Count"])
+        "ValidPrivateHandSources(state, pending, zones, definition)"])
+    hand_sources = member("CoreRuleEngine.EffectPlay.cs", "ValidPrivateHandSources")
+    exact = exact and all(marker in hand_sources for marker in ["!pending.Optional || zones.Hand.Count == 0",
+        "state.CardObjects[id].ObjectGeneration", "expected.Count == pending.Sources.Count",
+        "pending.Sources.GetValueOrDefault(pair.Key, -1) == pair.Value"])
     exact = exact and "CombatMightSourceLocation(state, parent.SourceObjectId, parent.UnitEvent!.SourceGeneration)" \
         in member("CoreRuleEngine.StandbyHandPlay.cs", "StandbyHandPlayHere")
     instruction = member("CoreRuleEngine.UnitEvents.cs", "ResolveUnitEventInstruction")

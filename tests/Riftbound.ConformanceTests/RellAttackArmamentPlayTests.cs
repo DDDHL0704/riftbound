@@ -41,7 +41,7 @@ public sealed partial class RellAttackArmamentPlayTests
     {
         await Attack(game); await game.Top();
         var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
-        Assert.False(pending.Optional); Assert.True(pending.IgnoreBaseMana); Assert.True(pending.IgnoreBasePower);
+        Assert.True(pending.Optional); Assert.True(pending.IgnoreBaseMana); Assert.True(pending.IgnoreBasePower);
         Assert.False(pending.IgnoreAllCosts); Assert.Equal("HAND", pending.SourceZone);
     }
 
@@ -101,11 +101,65 @@ public sealed partial class RellAttackArmamentPlayTests
     }
 
     [Theory, InlineData("OGN·023/298"), InlineData("SFD·059/221")]
-    public async Task AnAttackWithoutAnyQualifyingArmamentFinishesWithoutAPermission(string gear)
+    public async Task OnlyTheAttackerKnowsWhetherTheyCouldPlayAnArmament(string gear)
     {
-        var game = new Driver(Position(gear)); await Attack(game); await game.Top();
-        Assert.Null(game.State.PendingEffectPlay); Assert.Empty(game.State.StackItems);
-        Assert.Contains("GEAR", game.State.PlayerZones["P1"].Hand); await game.Replay();
+        async Task<Driver> PlayAndAttack(string equipment)
+        {
+            var game = new Driver(RadUnitEffectTestFixture.Place(Position(equipment), "RELL", "P1", "HAND"));
+            await game.Act("P1", new PlayCardCommand("RELL", Rell, []));
+            await game.Act("P1", new EndTurnCommand());
+            await game.Act("P2", new EndTurnCommand());
+            await Permission(game);
+            return game;
+        }
+
+        var withGear = await PlayAndAttack(Shield);
+        var without = await PlayAndAttack(gear);
+        Assert.Equal(["GEAR"], withGear.State.PendingEffectPlay!.Sources.Keys);
+        Assert.Empty(without.State.PendingEffectPlay!.Sources);
+        Assert.Equal([CommandTypes.ChooseCards], without.PromptFor("P1").EnabledActions()
+            .Where(action => action != CommandTypes.Surrender));
+        Assert.Equal(PublicView(withGear), PublicView(without));
+        foreach (var game in new[] { withGear, without })
+        {
+            await game.ColdCheckpoint();
+            var skip = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.ChooseCards && c.Enabled);
+            Assert.Equal("不打出", skip.Label);
+            await game.Act("P1", new ChooseCardsCommand(game.State.PendingEffectPlay!.ChoiceId, "EFFECT_PLAY", []));
+            Assert.Null(game.State.PendingEffectPlay);
+            Assert.Empty(game.State.StackItems);
+            Assert.Contains("GEAR", game.State.PlayerZones["P1"].Hand);
+            Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "PLAYED_ARMAMENT_ATTACHMENT_CREATED");
+            await game.ColdCheckpoint();
+        }
+        Assert.Equal(PublicView(withGear), PublicView(without));
+
+        static string PublicView(Driver game)
+        {
+            var start = game.Commands()[^1].StartedEventSequence;
+            var events = game.Events().Where(e => e.Sequence > start).Select(e => e.Event).ToArray();
+            var state = game.State;
+            return JsonSerializer.Serialize(new {
+                Opponent = game.SnapshotFor("P2"), Prompt = game.PromptFor("P2"),
+                AttackerTiming = game.SnapshotFor("P1").Timing, AttackerActs = game.PromptFor("P1").Actionable,
+                OpponentEvents = GameEventObjectRefProjector.ProjectEvents(events, state, "P2"),
+                AttackerEvents = GameEventObjectRefProjector.ProjectEvents(events, state, "P1"),
+                Spectator = ResolutionResult.BuildViewingFrame(state, events, 1, state.Tick),
+                OpponentReplay = ResolutionResult.BuildViewingFrame(state, events, 1, state.Tick, selfPlayerId: "P2")
+            });
+        }
+    }
+
+    [Fact]
+    public async Task AVisiblyEmptyHandNeedsNoPlayChoiceAfterConfirmation()
+    {
+        var state = RadUnitEffectTestFixture.Place(Position(), "GEAR", "P1", "GRAVEYARD");
+        var game = new Driver(RadUnitEffectTestFixture.Place(state, "RETURN", "P1", "GRAVEYARD"));
+        await Attack(game); await game.Top();
+        Assert.Empty(game.State.PlayerZones["P1"].Hand);
+        Assert.Null(game.State.PendingEffectPlay);
+        Assert.Empty(game.State.StackItems);
+        await game.ColdCheckpoint();
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -168,7 +222,7 @@ public sealed partial class RellAttackArmamentPlayTests
         var p = game.State.PendingEffectPlay!;
         var forged = game.State with { PendingEffectPlay = mutation switch {
             "all-costs" => p with { IgnoreAllCosts = true }, "mana" => p with { IgnoreBaseMana = false },
-            "power" => p with { IgnoreBasePower = false }, "optional" => p with { Optional = true },
+            "power" => p with { IgnoreBasePower = false }, "optional" => p with { Optional = false },
             "sources" => p with { Sources = new Dictionary<string, long>() },
             "source-generation" => p with { Sources = new Dictionary<string, long> { ["GEAR"] = p.Sources["GEAR"] + 1 } },
             "destination" => p with { DestinationPolicy = "SOURCE_HERE_IF_UNIT" },

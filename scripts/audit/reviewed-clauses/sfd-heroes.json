@@ -270,7 +270,8 @@
             "ActualAttackWaivesOnlyBaseCostsAndCreatesAnIndependentUntargetedAttachment",
             "OptionalAttackConfirmationPrecedesResponsesAndDoesNotRevealOrPlayTheArmament",
             "PermissionListsOnlyOwnPhysicalHandArmamentsWhosePrintedManaIsAtMostTwo",
-            "AnAttackWithoutAnyQualifyingArmamentFinishesWithoutAPermission",
+            "OnlyTheAttackerKnowsWhetherTheyCouldPlayAnArmament",
+            "AVisiblyEmptyHandNeedsNoPlayChoiceAfterConfirmation",
             "SourceDepartureDoesNotCancelThePlayButCannotAttachToADepartedIncarnation",
             "RecoveryRejectsAlteredPermissionsEvenWithRebuiltPublicViews",
             "TheAttachmentRequiresItsOriginalAcceptedCaptureAndSuccessfulPlay"
@@ -291,7 +292,7 @@
             "AResolvedAttachmentCannotBeResurrectedByRebuildingCurrentViews",
             "AThreeManaArmamentCannotQualifyThroughTheFirstEquipmentDiscount",
             "OptionalConfirmationCannotBeInventedOrRewoundAgainstItsOriginalAcceptedAnswer",
-            "AnAlreadyAcceptedZeroCostPlayIsNotASecondOptionalConfirmation"
+            "DecliningAHandSelectionIsSeparateFromRefusingAZeroCostPayment"
           ]
         },
         {

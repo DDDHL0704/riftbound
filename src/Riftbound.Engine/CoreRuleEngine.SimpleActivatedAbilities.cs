@@ -471,7 +471,7 @@ public sealed partial class CoreRuleEngine
             || pending.SourceZone != "HAND" || pending.PlayerId != pending.Parent.ControllerId
             || pending.DestinationPolicy != "" || pending.SourcePlayerId is not null
             || pending.SourceReplay is not null || pending.OriginalLocation is not null || pending.OriginalBattlefield is not null
-            || pending.ViewedCardIds is not null || pending.Sources.Count == 0
+            || pending.ViewedCardIds is not null
             || !pending.Optional || pending.IgnoreAllCosts || !pending.IgnoreBaseMana || !pending.IgnoreBasePower
             || pending.ManaReduction != 0 || pending.MaximumUnitPower is not >= 0
             || !(borrowed ? BorrowedExhaustRules.Valid(state, pending.Parent)
@@ -492,11 +492,11 @@ public sealed partial class CoreRuleEngine
                 && ResolveCurrentFieldUnitPower(state, card) <= pending.MaximumUnitPower.Value)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        var valid = pending.Sources.Keys.Order(StringComparer.Ordinal).SequenceEqual(eligible.Order(StringComparer.Ordinal))
+        return (eligible.Length > 0 || zones.Hand.Any(id => id != targetId))
+            && pending.Sources.Keys.Order(StringComparer.Ordinal).SequenceEqual(eligible.Order(StringComparer.Ordinal))
             && pending.Sources.All(entry => zones.Hand.Contains(entry.Key, StringComparer.Ordinal)
                 && state.CardObjects.TryGetValue(entry.Key, out var card)
                 && card.ObjectGeneration == entry.Value);
-        return valid;
     }
 
     private static int SimpleActivationUnitTokenCount(SimpleActivatedEffectSpec spec)
