@@ -133,7 +133,8 @@ builder.Services.AddSingleton<IMatchSessionRegistry>(services => new InMemoryMat
     services.GetRequiredService<IMatchResultStore>(),
     services.GetRequiredService<PlayerConnections>().IsRoomInUse,
     TimeSpan.FromMinutes(Math.Max(0,
-        builder.Configuration.GetValue<int?>("Riftbound:Rooms:FinishedSessionRetentionMinutes") ?? 10))));
+        builder.Configuration.GetValue<int?>("Riftbound:Rooms:FinishedSessionRetentionMinutes") ?? 10)),
+    services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping));
 if (!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("Riftbound")))
     builder.Services.AddHostedService<FinishedSessionEvictionService>();
 builder.Services.AddSingleton<IMatchmakingQueue>(services => new InMemoryMatchmakingQueue(
