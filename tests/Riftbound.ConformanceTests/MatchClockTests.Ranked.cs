@@ -49,6 +49,51 @@ public sealed partial class MatchClockTests
     }
 
     [Fact]
+    public async Task ReadyTimeoutTargetsEveryPlayerConnectionEvenDuringGroupEntry()
+    {
+        var fixture = new RankedFixture();
+        const string room = "READY-NOTICE";
+        await fixture.Registry.CreateQuickPairAsync(room, "alice", "bob", null, default);
+        var connections = fixture.Connections;
+        connections.EnterRoom("alice-tab", "alice", room);
+        connections.Register("alice-phone", "alice");
+        // Reconnect has registered the seat, but AddToGroupAsync has not completed.
+        Assert.True(connections.TryEnterRoom("alice-phone", "alice", room));
+        connections.Register("bob-lobby", "bob");
+        var direct = new GameHubJoinTests.RecordingGameClient();
+        var recipients = new List<string>();
+        var clients = new GameHubJoinTests.RecordingHubClients(routeConnections: ids =>
+        {
+            recipients.AddRange(ids);
+            return direct;
+        });
+        using var service = fixture.NewClockService(fixture.Registry, connections, clients: clients);
+        fixture.Time.Advance(180_000);
+        await service.CheckAsync(default);
+
+        Assert.Equal(new[] { "alice-phone", "alice-tab", "bob-lobby" }, recipients.Order(StringComparer.Ordinal));
+        Assert.Equal(recipients, Assert.Single(clients.GroupExclusions));
+        var notice = Assert.Single(direct.RoomClosedMessages);
+        Assert.Equal("准备时间已到，仍有玩家未准备。房间已关闭，不计胜负，不影响排位分。", notice.Reason);
+        Assert.Equal(notice, Assert.Single(clients.GroupClient.RoomClosedMessages));
+        Assert.Empty(connections.ConnectionIdsInRoom(room));
+    }
+
+    [Fact]
+    public async Task ReadinessDeadlineUsesSnapshotCapturedBeforeKickoff()
+    {
+        var fixture = new RankedFixture();
+        var pair = await fixture.Registry.CreatePairAsync("READY-CAPTURE",
+            MatchSessionOptions.ForRanked("alice", "bob"), "alice", "bob", default);
+        var session = Assert.IsType<MatchSession>(pair.Session);
+        var preparing = session.SnapshotForRankedClock("alice").Snapshot;
+        await OpenAsync(fixture.Engine, fixture.Time, fixture.Journal, session, OfficialDeckFormat.ChinaStandard20260724);
+
+        Assert.Equal(session.CreatedAtUtc.AddMinutes(3), fixture.Service.ReadyDeadlineFor(session, preparing));
+        Assert.Null(fixture.Service.ReadyDeadlineFor(session, session.SnapshotFor("alice")));
+    }
+
+    [Fact]
     public async Task RankedDoubleSeatCreationIsPublishedToClockRegistry()
     {
         var time = new TestClock();
@@ -678,7 +723,7 @@ public sealed partial class MatchClockTests
         public MatchSession Session { get; private set; } = null!;
         public ResolutionResult Started { get; private set; } = null!;
 
-        private RankedFixture(int total, int idle)
+        public RankedFixture(int total = 1800, int idle = 180)
         {
             limits = new(TimeSpan.FromSeconds(total), TimeSpan.FromSeconds(idle), TimeSpan.FromSeconds(120));
             Connections = new(Time);

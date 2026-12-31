@@ -332,7 +332,7 @@ public sealed partial class GameHub(
             foreach (var (closure, players) in closedRooms)
             {
                 await PublishRoomClosedAsync(Clients, playerConnections, publicMatches, socialLobby, players, closure,
-                    logger, notifyOutsideRoom: players.Where(player => player != normalizedHandle));
+                    logger, directPlayers: players.Where(player => player != normalizedHandle));
             }
         }
         LogAdmin(action, normalizedHandle, $"{status}; reason={reason ?? string.Empty}; untilUtc={untilUtc?.ToUniversalTime():O}");
@@ -756,21 +756,24 @@ public sealed partial class GameHub(
 
     internal static async Task PublishRoomClosedAsync(IHubClients<IGameClient> clients, PlayerConnections? connections,
         IPublicMatchDirectory? directory, SocialLobby? lobby, IReadOnlyList<string> players, RoomClosedDto closure,
-        ILogger? logger = null, IEnumerable<string>? notifyOutsideRoom = null)
+        ILogger? logger = null, IEnumerable<string>? directPlayers = null)
     {
         await using var sends = new ClientSends(logger);
-        sends.Start(() => clients.Group(RoomGroup(closure.RoomId)).RoomClosed(closure));
+        // Registration can precede SignalR group entry on reconnect. Use one recipient set
+        // for both writes so a concurrent group join can neither lose nor duplicate the notice.
+        var direct = connections is null || directPlayers is null ? Array.Empty<string>()
+            : directPlayers.SelectMany(connections.ConnectionIdsFor).Distinct(StringComparer.Ordinal).ToArray();
+        var group = RoomGroup(closure.RoomId);
+        if (direct.Length == 0)
+            sends.Start(() => clients.Group(group).RoomClosed(closure));
+        else
+        {
+            sends.Start(() => clients.Clients(direct).RoomClosed(closure));
+            sends.Start(() => clients.GroupExcept(group, direct).RoomClosed(closure));
+        }
         if (connections is not null)
         {
-            var inRoom = connections.ConnectionIdsInRoom(closure.RoomId);
-            // Pairing reserves both seats before either page has joined the SignalR room group.
-            if (notifyOutsideRoom is not null)
-            {
-                var others = notifyOutsideRoom.SelectMany(player => connections.ConnectionIdsFor(player))
-                    .Except(inRoom).ToArray();
-                if (others.Length > 0) sends.Start(() => clients.Clients(others).RoomClosed(closure));
-            }
-            foreach (var connectionId in inRoom)
+            foreach (var connectionId in connections.ConnectionIdsInRoom(closure.RoomId))
                 connections.LeaveRoom(connectionId, closure.RoomId);
         }
         if (directory is not null) await directory.RemoveAsync(closure.RoomId, CancellationToken.None);
@@ -1872,7 +1875,7 @@ public sealed partial class GameHub(
             snapshot = capture.Snapshot with
             {
                 RankedClock = rankedClock?.ViewFor(session, capture.RankedClock),
-                MatchmakingReadyDeadlineUtc = rankedClock?.ReadyDeadlineFor(session)
+                MatchmakingReadyDeadlineUtc = rankedClock?.ReadyDeadlineFor(session, capture.Snapshot)
             };
         }
         else snapshot = session.SnapshotFor(playerId);
@@ -2166,7 +2169,8 @@ public sealed partial class GameHub(
                 else clockView = rankedClock!.ViewFor(session, result.CommittedRankedClock);
             }
         }
-        catch (Exception ex) when (ex is MatchSessionException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is MatchSessionException or ArgumentException or InvalidOperationException
+            or System.Data.Common.DbException)
         {
             matchParticipants.Dispose();
             await SendError(roomId, normalizedPlayerId, 0, ex);
@@ -2246,7 +2250,7 @@ public sealed partial class GameHub(
             // Readiness can change without advancing the tick, so even a same-tick view can be stale.
             if (!result.IsDuplicate)
                 sends.Start(() => PublishResolutionAsync(Clients, result, clockView, session, result.OnlyFor, logger,
-                    rankedClock?.ReadyDeadlineFor(session)));
+                    rankedClock));
             if (rankedResult is not null) sends.Start(() => PublishRankedResultAsync(Clients, logger, rankedResult));
         }
         matchParticipants.Dispose();
@@ -2298,7 +2302,7 @@ public sealed partial class GameHub(
 
     internal static async Task PublishResolutionAsync(IHubClients<IGameClient> clients, ResolutionResult result,
         RankedClockDto? clockView = null, IMatchSession? session = null, string? onlyTo = null, ILogger? logger = null,
-        DateTimeOffset? readyDeadlineUtc = null)
+        RankedMatchClock? rankedClock = null)
     {
         await using var sends = new ClientSends(logger);
         var roomId = result.State.RoomId;
@@ -2309,8 +2313,8 @@ public sealed partial class GameHub(
         {
             // Keep wall-clock deadlines out of journalled snapshots and replay hashes.
             var view = snapshot;
-            if (readyDeadlineUtc is not null)
-                view = snapshot with { MatchmakingReadyDeadlineUtc = readyDeadlineUtc };
+            if (session is not null && rankedClock?.ReadyDeadlineFor(session, snapshot) is { } deadline)
+                view = snapshot with { MatchmakingReadyDeadlineUtc = deadline };
             else if (clockView is not null)
                 view = snapshot with { Clock = result.CommittedRankedClock!.Clock, RankedClock = clockView };
             sends.Start(() => PublishSnapshotAsync(clients, roomId, player, view));

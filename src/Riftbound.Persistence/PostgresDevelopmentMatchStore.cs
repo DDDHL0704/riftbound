@@ -315,7 +315,18 @@ public sealed class PostgresDevelopmentMatchStore(NpgsqlDataSource dataSource) :
             """, connection, transaction);
         close.Parameters.AddWithValue("room_id", roomId);
         close.Parameters.AddWithValue("expected_status", expectedStatus);
-        if (await close.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0) return false;
+        if (await close.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0)
+        {
+            // A lost commit acknowledgement leaves the live session attached. Only the same
+            // persisted decision authorizes retrying its detach and notification.
+            await using var prior = new NpgsqlCommand("""
+                select exists (select 1 from development_removed_rooms
+                    where room_id = @room_id and reason = @reason);
+                """, connection, transaction);
+            prior.Parameters.AddWithValue("room_id", roomId);
+            prior.Parameters.AddWithValue("reason", reasonCode);
+            return (bool)(await prior.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        }
 
         await using var record = new NpgsqlCommand("""
             insert into development_removed_rooms (room_id, reason)

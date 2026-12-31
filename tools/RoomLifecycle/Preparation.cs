@@ -60,7 +60,7 @@ sealed partial class Walk
         }
         await Until(() => pair.All(p => p.Closed == room));
         Check(pair.All(p => p.Closure is { ReasonCode: "MATCHMAKING_READY_TIMEOUT" } message
-            && message.Reason.Contains("准备") && message.Reason.Contains("重新匹配")), "missing explanation");
+            && message.Reason == "准备时间已到，仍有玩家未准备。房间已关闭，不计胜负，不影响排位分。"), "wrong explanation");
         await using var closed = db.CreateCommand("""
             select reason from development_removed_rooms r join matches m on m.match_id = r.room_id
             where r.room_id = @room and m.status = 'FINISHED'

@@ -186,10 +186,16 @@ public sealed class RankedMatchClock : BackgroundService
 
     // The first paired seat supplies matches.created_at, including after a restart.
     // Readiness changes and reconnects never move that origin.
-    internal DateTimeOffset? ReadyDeadlineFor(IMatchSession session) =>
-        session is MatchSession { Mode: MatchModes.Quick or MatchModes.Ranked, Status: MatchStatuses.Seating,
-            HasStartedGame: false, IsUnfinished: true }
-            ? session.CreatedAtUtc + limits.MatchmakingReady : null;
+    internal DateTimeOffset? ReadyDeadlineFor(IMatchSession session, SnapshotDto? snapshot = null)
+    {
+        if (session.Mode is not (MatchModes.Quick or MatchModes.Ranked)) return null;
+        // Projection can outlive the captured room phase. Only the origin and mode are immutable.
+        var preparing = snapshot is null
+            ? session is MatchSession { Status: MatchStatuses.Seating, HasStartedGame: false, IsUnfinished: true }
+            : snapshot.Timing.GetValueOrDefault("roomStatus") is MatchStatuses.Seating
+                && snapshot.Series is null or { GameNumber: 1 };
+        return preparing ? session.CreatedAtUtc + limits.MatchmakingReady : null;
+    }
 
     internal bool NeedsCheck(MatchSession session) =>
         ReadyDeadlineFor(session) is { } deadline
@@ -255,9 +261,10 @@ public sealed class RankedMatchClock : BackgroundService
         {
             if (clock.GetUtcNow() < deadline) return null;
             return await CloseWithoutResultAsync(roomId, session.Players, ReadyTimeout,
-                "准备时间已到，仍有玩家未准备。房间已关闭，不计胜负，不影响排位分。你可以重新匹配。",
+                "准备时间已到，仍有玩家未准备。房间已关闭，不计胜负，不影响排位分。",
                 token => store?.CloseUnstartedMatchmakingAsync(roomId, ReadyTimeout, token) ?? ValueTask.FromResult(true),
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(false)
+                ?? throw new MatchSessionException(ErrorCodes.ServerBusy, "准备时间已到，正在确认房间关闭。");
         }
         if (session.ReadRankedClock() is not { } sample) return null;
         var players = session.Players;
@@ -347,7 +354,7 @@ public sealed class RankedMatchClock : BackgroundService
         {
             if (check.Closure is { } closure)
                 await GameHub.PublishRoomClosedAsync(clients, connections, publicMatches, lobby, check.Players, closure,
-                    logger, notifyOutsideRoom: closure.ReasonCode == ReadyTimeout ? check.Players : null)
+                    logger, directPlayers: closure.ReasonCode == ReadyTimeout ? check.Players : null)
                     .ConfigureAwait(false);
             else if (check.Resolution is { } resolution)
             {
