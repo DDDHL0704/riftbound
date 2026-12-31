@@ -342,14 +342,14 @@ public sealed partial class SealedSubmittedOpeningTests
         public MatchState State => Journal.Entries[^1].AuthoritativeState;
         public Run(int bestOf = 1, IRuleEngine? engine = null, long seed = 424242, string setCode = "OGN",
             bool reorderRecoveryObjects = false, IReadOnlyList<SealedPackChoiceDto>? packs = null, bool rewindAllowed = false,
-            MatchSessionOptions? options = null)
+            MatchSessionOptions? options = null, TimeProvider? timeProvider = null)
         {
             this.engine = engine ?? new CoreRuleEngine();
             this.reorderRecoveryObjects = reorderRecoveryObjects;
             var initial = MatchState.Create("sealed-submitted-opening") with { Seed = seed,
                 SessionOptions = (options ?? (packs is null ? MatchSessionOptions.ForSealed(setCode, bestOf)
                     : MatchSessionOptions.ForSealed(packs, bestOf))) with { RewindAllowed = rewindAllowed } };
-            Live = new MatchSession(initial, this.engine, Journal, players);
+            Live = new MatchSession(initial, this.engine, Journal, players, initial.SessionOptions!, timeProvider);
         }
         public async Task Join(string player) => tokens[player] = (await Live.EnsurePlayerAsync(player, default)).ReconnectToken;
         public Task<ResolutionResult> Choose(bool goFirst = true) => Act(
