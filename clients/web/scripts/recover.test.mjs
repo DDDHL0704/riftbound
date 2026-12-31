@@ -39,7 +39,11 @@ const settle = async () => {
 class Hub {
   heard = new Map();
   calls = [];
-  answers = { SignIn: () => ({ authenticated: true }), Authenticate: () => ({ authenticated: true }) };
+  answers = {
+    SignIn: () => ({ authenticated: true }),
+    Authenticate: () => ({ authenticated: true }),
+    RequestEventHistory: () => ({ gameNumber: 1, batches: [], nextAfterStep: null }),
+  };
   on = (name, hear) => this.heard.set(name, hear);
   onreconnecting = (hear) => (this.drop = hear);
   onreconnected = (hear) => (this.back = hear);
@@ -47,7 +51,7 @@ class Hub {
   start = async () => {};
   stop = async () => {};
   invoke = async (method, ...args) => (this.calls.push([method, ...args]), this.answers[method]?.(...args) ?? null);
-  tell = (name, payload, roomId = ROOM) => this.heard.get(name)({ roomId, playerId: "ann", payload });
+  tell = (name, payload, roomId = ROOM) => this.heard.get(name)({ roomId, playerId: this.who ?? "ann", payload });
   asked = (...methods) => this.calls.map(([method]) => method).filter((m) => methods.includes(m));
 }
 let hub;
@@ -90,19 +94,48 @@ beforeEach(() => {
 
 const SEAT = ["Reconnect", "JoinRoom", "RequestEventHistory"];
 
-test("a match that is over is not gone back to by itself, neither after a drop nor after a reload", async () => {
+/** The match ends while the page looks on. */
+const ends = () => hub.tell("Snapshot", { ...board("FINISHED"), tick: 8 });
+const cutAndBack = async () => (hub.drop(), await hub.back(), await settle());
+
+test("at the result of a match a drop brings the seat back without a word, and a reload opens the lobby", async () => {
   for (const over of [board("FINISHED"), board("FINISHED", { series: series("finished", 3) }), board("FINISHED", { timing: { roomStatus: "FINISHED", winnerPlayerId: null } })]) {
     const client = await atTable(board("IN_PROGRESS"));
     hub.tell("Snapshot", { ...over, tick: 8 });
+    hub.answers.Reconnect = seat({ ...over, tick: 8 });
     hub.drop();
+    assert.equal(client.state.restoring, false, "nothing is shut for it");
     await hub.back();
-    assert.deepEqual(hub.asked(...SEAT), []);
-    // The page stays at the result, and nothing says that it waits for something.
-    assert.deepEqual([client.state.phase, client.state.roomId, client.state.snapshot.tick, client.state.restoring], ["room", ROOM, 8, false]);
-    // Loaded again it opens the lobby, still signed in.
+    assert.deepEqual(hub.asked(...SEAT), ["Reconnect"]);
+    assert.deepEqual([client.state.phase, client.state.roomId, client.state.history, client.state.toast], ["room", ROOM, null, null]);
+    // Dropped again, the same; loaded again, the page opens the lobby, still signed in.
+    await cutAndBack();
+    assert.deepEqual(hub.asked(...SEAT), ["Reconnect", "Reconnect"]);
+    hub.calls = [];
     await page();
     assert.deepEqual(hub.asked(...SEAT), []);
   }
+});
+
+test("at the result a seat that is not to be had leaves the page as it is", async () => {
+  const refuse = (code) => (roomId) => hub.tell("Error", { code, message: "" }, roomId);
+  const drops = async (answers) => {
+    const client = await atTable(board("IN_PROGRESS"));
+    ends();
+    Object.assign(hub.answers, answers);
+    await cutAndBack();
+    assert.deepEqual([client.state.phase, client.state.roomId, client.state.snapshot.tick, client.state.restoring, client.state.toast], ["room", ROOM, 8, false, null]);
+    return hub.asked(...SEAT);
+  };
+  assert.deepEqual(await drops({ Reconnect: refuse("MATCH_NOT_FOUND") }), ["Reconnect"]);
+  assert.deepEqual(await drops({ Reconnect: CUT }), ["Reconnect"]);
+  // Another page of the account was back first: this one sits down by name.
+  const over = seat({ ...board("FINISHED"), tick: 8 });
+  assert.deepEqual(await drops({ Reconnect: refuse("INVALID_RECONNECT_TOKEN"), JoinRoom: over }), ["Reconnect", "JoinRoom"]);
+  assert.deepEqual(await drops({ Reconnect: refuse("INVALID_RECONNECT_TOKEN"), JoinRoom: refuse("MATCH_NOT_FOUND") }), ["Reconnect", "JoinRoom"]);
+  // Somebody else's wrong passwords have locked the account's sign-in meanwhile.
+  await drops({ SignIn: () => ({ authenticated: false, status: "RATE_LIMITED" }), Reconnect: over });
+  assert.deepEqual(hub.asked("Authenticate", "Reconnect"), ["Authenticate", "Reconnect"]);
 });
 
 test("a game still on, or one of a series that goes on, is gone back to", async () => {
@@ -126,22 +159,6 @@ test("a tournament's match that is over opens its event's page after a reload, o
   // The player who left for the lobby wants the lobby.
   (await saved(await atTable(board("IN_PROGRESS")))).leaveRoom();
   assert.equal((await page()).pendingTournamentPage(), null);
-});
-
-test("another match asked for after a drop at the result sits down first, once", async () => {
-  const client = await atTable(board("IN_PROGRESS"));
-  hub.tell("Snapshot", { ...board("FINISHED"), tick: 8 });
-  hub.answers.InviteRematch = () => ({ accepted: false, errorMessage: "对手已经离开" });
-  await client.inviteRematch();
-  assert.deepEqual(hub.asked("Reconnect", "InviteRematch"), ["InviteRematch"]);
-  hub.calls = [];
-  hub.drop();
-  await hub.back();
-  hub.answers.Reconnect = seat({ ...board("FINISHED"), tick: 8 });
-  hub.answers.SendChat = () => ({ accepted: true });
-  await client.inviteRematch();
-  await client.sendChat("gg");
-  assert.deepEqual(hub.asked("Reconnect", "InviteRematch", "SendChat"), ["Reconnect", "InviteRematch", "SendChat"]);
 });
 
 test("from the drop until the seat is back with its views nothing is sent", async () => {
@@ -183,6 +200,29 @@ test("dropped again before the seat is back, the page stays shut; in the lobby a
   assert.equal(client.state.restoring, false);
 });
 
+test("a seat that the next drop overtakes opens nothing, however much of its views had come", async () => {
+  const views = [["Joined", { reconnectToken: "new" }], ["Snapshot", { ...board("IN_PROGRESS"), tick: 9 }], ["Prompt", { ...PROMPT, snapshotTick: 9 }]];
+  for (const come of [1, 2]) {
+    const client = await atTable(board("IN_PROGRESS"));
+    hub.drop();
+    hub.answers.Reconnect = () => {
+      for (const view of views.slice(0, come)) hub.tell(...view);
+      hub.drop();
+      return CUT();
+    };
+    await hub.back();
+    assert.deepEqual([client.state.restoring, client.state.history, hub.asked("RequestEventHistory")], [true, null, []]);
+    // What came over the connection that is gone does not count towards the next one.
+    hub.answers.Reconnect = () => {
+      for (const view of [views[0], views[2]]) hub.tell(...view);
+      assert.equal(client.state.restoring, true);
+      hub.tell(...views[1]);
+    };
+    await hub.back();
+    assert.deepEqual([client.state.restoring, client.state.snapshot.tick, hub.asked("RequestEventHistory").length], [false, 9, 1]);
+  }
+});
+
 const batch = (step, previousStep = step - 1) => ({ roomId: ROOM, playerId: "ann", eventPosition: { gameNumber: 1, step, previousStep }, payload: [{ kind: "NOTE", description: `第 ${step} 步`, payload: {} }] });
 const steps = (client) => client.state.log.map((e) => e.step);
 
@@ -213,6 +253,26 @@ test("a history that breaks off says so, and reading again goes on from there", 
   assert.deepEqual([client.state.history, steps(client), from], [null, [1, 2, 3, 4], [0, 2, 2]]);
 });
 
+test("the pages of a history that broke off are not another player's", async (t) => {
+  globalThis.requestAnimationFrame = (then) => setTimeout(then);
+  t.after(() => delete globalThis.requestAnimationFrame);
+  const told = (who, step) => ({ ...batch(step), playerId: who, payload: [{ kind: "NOTE", description: `${who} 的手牌 ${step}`, payload: {} }] });
+  const client = await atTable(board("IN_PROGRESS"));
+  hub.answers.RequestEventHistory = (_, after) => (after ? CUT() : { gameNumber: 1, batches: [told("ann", 1)], nextAfterStep: 1 });
+  await client.fillHistory();
+  assert.equal(client.state.history, "failed");
+  await client.signOut();
+  hub.who = "bob";
+  hub.answers.AccountKeySaltHandle = (name) => name;
+  assert.equal(await client.signIn(SERVER, "bob", "password", false), true);
+  hub.answers.JoinRoom = seat(board("IN_PROGRESS"));
+  const from = [];
+  hub.answers.RequestEventHistory = (_, after) => (from.push(after), { gameNumber: 1, batches: [told("bob", after + 1)], nextAfterStep: after ? null : 1 });
+  await client.joinRoom(ROOM);
+  await settle();
+  assert.deepEqual([from, client.state.log.map((e) => e.text)], [[0, 1], ["bob 的手牌 1", "bob 的手牌 2"]]);
+});
+
 test("a long history is put in its place in the record, without the branch a rewind left", async () => {
   const client = await atTable(board("IN_PROGRESS"));
   hub.heard.get("Events")(batch(5, 2));
@@ -229,30 +289,37 @@ test("a long history is put in its place in the record, without the branch a rew
   assert.ok(performance.now() - at < 1000, "in one walk through the record");
 });
 
-test("going back to an unfinished game can be called off, and its seat does not turn up later", async () => {
-  const lobby = async () => {
-    const client = new GameClient();
-    client.set({ handle: "ann", server: SERVER, phase: "lobby" });
-    client.connection = hub;
-    hub.on("Joined", (m) => client.sitDown(m));
-    return client;
-  };
-  let client = await lobby();
-  const seated = later();
-  hub.answers.JoinRoom = (roomId) => seated.then(() => seat()(roomId));
-  hub.on("Prompt", () => {});
-  const entry = client.enterUnfinished(ROOM, false);
-  assert.equal(client.state.entering.roomId, ROOM);
+/** The page of a player in the lobby. */
+async function inLobby() {
+  sessionStorage.removeItem("riftbound.web.session");
+  localStorage.setItem("riftbound.web.keys", JSON.stringify({ ann: "k" }));
+  localStorage.setItem("riftbound.web.account", JSON.stringify({ server: SERVER, handle: "ann" }));
+  const client = new GameClient();
+  await client.resumeAccount();
   await settle();
-  client.cancelEntry();
-  assert.deepEqual([client.state.entering, hub.asked("LeaveRoom")], [null, ["LeaveRoom"]]);
-  seated.done();
-  await entry;
-  assert.deepEqual([client.state.phase, client.state.roomId, client.state.toast], ["lobby", "", null]);
+  assert.equal(client.state.phase, "lobby");
+  hub.calls = [];
+  return client;
+}
+
+test("going back to an unfinished game can be called off, and its seat does not turn up later", async () => {
+  // A room where the player waits alone is not left: that would close it, under another page of the account too.
+  for (const [alone, leaves] of [[false, ["LeaveRoom"]], [true, []]]) {
+    const client = await inLobby();
+    const seated = later();
+    hub.answers.JoinRoom = (roomId) => seated.then(() => seat(board("IN_PROGRESS"))(roomId));
+    const entry = client.enterUnfinished(ROOM, false, alone);
+    assert.equal(client.state.entering.roomId, ROOM);
+    await settle();
+    client.cancelEntry();
+    assert.deepEqual([client.state.entering, hub.asked("LeaveRoom")], [null, leaves]);
+    seated.done();
+    await entry;
+    assert.deepEqual([client.state.phase, client.state.roomId, client.state.toast], ["lobby", "", null]);
+  }
   // Called off while the new room is still being made: its seat is not asked for.
   for (const act of [(c) => c.cancelEntry(), (c) => void c.createRoom()]) {
-    client = await lobby();
-    hub.calls = [];
+    const client = await inLobby();
     const made = later();
     const { fetch } = globalThis;
     globalThis.fetch = () => made;
@@ -262,6 +329,48 @@ test("going back to an unfinished game can be called off, and its seat does not 
     await resumed;
     globalThis.fetch = fetch;
     assert.deepEqual([hub.asked("Reconnect"), client.state.phase], [[], "lobby"]);
+  }
+});
+
+test("a seat asked for while a watch is on its way waits for it, unless it is called off", async () => {
+  for (const off of [false, true]) {
+    const client = await inLobby();
+    const watch = later();
+    hub.answers.JoinSpectator = () => watch;
+    hub.answers.JoinRoom = seat(board("IN_PROGRESS"));
+    void client.watchRoom("RB-9");
+    const entry = client.enterUnfinished(ROOM, false);
+    await settle();
+    if (off) client.cancelEntry();
+    const frames = [];
+    client.subscribe(() => frames.push(client.state.watching?.watch.frame ?? null));
+    watch.done({ data: { roomId: "RB-9", watchId: "w1", seq: 1, reset: true, frame: { snapshot: board("IN_PROGRESS"), events: [] } } });
+    await entry;
+    await settle();
+    assert.deepEqual(hub.asked("LeaveSpectator", "JoinRoom", "LeaveRoom"), off ? ["LeaveSpectator"] : ["LeaveSpectator", "JoinRoom"]);
+    assert.deepEqual([client.state.phase, client.state.watching, frames.filter(Boolean)], [off ? "lobby" : "room", null, []]);
+  }
+});
+
+test("a game gone back to from the lobby has its record, one that is over when the player asks for it", async () => {
+  const { fetch } = globalThis;
+  const ways = {
+    JoinRoom: (client) => client.enterUnfinished(ROOM, false),
+    JoinTournamentMatch: (client) => client.joinTournamentMatch({ tournamentId: "cup", round: 1, table: 1, attempt: 1, roomId: ROOM }),
+    Reconnect: (client) => {
+      globalThis.fetch = async () => ({ ok: true, json: async () => ({ roomId: ROOM, playerSession: { reconnectToken: "t" } }) });
+      return client.enterUnfinished("RB-0", true).finally(() => (globalThis.fetch = fetch));
+    },
+  };
+  hub.answers.RequestEventHistory = () => ({ gameNumber: 1, batches: [batch(1), batch(2)], nextAfterStep: null });
+  for (const [method, go] of Object.entries(ways)) {
+    for (const [status, history, record] of [["IN_PROGRESS", null, [1, 2]], ["FINISHED", "unread", []], ["SEATING", null, []]]) {
+      const client = await inLobby();
+      hub.answers[method] = (...args) => seat(board(status))(typeof args[0] === "string" ? args[0] : args[0].roomId);
+      await go(client);
+      await settle();
+      assert.deepEqual([client.state.roomId, client.state.history, steps(client)], [ROOM, history, record], `${method} ${status}`);
+    }
   }
 });
 

@@ -732,7 +732,7 @@ export function Unfinished({ handle, entering, disabled }: { handle: string; ent
                 </button>
               </>
             ) : m.canRecoverDirectly ? (
-              <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void client.enterUnfinished(m.roomId, false)}>
+              <button className="btn btn--small btn--primary" disabled={disabled || busy} onClick={() => void client.enterUnfinished(m.roomId, false, !others.length)}>
                 回到对局
               </button>
             ) : m.canResume ? (
