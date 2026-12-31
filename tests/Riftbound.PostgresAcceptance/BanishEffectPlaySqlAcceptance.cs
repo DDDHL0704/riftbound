@@ -59,11 +59,25 @@ internal static class BanishEffectPlaySqlAcceptance
                 || index == data.GetProperty("afterChildCommandCount").GetInt32())
             {
                 var pending = index == data.GetProperty("pendingOwnerPlayCommandCount").GetInt32();
-                Check(pending ? current.PendingEffectPlay is { SourceZone: "BANISHED", Optional: false, IgnoreAllCosts: false } permission
-                    && permission.PlayerId == actor && permission.Sources.Keys.SequenceEqual([unit])
-                    && current.ObjectLocations[unit].Zone == "BANISHED"
-                    : current.PendingEffectPlay is null && current.ObjectLocations[unit].BattlefieldObjectId == battlefield,
-                    "Retain the exact mandatory owner-play or entered child-response boundary.");
+                if (pending)
+                {
+                    // CN 354, 359.3.b: banishing precedes the new pending item. Both zone changes count.
+                    Check(result.Events.Count(e => e.Kind == "UNIT_BANISHED" && Equals(e.Payload["targetObjectId"], unit)
+                        && Equals(e.Payload["destinationZone"], "BANISHED") && Equals(e.Payload["ownerPlayerId"], actor)) == 1,
+                        "Banish the original unit exactly once before its owner plays it.");
+                    Check(current.PendingEffectPlay is { SourceZone: "STACK", Optional: false, IgnoreAllCosts: false,
+                            IgnoreBaseMana: true, IgnoreBasePower: true } permission
+                        && permission.PlayerId == actor && permission.Sources.Keys.SequenceEqual([unit])
+                        && permission.Parent.DeckPlaySequence is { ParentCompleted: true, Queue: [var queued] }
+                        && queued.OriginZone == "BANISHED" && queued.Card.ObjectId == unit
+                        && queued.Card.Generation == queued.BeforeBanishGeneration + 2
+                        && permission.Sources[unit] == queued.Card.Generation
+                        && current.StackItems.Count(i => i.DeckPlayPendingCard?.Card == queued.Card) == 1
+                        && current.ObjectLocations[unit].Zone == "STACK" && !current.PlayerZones[actor].Banished.Contains(unit),
+                        "Retain the exact mandatory owner-play slot from banishment.");
+                }
+                else Check(current.PendingEffectPlay is null && current.ObjectLocations[unit].BattlefieldObjectId == battlefield,
+                    "Retain the original entered child-response boundary.");
                 var frame = await Cold();
                 checkpoints.Add(new { commandCount = index, mandatoryOwnerPlay = pending, commands = frame.Commands.Count,
                     events = frame.Events.Count, fullOriginalReplay = true, sevenSqlTablesUnchanged = true,
@@ -123,13 +137,24 @@ internal static class BanishEffectPlaySqlAcceptance
             foreach (var coordinated in new[] { false, true })
             {
                 var p = current.PendingEffectPlay!;
-                var nextGeneration = p.Sources[unit] + 1;
                 var forged = current with { PendingEffectPlay = p with { Optional = true } };
-                if (coordinated) forged = current with {
-                    PendingEffectPlay = p with { Sources = new Dictionary<string, long> { [unit] = nextGeneration },
-                        Parent = p.Parent with { TargetGenerations = new Dictionary<string, long> { [unit] = nextGeneration - 1 } } },
-                    CardObjects = new Dictionary<string, CardObjectState>(current.CardObjects) {
-                        [unit] = current.CardObjects[unit] with { ObjectGeneration = nextGeneration } } };
+                if (coordinated)
+                {
+                    // Move every reference together so only replay of the accepted log can expose the change.
+                    var sequence = p.Parent.DeckPlaySequence!;
+                    var original = sequence.Queue.Single();
+                    var binding = original.Card with { Generation = original.Card.Generation + 1 };
+                    var changed = original with { Card = binding, BeforeBanishGeneration = original.BeforeBanishGeneration + 1 };
+                    forged = current with {
+                        PendingEffectPlay = p with { Sources = new Dictionary<string, long> { [unit] = binding.Generation },
+                            Parent = p.Parent with {
+                                TargetGenerations = new Dictionary<string, long> { [unit] = changed.BeforeBanishGeneration },
+                                DeckPlaySequence = sequence with { Queue = [changed] } } },
+                        StackItems = current.StackItems.Select(item => item.DeckPlayPendingCard is { } slot && slot.Card == original.Card
+                            ? item with { DeckPlayPendingCard = slot with { Card = binding } } : item).ToArray(),
+                        CardObjects = new Dictionary<string, CardObjectState>(current.CardObjects) {
+                            [unit] = current.CardObjects[unit] with { ObjectGeneration = binding.Generation } } };
+                }
                 try
                 {
                     var snapshots = ResolutionResult.BuildSnapshots(forged); var prompts = ResolutionResult.BuildPrompts(forged);
@@ -145,7 +170,7 @@ internal static class BanishEffectPlaySqlAcceptance
                     var bad = await store.LoadAsync(room, default) ?? throw new InvalidOperationException("Missing forged SQL frame.");
                     Check(JsonSerializer.Serialize(new { bad.Commands, bad.Events }, json) == originalLog, "Accepted commands/events cannot be rewritten.");
                     Check(coordinated ? bad.IsConsistent : !bad.IsConsistent
-                        && bad.ValidationErrors.Contains("invalid banished unit effect-play continuation"),
+                        && bad.ValidationErrors.Contains("invalid effect play queue continuation"),
                         "Simple permission fails independent structure; coordinated generation reaches the original action-log audit.");
                     var registry = new InMemoryMatchSessionRegistry(engine, journal, store, players);
                     try { await registry.GetOrCreateAsync(room, default); throw new InvalidOperationException("Forged owner-play permission was accepted."); }
