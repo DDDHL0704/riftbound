@@ -40,6 +40,21 @@ public sealed class BattlefieldPersonalTurnOpeningTests
         await game.ReplayWithColdRestarts();
     }
 
+    [Fact]
+    public async Task RewindingAnOpeningRestoresBothSecondPlayerAndObeliskRuneBonuses()
+    {
+        const string obelisk = "OGN·284/298";
+        var game = await BattlefieldOpening.Start("obelisk-replay-prefix", obelisk, "OGN·294/298");
+        await game.Round();
+        Assert.Equal(1, game.State.PlayerTurnsStarted!["P2"]);
+        var start = FullGameEndToEndTests.BuildBattlefieldFirstTurnReplayInitialState(game.State, obelisk);
+        var driver = new VenBasicFlowSpellTests.Driver(start);
+        await driver.Act("P1", new EndTurnCommand());
+        Assert.Equal(1, driver.State.PlayerTurnsStarted!["P2"]);
+        Assert.Equal(4, start.PlayerZones["P2"].RuneDeck.Count - driver.State.PlayerZones["P2"].RuneDeck.Count);
+        await driver.Replay();
+    }
+
     private static void AssertGloryArenaWaitingForResponses(BattlefieldOpening game, string turnPlayer, string priority)
     {
         Assert.Equal(0, game.State.PlayerScores[turnPlayer]);

@@ -8,6 +8,7 @@
     <Content Include="../Riftbound.PostgresAcceptance/SqlAcceptanceCases.json" Link="SqlAcceptanceCases.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../Riftbound.PostgresAcceptance/PaymentReconnectEvidence.cs" Link="PaymentReconnectEvidence.cs" />
     <Compile Include="../Riftbound.PostgresAcceptance/DevelopmentResumeSqlAcceptance.cs" Link="DevelopmentResumeSqlAcceptance.cs" />
+    <Compile Include="../Riftbound.PostgresAcceptance/CopiedDuelOpening.cs" Link="CopiedDuelOpening.cs" />
     <Compile Include="../Riftbound.PostgresAcceptance/OptionalCostReductionOrdinaryOpening.cs" Link="OptionalCostReductionOrdinaryOpening.cs" />
     <Compile Include="../Riftbound.PostgresAcceptance/OptionalCostReductionCopiedOrdinaryOpening.cs" Link="OptionalCostReductionCopiedOrdinaryOpening.cs" />
     <Compile Include="../Riftbound.PostgresAcceptance/OptionalAdditionalCostReductionSqlAcceptance.cs" Link="OptionalAdditionalCostReductionSqlAcceptance.cs" />

@@ -39,6 +39,13 @@ internal static class CopiedDuelInsightSqlAcceptance
             for (var i = 0; i < entries.Length; i++)
             {
                 var command = GameCommandJsonMapper.Map(entries[i].GetProperty("rawCommand"));
+                if (command is OrderTriggersCommand)
+                {
+                    await CopiedDuelOpening.DeclineFirstDuel(entries, i, songs, current, session.PromptFor("P1"),
+                        async action => (await Command("P1", "prefix-" + count, action)).State);
+                    i += songs + 1;
+                    continue;
+                }
                 if (i == 6 || command is AssembleEquipmentCommand or MoveUnitCommand or PlayCardCommand { CardNo: "UNL-079/219" or "SFD·059/221" }) await Cold();
                 await Command(entries[i].GetProperty("playerId").GetString()!, "prefix-" + count, command);
             }

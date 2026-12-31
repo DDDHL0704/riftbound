@@ -107,13 +107,24 @@ public sealed class CopiedDuelInsightOpeningTests(ITestOutputHelper output)
             originalFullActionEventReplayMatched = true, originalBlankSeed = 0, ruleInputs = run.State.RuleInputs }, Opening.Json));
     }
 
+    [Fact]
+    public async Task FirstCopiedDuelOrdersAndDeclinesBothSkillsFromLivePrompts()
+    {
+        var run = await CaptureAsync(1, OfficialDeckFormat.ChinaStandard20260724, stopAfterFirstDuelChoices: true);
+        Assert.Empty(run.State.StackItems);
+        Assert.Empty(run.State.TriggerQueue);
+        Assert.Null(run.State.PendingPayment);
+        Assert.Equal(TimingStates.SpellDuelOpen, run.State.TimingState);
+        Assert.Equal("P1", run.State.FocusPlayerId);
+    }
+
     private static async Task KeepObservation(Opening run)
     {
         while (run.State.PendingRuleChoice is { Request.Kind: "DECK_OBSERVATION_BANISH" } observation)
             await run.Submit("P1", new PayCostCommand(observation.Request.Id, "RULE_REPLACEMENT", ["KEEP"]));
     }
 
-    internal static async Task<Opening> CaptureAsync(int songs, OfficialDeckFormat format)
+    internal static async Task<Opening> CaptureAsync(int songs, OfficialDeckFormat format, bool stopAfterFirstDuelChoices = false)
     {
         using var fixture = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "copied-duel-insight-openings.json")));
         var row = fixture.RootElement.GetProperty("branches").EnumerateArray().Single(b => b.GetProperty("songs").GetInt32() == songs);
@@ -121,7 +132,16 @@ public sealed class CopiedDuelInsightOpeningTests(ITestOutputHelper output)
         for (var i = 0; i < entries.Length; i++)
         {
             var command = GameCommandJsonMapper.Map(entries[i].GetProperty("rawCommand"));
-            if (i == 6 || command is AssembleEquipmentCommand or MoveUnitCommand or PlayCardCommand { CardNo: "UNL-079/219" or "SFD·059/221" }) await run.Cold();
+            if (command is OrderTriggersCommand)
+            {
+                await CopiedDuelOpening.DeclineFirstDuel(entries, i, songs, run.State, run.Prompt("P1"),
+                    async action => { await run.Submit("P1", action); return run.State; });
+                if (stopAfterFirstDuelChoices) return run;
+                i += songs + 1;
+                continue;
+            }
+            if (!stopAfterFirstDuelChoices && (i == 6 || command is AssembleEquipmentCommand or MoveUnitCommand
+                or PlayCardCommand { CardNo: "UNL-079/219" or "SFD·059/221" })) await run.Cold();
             await run.Submit(entries[i].GetProperty("playerId").GetString()!, command);
         }
         Assert.Equal(songs == 1 ? 36 : 49, run.Frame().Commands.Count);
