@@ -244,9 +244,10 @@ public sealed class OfficialHeldConfirmationTests
         var rejected = await new CoreRuleEngine().ResolveAsync(opened.State, new("decline", "P1", CommandTypes.ChooseCards),
             new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []), default);
         Assert.False(rejected.Accepted); Assert.Equal(MatchStateHasher.Hash(opened.State), MatchStateHasher.Hash(rejected.State));
-        var s = Position("boon");
-        s = s with { ObjectLocations = new Dictionary<string, ObjectLocationState>(s.ObjectLocations) { ["UNIT"] = new("P1", "BATTLEFIELD", "OTHER") } };
+        // Leave the local trigger without a target, without attacking the enemy's field.
+        var s = LocalDestructionRecallTests.At(Position("boon"), "UNIT", "P1", "BASE");
         var done = await Act(s, "P1", new PassPriorityCommand());
+        Assert.DoesNotContain(done.Events, e => e.Kind == "BOON_GRANTED");
         Assert.Null(done.State.PendingCardChoice); Assert.Empty(done.State.StackItems); Assert.Equal(MatchPhases.Main, done.State.Phase); Restore(done.State);
     }
 
