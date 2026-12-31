@@ -133,7 +133,9 @@ public sealed partial class CoreRuleEngine
         uses.Add(new(new(item.SourceObjectId, context.SourceGeneration), context.CardNo, context.Mode!, context.Origin));
         var next = state with { PendingCardChoice = null, RuleTextModeUses = new(state.TurnNumber, uses),
             StackItems = state.StackItems.Select(i => i.StackItemId == item.StackItemId ? changed : i).ToArray(),
-            PriorityPlayerId = state.StackItems.Last().ControllerId, PassedPriorityPlayerIds = [], TimingState = TimingStates.NeutralOpen };
+            // CN 309.1, 337.4. Confirming the mode leaves the trigger on the chain for responses.
+            PriorityPlayerId = state.StackItems[^1].ControllerId, PassedPriorityPlayerIds = [],
+            TimingState = state.SpellDuelState.IsActive ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed };
         return PrepareTriggerConfirmation(new(true, null, next, [new("ATTACHMENT_MODE_CONFIRMED", "已确认本回合技能模式及引用对象", new Dictionary<string, object?> {
             ["sourceObjectId"] = item.SourceObjectId, ["mode"] = context.Mode, ["targetObjectIds"] = references.Select(b => b.ObjectId).ToArray()
         })], ResolutionResult.BuildSnapshots(next), BuildCorePrompts(next)));
