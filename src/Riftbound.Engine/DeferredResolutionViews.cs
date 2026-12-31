@@ -36,7 +36,8 @@ internal static class DeferredResolutionViews
         IReadOnlyDictionary<string, T> current, string player)
     {
         // Multiple cards can be kept in sequence. Skip the superseded answer.
-        if (views is PlayerUpdate<T> update && update.Player == player) views = update.Original;
+        if (views is PlayerUpdate<T> update && update.Player == player && update.Original is { } original)
+            views = original;
         IReadOnlyDictionary<string, T> Apply() =>
             new Dictionary<string, T>(views, StringComparer.Ordinal) { [player] = current[player] };
         if (views is not DeferredView<T> && current is not DeferredView<T>) return Apply();
@@ -89,15 +90,27 @@ internal static class DeferredResolutionViews
     private sealed class PlayerUpdate<T>(IReadOnlyDictionary<string, T> original, string player,
         Func<IReadOnlyDictionary<string, T>> build, int count) : DeferredView<T>(build, count)
     {
+        private IReadOnlyDictionary<string, T>? previous = original;
         internal string Player => player;
-        internal IReadOnlyDictionary<string, T> Original => original;
+        internal IReadOnlyDictionary<string, T>? Original => Volatile.Read(ref previous);
+
+        internal override IReadOnlyDictionary<string, T> Value
+        {
+            get
+            {
+                // A concurrent replacement can use either the original or the published dictionary.
+                var value = base.Value;
+                Volatile.Write(ref previous, null);
+                return value;
+            }
+        }
     }
 
     private class DeferredView<T>(Func<IReadOnlyDictionary<string, T>> build, int count)
         : IReadOnlyDictionary<string, T>
     {
         private readonly Lazy<IReadOnlyDictionary<string, T>> projection = new(build);
-        internal IReadOnlyDictionary<string, T> Value => projection.Value;
+        internal virtual IReadOnlyDictionary<string, T> Value => projection.Value;
 
         public int Count => count;
         public IEnumerable<string> Keys => Value.Keys;

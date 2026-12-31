@@ -233,8 +233,10 @@ public sealed partial class MatchSession
                 if (Mode == MatchModes.Ranked)
                     stored = stored with { CommittedRankedClock = ReadRankedClock() };
             }
-            if (result.Accepted && (next is null || reuseOrdinaryPromptCache))
-                promptFreshnessCache = new PromptFreshnessCache(result.State, next, result.Prompts);
+            // Validation can only reuse the current frame. Do not pin the previous game's rewind index.
+            promptFreshnessCache = next is null || reuseOrdinaryPromptCache
+                ? new PromptFreshnessCache(result.State, next, result.Prompts)
+                : null;
         }
         lastEventSequence = completedSequence;
         // Attach private preferences only to outgoing prompts, never to rule projections in the journal.

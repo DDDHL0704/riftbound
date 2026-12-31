@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
@@ -578,7 +579,9 @@ public sealed class MatchRewindTests
         var first = Accepted(await Send(run.Live, "alice", "game-one", ask));
         var request = first.Snapshots["alice"].RewindRequest!;
         Accepted(await Send(run.Live, "alice", "cancel-one", new CancelRewindCommand(request.RequestStep)));
-        await run.Act("alice", new SurrenderCommand());
+        Accepted(await Send(run.Live, "alice", "end-one", new SurrenderCommand(), run.Live.PromptFor("alice")));
+        Assert.Null(typeof(MatchSession).GetField("promptFreshnessCache", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(run.Live));
         Assert.Equal(ErrorCodes.MatchNotStarted,
             (await Send(run.Live, "alice", "between-games", new RequestRewindCommand(old.Step))).ErrorCode);
         await run.Choose();
