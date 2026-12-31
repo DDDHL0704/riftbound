@@ -288,7 +288,7 @@ public sealed partial class CoreRuleEngine
             case "VEX":
                 Draw(1); break;
             case "CHANNEL_ALL": case "CHANNEL_OPTIONAL": case UnitHeldRuneKind:
-                foreach (var recipient in context.Kind == "CHANNEL_ALL" ? state.Seats.Keys.Order().ToArray() : new[] { player })
+                foreach (var recipient in context.Kind == "CHANNEL_ALL" ? ControllerAndOtherPlayerIds(state, state.TurnPlayerId) : new[] { player })
                 {
                     var called = context.Kind == UnitHeldRuneKind
                         ? ApplyRuneCall(zones, cards, recipient, context.Amount, originalExhausted: false)
