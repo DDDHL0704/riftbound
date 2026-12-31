@@ -76,7 +76,9 @@ public sealed partial class CoreRuleEngine
             .Where(o => UnitEventSpecForContext(o.Context)?.MinimumAssignedOverkill is not { } minimum
                 || assignedOverkill >= minimum)
             .Where(o => UnitEventSpecForContext(o.Context)?.FirstConquestOfTurn != true
-                || !state.UntilEndOfTurnEffects.Contains(FirstConquestUse(o.Source, o.Context), StringComparer.Ordinal))
+                // The unit may have conquered before it acquired the skill.
+                || !UnitConqueredDuringThisTurn(state, o.Source)
+                    && !state.UntilEndOfTurnEffects.Contains(FirstConquestUse(o.Source, o.Context), StringComparer.Ordinal))
             .Select(o => o with { Context = o.Context with {
                 FirstConquestTurn = UnitEventSpecForContext(o.Context)?.FirstConquestOfTurn == true ? state.TurnNumber : null,
                 AssignedOverkill = UnitEventSpecForContext(o.Context)?.MinimumAssignedOverkill is not null ? assignedOverkill : null } });

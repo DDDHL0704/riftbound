@@ -16917,6 +16917,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 : null,
             DepartedTokensThisTurn = null,
             TypeChangesThisTurn = null,
+            BattleWinnersThisTurn = null,
             RuleTextModeUses = null,
             UntilEndOfTurnEffects = [],
             CardObjects = state.CardObjects.ToDictionary(pair => pair.Key, pair =>
