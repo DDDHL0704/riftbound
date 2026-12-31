@@ -142,19 +142,8 @@ test("the way back into an unfinished game shows in its row and can be called of
   list.draw({ entering: undefined });
   list.press("回到对局");
   assert.equal(client.state.entering.roomId, ROOM);
-  assert.equal(client.state.entering.alone, false);
   list.close();
   assert.equal(client.state.entering, null);
-});
-
-test("a room nobody else has come to yet is known as one when it is gone back to", async (t) => {
-  t.mock.method(client, "listUnfinished", async () => [{ roomId: ROOM, players: [{ playerId: "ann" }], updatedAt: 0, canRecoverDirectly: true }]);
-  t.mock.method(client, "askSeat", () => new Promise(() => {}));
-  const list = run(ui.Unfinished, { handle: "ann", disabled: false });
-  await settle();
-  list.press("回到对局");
-  assert.equal(client.state.entering.alone, true);
-  list.close();
 });
 
 test("runes are only recycled after a tap that went through, at the same table, and only those still allowed", async (t) => {

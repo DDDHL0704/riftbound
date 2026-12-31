@@ -217,7 +217,7 @@ export type ClientState = {
   /** The page's seat is away with its connection. What it shows of the room is old, and nothing is sent, until the seat is back with the room's views. */
   restoring: boolean;
   /** The unfinished game this player asked to go back to from the lobby, until the seat is given, refused or no longer wanted (cancelEntry). */
-  entering: { roomId: string; alone: boolean } | null;
+  entering: { roomId: string } | null;
   /**
    * What the log lacks of the current game after a reload or a drop: being read, not all read (`failed`), or `unread`,
    * for a match that is over, whose record is read when the player asks for it.
@@ -1420,10 +1420,9 @@ export class GameClient {
   /**
    * Goes back to an unfinished game from the lobby: into its room, or on with it in a new one (`anew`, 续开). A long one
    * can take the server a while, so the player may think better of it or turn to something else meanwhile (cancelEntry).
-   * `alone`: nobody else has come to it yet.
    */
-  async enterUnfinished(roomId: string, anew: boolean, alone = false) {
-    const entry = { roomId, alone };
+  async enterUnfinished(roomId: string, anew: boolean) {
+    const entry = { roomId };
     this.set({ entering: entry });
     const wanted = () => this.state.entering === entry;
     await (anew ? this.resumeMatch(roomId, wanted) : this.joinRoom(roomId));
@@ -1432,15 +1431,13 @@ export class GameClient {
 
   /**
    * The player no longer waits to go back to an unfinished game: a seat still on its way is given up as it comes.
-   * LeaveRoom would close a room where this account waits alone, under another of its pages as well. The server has no
-   * call that takes only this connection out of it, so there it stays in until it goes elsewhere.
+   * Only this connection goes: LeaveRoom would close a room where this account waits alone, under another of its pages too.
    */
   cancelEntry() {
-    const { entering } = this.state;
-    if (!entering) return;
+    if (!this.state.entering) return;
     this.set({ entering: null });
     for (const seat of this.asked) seat.withdrawn = true;
-    if (!entering.alone && this.asked.some((seat) => seat.sent)) void this.connection?.invoke("LeaveRoom").catch(() => undefined);
+    if (this.asked.some((seat) => seat.sent)) void this.connection?.invoke("LeaveRoomConnection").catch(() => undefined);
   }
 
   /**
