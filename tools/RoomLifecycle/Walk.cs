@@ -37,7 +37,12 @@ sealed partial class Walk(TestApi api, NpgsqlDataSource db, int seed, Cancellati
         Check((await a.Call<FriendReceiptDto>("RequestFriend", observer.Name)).Accepted
             && (await observer.Call<FriendReceiptDto>("RespondFriend", a.Name, true)).Accepted, "friendship");
         Page[] pair = [a, b];
-        if (!deadlines) await Abandon(pair);
+        if (!deadlines)
+        {
+            await Abandon(pair);
+            await ExpirePreparation(pair, ladder: false, "switch");
+            await ExpirePreparation(pair, ladder: false, "cold");
+        }
         var quickRoom = await Pair(pair, false);
         await Play(pair, quickRoom, "quick", 1);
         var invite = await a.Call<InviteReceiptDto>("InvitePlayer", b.Name, new InviteOptionsDto(BestOf: 3));
@@ -56,8 +61,11 @@ sealed partial class Walk(TestApi api, NpgsqlDataSource db, int seed, Cancellati
             await EmptyLobby();
             return;
         }
-        foreach (var mode in new[] { "idle", "disconnect", "total" })
-            await Play(pair, await Pair(pair, true), mode, 1);
+        await Play(pair, await Pair(pair, true), "idle", 1);
+        await ExpirePreparation(pair, ladder: true, "withdraw");
+        await ExpirePreparation(pair, ladder: true, "late");
+        await Play(pair, await Pair(pair, true), "disconnect", 1);
+        await Play(pair, await Pair(pair, true), "total", 1);
 
         await Restart();
         await Register("west");
@@ -113,7 +121,7 @@ sealed partial class Walk(TestApi api, NpgsqlDataSource db, int seed, Cancellati
         return response.RoomId!;
     }
 
-    private async Task<string> Pair(Page[] pair, bool ladder)
+    private async Task<string> Pair(Page[] pair, bool ladder, bool joinBoth = true)
     {
         // Wait before starting the ranked clocks, never inside a timed device switch.
         if (ladder) await api.WaitForConnections(2, ct);
@@ -123,7 +131,9 @@ sealed partial class Walk(TestApi api, NpgsqlDataSource db, int seed, Cancellati
         Check(first.State == "QUEUED", $"enqueue: {first.State} {first.ErrorCode}");
         var second = await pair[1].Call<MatchmakingStatusDto>(method, pair[1].Name, deck);
         Check(second.State == "MATCHED", $"pair: {second.State} {second.ErrorCode}");
-        foreach (var page in pair) await page.Join(second.RoomId!);
+        Check(pair.All(page => page.Closed != second.RoomId), "matched back into a closed room");
+        await pair[0].Join(second.RoomId!);
+        if (joinBoth) await pair[1].Join(second.RoomId!);
         return second.RoomId!;
     }
 

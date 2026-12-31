@@ -955,7 +955,7 @@ public sealed partial class GameHubJoinTests
             return true;
         }
 
-        public ValueTask<bool> CloseUnstartedRankedAsync(string roomId, string reasonCode,
+        public ValueTask<bool> CloseUnstartedMatchmakingAsync(string roomId, string reasonCode,
             CancellationToken cancellationToken)
         {
             if (!Matches.TryGetValue(roomId, out var room) || room is not { IsRanked: true, Status: MatchStatuses.Seating })

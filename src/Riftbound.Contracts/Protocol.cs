@@ -781,6 +781,9 @@ public sealed record SnapshotDto(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RankedClockDto? RankedClock { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? MatchmakingReadyDeadlineUtc { get; init; }
+
     public bool RewindAllowed { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

@@ -331,12 +331,8 @@ public sealed partial class GameHub(
             }
             foreach (var (closure, players) in closedRooms)
             {
-                var inRoom = playerConnections?.ConnectionIdsInRoom(closure.RoomId) ?? [];
-                var others = players.Where(player => player != normalizedHandle)
-                    .SelectMany(player => playerConnections?.ConnectionIdsFor(player) ?? [])
-                    .Except(inRoom).ToArray();
-                await PublishRoomClosedAsync(Clients, playerConnections, publicMatches, socialLobby, players, closure, logger);
-                if (others.Length > 0) await Clients.Clients(others).RoomClosed(closure);
+                await PublishRoomClosedAsync(Clients, playerConnections, publicMatches, socialLobby, players, closure,
+                    logger, notifyOutsideRoom: players.Where(player => player != normalizedHandle));
             }
         }
         LogAdmin(action, normalizedHandle, $"{status}; reason={reason ?? string.Empty}; untilUtc={untilUtc?.ToUniversalTime():O}");
@@ -367,7 +363,7 @@ public sealed partial class GameHub(
                 continue;
 
             var outcome = await sessions.CloseUnfinishedRoomAsync(roomId,
-                token => developmentMatchStore?.CloseUnstartedRankedAsync(roomId, OpponentUnavailable, token)
+                token => developmentMatchStore?.CloseUnstartedMatchmakingAsync(roomId, OpponentUnavailable, token)
                     ?? ValueTask.FromResult(true), CancellationToken.None);
             if (outcome != DevelopmentMatchRemoval.Removed) continue;
 
@@ -760,13 +756,21 @@ public sealed partial class GameHub(
 
     internal static async Task PublishRoomClosedAsync(IHubClients<IGameClient> clients, PlayerConnections? connections,
         IPublicMatchDirectory? directory, SocialLobby? lobby, IReadOnlyList<string> players, RoomClosedDto closure,
-        ILogger? logger = null)
+        ILogger? logger = null, IEnumerable<string>? notifyOutsideRoom = null)
     {
         await using var sends = new ClientSends(logger);
         sends.Start(() => clients.Group(RoomGroup(closure.RoomId)).RoomClosed(closure));
         if (connections is not null)
         {
-            foreach (var connectionId in connections.ConnectionIdsInRoom(closure.RoomId))
+            var inRoom = connections.ConnectionIdsInRoom(closure.RoomId);
+            // Pairing reserves both seats before either page has joined the SignalR room group.
+            if (notifyOutsideRoom is not null)
+            {
+                var others = notifyOutsideRoom.SelectMany(player => connections.ConnectionIdsFor(player))
+                    .Except(inRoom).ToArray();
+                if (others.Length > 0) sends.Start(() => clients.Clients(others).RoomClosed(closure));
+            }
+            foreach (var connectionId in inRoom)
                 connections.LeaveRoom(connectionId, closure.RoomId);
         }
         if (directory is not null) await directory.RemoveAsync(closure.RoomId, CancellationToken.None);
@@ -1867,7 +1871,8 @@ public sealed partial class GameHub(
             var capture = match.SnapshotForRankedClock(playerId);
             snapshot = capture.Snapshot with
             {
-                RankedClock = rankedClock?.ViewFor(session, capture.RankedClock)
+                RankedClock = rankedClock?.ViewFor(session, capture.RankedClock),
+                MatchmakingReadyDeadlineUtc = rankedClock?.ReadyDeadlineFor(session)
             };
         }
         else snapshot = session.SnapshotFor(playerId);
@@ -2135,13 +2140,16 @@ public sealed partial class GameHub(
             if (tournamentRoom is not null && session is MatchSession tournamentMatch)
                 tournament = await tournamentHub!.RequirePlayableAsync(tournamentMatch, Context.ConnectionId, Context.ConnectionAborted);
 
-            using var rankedRoom = rankedClock is not null && session.Mode == MatchModes.Ranked
+            using var clockRoom = rankedClock is not null
+                && (session.Mode == MatchModes.Ranked || rankedClock.ReadyDeadlineFor(session) is not null)
                 ? await sessions.RoomOperations.BeginAsync(Context.ConnectionAborted, roomId)
                 : null;
-            if (rankedRoom is not null && session is MatchSession match && command is not SetStopAtEveryWindowCommand)
+            if (clockRoom is not null && session is MatchSession match && command is not SetStopAtEveryWindowCommand)
             {
                 var check = await rankedClock!.CheckRoomAsync(match, CancellationToken.None).ConfigureAwait(false);
                 if (check is not null) sends.Start(() => rankedClock.PublishCheckAsync(check));
+                if (check?.Closure is { ReasonCode: RankedMatchClock.ReadyTimeout } closure)
+                    return FailureReceipt(closure.Reason, ErrorCodes.MatchNotFound, "REJECTED");
             }
 
             result = command is ReadyCommand
@@ -2151,7 +2159,8 @@ public sealed partial class GameHub(
                         rawCommand, Context.ConnectionAborted)
                     : await session.SubmitAsync(normalizedPlayerId, clientIntentId, command,
                         rawCommand, Context.ConnectionAborted);
-            if (rankedRoom is not null && result.Accepted && !result.IsDuplicate && command is not SetStopAtEveryWindowCommand)
+            if (clockRoom is not null && session.Mode == MatchModes.Ranked && result.Accepted
+                && !result.IsDuplicate && command is not SetStopAtEveryWindowCommand)
             {
                 if (result.State.Status == MatchStatuses.Finished) rankedClock!.ForgetRoom(roomId);
                 else clockView = rankedClock!.ViewFor(session, result.CommittedRankedClock);
@@ -2236,7 +2245,8 @@ public sealed partial class GameHub(
         {
             // Readiness can change without advancing the tick, so even a same-tick view can be stale.
             if (!result.IsDuplicate)
-                sends.Start(() => PublishResolutionAsync(Clients, result, clockView, session, result.OnlyFor, logger));
+                sends.Start(() => PublishResolutionAsync(Clients, result, clockView, session, result.OnlyFor, logger,
+                    rankedClock?.ReadyDeadlineFor(session)));
             if (rankedResult is not null) sends.Start(() => PublishRankedResultAsync(Clients, logger, rankedResult));
         }
         matchParticipants.Dispose();
@@ -2287,7 +2297,8 @@ public sealed partial class GameHub(
     }
 
     internal static async Task PublishResolutionAsync(IHubClients<IGameClient> clients, ResolutionResult result,
-        RankedClockDto? clockView = null, IMatchSession? session = null, string? onlyTo = null, ILogger? logger = null)
+        RankedClockDto? clockView = null, IMatchSession? session = null, string? onlyTo = null, ILogger? logger = null,
+        DateTimeOffset? readyDeadlineUtc = null)
     {
         await using var sends = new ClientSends(logger);
         var roomId = result.State.RoomId;
@@ -2295,11 +2306,15 @@ public sealed partial class GameHub(
             sends.Start(() => clients.Group(PlayerGroup(message.RoomId, message.PlayerId)).Events(message));
 
         foreach (var (player, snapshot) in result.Snapshots.Where(entry => onlyTo is null || entry.Key == onlyTo))
-            sends.Start(() => PublishSnapshotAsync(clients, roomId, player, clockView is null ? snapshot : snapshot with
-            {
-                Clock = result.CommittedRankedClock!.Clock,
-                RankedClock = clockView
-            }));
+        {
+            // Keep wall-clock deadlines out of journalled snapshots and replay hashes.
+            var view = snapshot;
+            if (readyDeadlineUtc is not null)
+                view = snapshot with { MatchmakingReadyDeadlineUtc = readyDeadlineUtc };
+            else if (clockView is not null)
+                view = snapshot with { Clock = result.CommittedRankedClock!.Clock, RankedClock = clockView };
+            sends.Start(() => PublishSnapshotAsync(clients, roomId, player, view));
+        }
 
         // An action retry can replay a cached prompt after this seat changed its setting.
         foreach (var (player, prompt) in result.Prompts.Where(entry => onlyTo is null || entry.Key == onlyTo))

@@ -151,6 +151,8 @@ sealed partial class Walk
         var limited = mode is "draft" or "sealed";
         var view = await pair[0].Read(room);
         Check(view.BestOf == bestOf, "unexpected format");
+        Check(view.MatchmakingReadyDeadlineUtc.HasValue == (mode is "quick" or "idle" or "disconnect" or "total"),
+            "wrong mode for matchmaking deadline");
         string? expectedFirst = null;
         if (view.Series is { } series)
         {
@@ -201,8 +203,17 @@ sealed partial class Walk
                 Check((await player.Read(room)).OpeningSetup!.OwnDeck!.Sideboard!.Single() == board, "sideboard lost");
             }
         }
-        foreach (var page in order) await Act(page, room, new ReadyCommand());
+        await Act(order[0], room, new ReadyCommand());
+        if (mode == "idle")
+        {
+            Log("last second ready");
+            await WaitUntil(view.MatchmakingReadyDeadlineUtc!.Value.AddSeconds(-1));
+        }
+        await Act(order[1], room, new ReadyCommand());
+        if (mode == "idle") await WaitUntil(view.MatchmakingReadyDeadlineUtc!.Value.AddSeconds(2));
         var ready = await order[0].Read(room);
+        Check(ready.MatchmakingReadyDeadlineUtc is null && order.All(p => p.Closed != room),
+            "preparation deadline survived kickoff");
         Check(ready.Clock is { MatchRunning: true } && ready.Timing["phase"]!.ToString() == MatchPhases.Mulligan,
             "no mulligan clock");
         Check(expectedFirst is null || ready.ActivePlayerId == expectedFirst, "play order changed");

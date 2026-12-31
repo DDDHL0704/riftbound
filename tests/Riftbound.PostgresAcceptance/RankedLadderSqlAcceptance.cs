@@ -390,13 +390,13 @@ internal static class RankedLadderSqlAcceptance
             var closed = await OpenRankedAsync(deadlineVoidRoom);
             var storage = new PostgresDevelopmentMatchStore(dataSource);
             const string banClosure = "OPPONENT_UNAVAILABLE";
-            Check(!await storage.CloseUnstartedRankedAsync(deadlineVoidRoom, banClosure, default),
+            Check(!await storage.CloseUnstartedMatchmakingAsync(deadlineVoidRoom, banClosure, default),
                 "a ban closed a ranked match after play started");
             await registry.CreatePairAsync(banRoom, MatchSessionOptions.ForRanked(timeoutWinner, timeoutLoser),
                 timeoutWinner, timeoutLoser, default);
             var afterRestart = Registry();
             Check(await afterRestart.CloseUnfinishedRoomAsync(banRoom,
-                    token => storage.CloseUnstartedRankedAsync(banRoom, banClosure, token), default)
+                    token => storage.CloseUnstartedMatchmakingAsync(banRoom, banClosure, token), default)
                 == DevelopmentMatchRemoval.Removed && await results.GetMatchResultAsync(banRoom, default) is null,
                 "a cold pregame ranked closure did not release the seats without settlement");
             try
