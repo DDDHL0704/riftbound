@@ -4628,13 +4628,13 @@ def friendly_equipment_ready_route(card: dict, clause: dict, sources: Sources) -
         r'entered.CopyFaceTransitions\?\.Count \?\? 0, entered.TokenFactoryCardNo\) \} \}\)', capture))
     exact = exact and 'spec.Timing == "FRIENDLY_EQUIPMENT_PLAYED" ? c.Other is { } other' in member("CoreRuleEngine.UnitEvents.cs", "ValidUnitEvent")
     companion = member("CoreRuleEngine.UnitPlayMight.cs", "CompanionPlayedUnit")
-    exact = exact and 'trigger.UnitEvent is { Timing: "FRIENDLY_EQUIPMENT_PLAYED" } equipment' in companion \
-        and 'equipment.Other?.Binding' in companion
+    exact = exact and 'trigger.UnitEvent is { Timing: "FRIENDLY_EQUIPMENT_PLAYED" or "FRIENDLY_UNIT_PLAYED" or "ANOTHER_UNIT_PLAYED" } play' in companion \
+        and 'play.Other?.Binding' in companion
     companion_history = member("CoreRuleEngine.UnitPlayMight.cs", "ValidPermanentPlayCompanion")
     exact = exact and all(value in companion_history for value in [
-        'companion.UnitEvent is { Timing: "FRIENDLY_EQUIPMENT_PLAYED" } equipment',
-        'equipment.CapturedTick == capturedTick', 'equipment.Other?.CardNo == item.CardNo',
-        'ValidUnitEvent(state, equipment, companion.EffectKind, companion.SourceObjectId,'])
+        'companion.UnitEvent is { Timing: "FRIENDLY_EQUIPMENT_PLAYED" or "FRIENDLY_UNIT_PLAYED" or "ANOTHER_UNIT_PLAYED" } play',
+        'play.CapturedTick == capturedTick', 'play.Other?.CardNo == item.CardNo',
+        'ValidUnitEvent(state, play, companion.EffectKind, companion.SourceObjectId,'])
     ordering = member("CoreRuleEngine.UnitPlayMight.cs", "DeferCompanionPermanentPlayOrdering")
     exact = exact and all(value in ordering for value in ['CompanionPlayedUnit(t)', 'queue.Add(trigger)']) \
         and 'DeferCompanionPermanentPlayOrdering(state, collected)' in member("CoreRuleEngine.BattleResultContinuation.cs", "CollectResolutionEffects")
