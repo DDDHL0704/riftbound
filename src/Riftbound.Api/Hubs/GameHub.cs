@@ -2092,6 +2092,9 @@ public sealed partial class GameHub(
         try
         {
             session = await RequireCommandRoomAsync(roomId, normalizedPlayerId);
+            // A retry in a finished room must not hold either player's account while history is replayed.
+            if (session is MatchSession match)
+                await match.PrepareCommandHistoryAsync(Context.ConnectionAborted);
         }
         catch (Exception ex) when (ex is MatchSessionException or ArgumentException or InvalidOperationException)
         {

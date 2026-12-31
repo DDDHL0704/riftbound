@@ -6336,7 +6336,8 @@ public sealed partial class MatchSession : IMatchSession
         IMatchPlayerStore playerStore,
         MatchSessionOptions options,
         MatchSession? replayed,
-        TimeProvider? timeProvider)
+        TimeProvider? timeProvider,
+        FinishedMatchHistory? finishedHistory = null)
     {
         if (recovery.ReplayInitialState is { } replayInitialState)
             RuleInputIdentity.RequireCurrentState(replayInitialState);
@@ -6361,7 +6362,7 @@ public sealed partial class MatchSession : IMatchSession
                 || command.CommandType.StartsWith("DEV_SEED_SCENARIO:", StringComparison.Ordinal)))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent,
                 "match recovery state seed differs from recorded opening seed");
-        if (state.SessionOptions?.RewindAllowed == true && recovery.Commands.Count != 0 && replayed is null)
+        if (state.SessionOptions?.RewindAllowed == true && recovery.Commands.Count != 0 && replayed is null && finishedHistory is null)
         {
             if (recovery.ReplayInitialState is not { } initial)
                 throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "rewind recovery requires a replay initial state");
@@ -6411,6 +6412,16 @@ public sealed partial class MatchSession : IMatchSession
         if (recovery.CurrentPlayerHandles is { } currentHandles)
             foreach (var (replayHandle, currentHandle) in currentHandles)
                 restored.renamedHandles[replayHandle] = currentHandle;
+        if (finishedHistory is not null)
+        {
+            restored.finishedHistory = finishedHistory;
+            if (restored.rewindFrame is { } frame)
+            {
+                // Finished games expose no rewind points, but still use the transport tick after an undo.
+                restored.rewindFrame = frame with { TickOffset = recovery.CurrentTick - state.Tick };
+                restored.ValidateRewindProjection(recovery, restored);
+            }
+        }
         if (replayed is not null)
         {
             restored.eventHistory = replayed.eventHistory;
@@ -6641,7 +6652,7 @@ public sealed partial class MatchSession : IMatchSession
         var typedInput = TypedCommandInput.CaptureScenario(normalizedScenarioId);
         var rawCommandHash = InputFingerprint(rawCommand, typedInput);
 
-        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
+        await EnterCommandAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             BeginClockCommand();
@@ -6728,7 +6739,7 @@ public sealed partial class MatchSession : IMatchSession
         command = (SubmitDeckCommand)typedInput.Restore();
         var rawCommandHash = InputFingerprint(rawCommand, typedInput);
 
-        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
+        await EnterCommandAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             BeginClockCommand();
@@ -6869,7 +6880,7 @@ public sealed partial class MatchSession : IMatchSession
         var typedInput = TypedCommandInput.Capture(new ReadyCommand());
         var rawCommandHash = InputFingerprint(rawCommand, typedInput);
 
-        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
+        await EnterCommandAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (intentCache.TryGetValue(cacheKey, out var cached))
@@ -7079,7 +7090,7 @@ public sealed partial class MatchSession : IMatchSession
         command = (GameCommand)typedInput.Restore();
         var rawCommandHash = InputFingerprint(rawCommand, typedInput);
 
-        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
+        await EnterCommandAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (command.CmdType != CommandTypes.SetStopAtEveryWindow) BeginClockCommand();

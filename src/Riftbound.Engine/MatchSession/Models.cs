@@ -2018,12 +2018,37 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
                 $"match recovery is inconsistent: {string.Join("; ", recovery.ValidationErrors)}");
         }
 
+        // Only a separate, durable result can corroborate a terminal checkpoint. A status flag alone
+        // cannot authorize showing the other seat's cards. Between games the room still needs full replay.
+        FinishedMatchHistory? history = null;
+        if (recovery.AuthoritativeState is { Status: MatchStatuses.Finished } final
+            && final.SessionOptions?.TournamentId is null // The bracket can still need this result after a restart.
+            && RoomMatchSeries.Current(final) is null or { Phase: MatchSeriesPhase.Finished }
+            && recovery.Events.LastOrDefault(e => e.Event.Kind is "MATCH_WON" or "MATCH_DRAWN") is { } terminal
+            && matchResultStore is not null
+            && await matchResultStore.GetMatchResultAsync(roomId, cancellationToken).ConfigureAwait(false) is { } saved)
+        {
+            MatchResultRecords.RequireSameFinalResult(saved,
+                MatchResultRecords.FromFinishedState(final, saved.FinishedAtUtc, [terminal.Event]));
+            history = new(() => RestoreRoomAsync(recovery, null, applicationStopping));
+        }
+
+        var restored = await RestoreRoomAsync(recovery, history, cancellationToken).ConfigureAwait(false);
+        await restored.RestoreRoomMetadataAsync(cancellationToken).ConfigureAwait(false);
+        return restored;
+    }
+
+    private async Task<MatchSession> RestoreRoomAsync(MatchRecoveryFrame recovery,
+        FinishedMatchHistory? history, CancellationToken cancellationToken)
+    {
+        var roomId = recovery.RoomId;
         MatchSession? replayed = null;
         string? replayDiagnostic = null;
-        var replayErrors = await MatchActionLogReplayer.ValidateRecoveryFrameAsync(
+        var replayErrors = history is not null
+            ? MatchActionLogReplayer.ValidateReplayInputs(recovery)
+            : await MatchActionLogReplayer.ValidateRecoveryFrameAsync(
                 recovery, ruleEngine, cancellationToken, session => replayed = session,
-                diagnostic => replayDiagnostic = diagnostic)
-            .ConfigureAwait(false);
+                diagnostic => replayDiagnostic = diagnostic).ConfigureAwait(false);
         if (replayErrors.Count > 0)
         {
             logRecoveryFailure?.Invoke(roomId, recovery.LastEventSequence, replayDiagnostic
@@ -2035,9 +2060,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
 
         try
         {
-            var restored = MatchSession.Restore(recovery, ruleEngine, journal, playerStore, MatchSessionOptions.Default, replayed, timeProvider);
-            await restored.RestoreRoomMetadataAsync(cancellationToken).ConfigureAwait(false);
-            return restored;
+            return MatchSession.Restore(recovery, ruleEngine, journal, playerStore, MatchSessionOptions.Default,
+                replayed, timeProvider, history);
         }
         catch (MatchSessionException ex) when (ex.Code == ErrorCodes.RecoveryInconsistent)
         {
