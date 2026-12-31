@@ -30,16 +30,21 @@ public sealed partial class MatchSession
             rewindFrame = frame with { State = state };
         stopSeats = replayed.stopSeats;
         lastActedTicks = replayed.lastActedTicks;
-        foreach (var view in recovery.PlayerViews.Values)
-        {
-            if (!view.Snapshot.RewindAllowed || view.Snapshot.RewindRequest != rewindFrame?.Request
-                || view.Prompt?.PromptId != replayed.PromptFor(view.PlayerId).PromptId)
-                throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "stored rewind projection differs from command replay");
-        }
+        ValidateRewindProjection(recovery, replayed);
         foreach (var (intent, result) in replayed.intentCache)
             intentCache.Add(intent, result);
         foreach (var (intent, result) in replayed.tournamentDecisions)
             tournamentDecisions.Add(intent, result);
+    }
+
+    private void ValidateRewindProjection(MatchRecoveryFrame recovery, MatchSession projection)
+    {
+        foreach (var view in recovery.PlayerViews.Values)
+        {
+            if (!view.Snapshot.RewindAllowed || view.Snapshot.RewindRequest != rewindFrame?.Request
+                || view.Prompt?.PromptId != projection.PromptFor(view.PlayerId).PromptId)
+                throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "stored rewind projection differs from command replay");
+        }
     }
 
     private static bool CanRewind(MatchState frame)

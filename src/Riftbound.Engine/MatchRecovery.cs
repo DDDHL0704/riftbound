@@ -217,6 +217,30 @@ public static class MatchActionLogReplayer
         ArgumentNullException.ThrowIfNull(recovery);
         ArgumentNullException.ThrowIfNull(ruleEngine);
 
+        var errors = ValidateReplayInputs(recovery);
+        if (errors.Count > 0 || recovery.Commands.Count == 0
+            || recovery.AuthoritativeState is null && recovery.ReplayInitialState is null)
+            return errors;
+
+        var replay = await VerifyFinalStateAsync(
+                recovery.ReplayInitialState!,
+                recovery.Commands,
+                recovery.AuthoritativeState!,
+                ruleEngine,
+                cancellationToken,
+                recovery.Events,
+                captureReplayedSession,
+                reportReplayMismatch)
+            .ConfigureAwait(false);
+        return replay.IsMatch
+            ? []
+            : replay.Errors
+                .Select(error => $"action-log replay audit failed: {error}")
+                .ToArray();
+    }
+
+    internal static IReadOnlyList<string> ValidateReplayInputs(MatchRecoveryFrame recovery)
+    {
         var inputErrors = new List<string>();
         if (recovery.AuthoritativeState is { } poolFinal) inputErrors.AddRange(SealedRoomPools.Validate(poolFinal));
         if (recovery.ReplayInitialState is { } poolInitial) inputErrors.AddRange(SealedRoomPools.Validate(poolInitial));
@@ -514,26 +538,7 @@ public static class MatchActionLogReplayer
             }
         }
 
-        if (errors.Count > 0)
-        {
-            return errors;
-        }
-
-        var replay = await VerifyFinalStateAsync(
-                recovery.ReplayInitialState!,
-                recovery.Commands,
-                recovery.AuthoritativeState!,
-                ruleEngine,
-                cancellationToken,
-                recovery.Events,
-                captureReplayedSession,
-                reportReplayMismatch)
-            .ConfigureAwait(false);
-        return replay.IsMatch
-            ? []
-            : replay.Errors
-                .Select(error => $"action-log replay audit failed: {error}")
-                .ToArray();
+        return errors;
     }
 
     private static string ReplayInitialPlayerIdFor(MatchState replayInitialState)

@@ -6,10 +6,38 @@ public sealed partial class MatchSession
 {
     private Dictionary<string, List<WsServerMessage>> eventHistory = new(StringComparer.Ordinal);
 
+    private Lazy<Task<MatchSession>>? finishedHistory;
+
+    private async ValueTask EnterCommandAsync(CancellationToken token)
+    {
+        if (Volatile.Read(ref finishedHistory) is { } pending)
+            await RestoreFinishedHistoryAsync(pending, token).ConfigureAwait(false);
+        await EnterSessionAsync(token).ConfigureAwait(false);
+    }
+
+    private async ValueTask RestoreFinishedHistoryAsync(Lazy<Task<MatchSession>> pending, CancellationToken token)
+    {
+        // Events and duplicate receipts need their original visibility. Do not block seats during replay.
+        var verified = await pending.Value.WaitAsync(token).ConfigureAwait(false);
+        await serialGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            if (removed || finishedHistory is null) return;
+            eventHistory = verified.eventHistory;
+            foreach (var (key, value) in verified.intentCache) intentCache[key] = value;
+            foreach (var (key, value) in verified.tournamentDecisions) tournamentDecisions[key] = value;
+            Volatile.Write(ref finishedHistory, null);
+        }
+        finally { serialGate.Release(); }
+    }
+
     public async ValueTask<EventHistoryPageDto> ReadEventHistoryAsync(string playerId, long afterStep, int limit,
         CancellationToken cancellationToken)
     {
         playerId = NormalizePlayerId(playerId);
+        if (Volatile.Read(ref finishedHistory) is { } pending && afterStep >= 0 && limit is >= 1 and <= 100
+            && !Volatile.Read(ref removed) && state.Seats.ContainsKey(playerId))
+            await RestoreFinishedHistoryAsync(pending, cancellationToken).ConfigureAwait(false);
         await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {

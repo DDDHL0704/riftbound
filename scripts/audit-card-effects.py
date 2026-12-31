@@ -4185,7 +4185,10 @@ def recovery_replay_validation(sources: Sources) -> str:
     entry = executable_member(sources, filename, name, parameters=common + r'\)')
     if 'ValidateRecoveryFrameAsync(recovery, ruleEngine, cancellationToken, null)' not in entry:
         return ''
-    return executable_member(sources, filename, name, parameters=common + r',\s*Action<MatchSession>')
+    implementation = executable_member(sources, filename, name, parameters=common + r',\s*Action<MatchSession>')
+    if 'var errors = ValidateReplayInputs(recovery)' not in implementation or 'if (errors.Count > 0' not in implementation:
+        return ''
+    return executable_member(sources, filename, 'ValidateReplayInputs')
 
 
 def armament_conditional_might_route(card: dict, clause: dict, sources: Sources) -> dict | None:
