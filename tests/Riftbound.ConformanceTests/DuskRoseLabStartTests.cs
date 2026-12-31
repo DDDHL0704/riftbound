@@ -97,6 +97,23 @@ public sealed class DuskRoseLabStartTests
         var done=await Top(death.State);Assert.Equal(3,done.State.PlayerZones["P1"].Hand.Count);Restore(done.State);
     }
     [Fact]
+    public async Task LabCostStillNamesTheFieldUnitAfterEkkoRecyclesHimself()
+    {
+        var initial = OfficialHoldSequenceTests.AddUnit(Position(), "EKKO", "OGN·110/298", "F", "P1");
+        var opened = await Start(initial);
+        var destroyed = await Choose(opened.State, "EKKO");
+        Assert.Contains("EKKO", destroyed.State.PlayerZones["P1"].Graveyard);
+        var recycled = await Choose(destroyed.State, "EKKO");
+        Assert.Equal("EKKO", recycled.State.PlayerZones["P1"].MainDeck[^1]);
+        var lab = Assert.Single(recycled.State.StackItems, item => item.BattlefieldStart != null);
+        var paid = Assert.IsType<ObjectBinding>(lab.TriggerCost!.DestructionTarget);
+        Assert.Equal(new ObjectBinding("EKKO", initial.CardObjects["EKKO"].ObjectGeneration), paid);
+        Assert.Equal(paid.Generation + 2, recycled.State.CardObjects["EKKO"].ObjectGeneration);
+        FullGameEndToEndTests.AssertNoHiddenZoneLeak(recycled);
+        Restore(recycled.State);
+    }
+
+    [Fact]
     public async Task SourceChangeAfterPaymentDoesNotTransferOrCancelCapturedDraw()
     {
         var paid=await Choose((await Start()).State,"B");var s=paid.State;
