@@ -24,6 +24,18 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         return (bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
     }
 
+    public async ValueTask<IReadOnlyList<string>> ListRemovedRoomsAsync(string[] roomIds, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "select room_id from development_removed_rooms where room_id = any(@ids)");
+        command.Parameters.AddWithValue("ids", roomIds);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var removed = new List<string>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            removed.Add(reader.GetString(0));
+        return removed;
+    }
+
     public async ValueTask<IReadOnlyList<string>> ListUnenteredMatchmakingRoomsAsync(
         string playerId, CancellationToken cancellationToken)
     {
@@ -221,11 +233,12 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             from (values (@match_id)) requested(room_id)
             left join matches m on m.match_id = requested.room_id
             left join development_removed_rooms removed
-                   on removed.room_id = requested.room_id
+                   on removed.room_id = requested.room_id or removed.room_id = @canonical_room_id
             where m.match_id is not null or removed.room_id is not null;
             """;
         await using var command = new NpgsqlCommand(sql, connection);
         command.Parameters.AddWithValue("match_id", roomId);
+        command.Parameters.AddWithValue("canonical_room_id", RoomIdentifiers.Canonicalize(roomId));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
