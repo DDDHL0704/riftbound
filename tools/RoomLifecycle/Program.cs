@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.AspNetCore.SignalR.Client;
 using Npgsql;
 
 var seed = args.Length == 0 ? 20261230 : int.Parse(args[0]);
@@ -34,6 +35,28 @@ sealed class TestApi : IAsyncDisposable
     private Process? process;
     public HttpClient Http { get; } = new() { BaseAddress = Address() };
 
+    // All pages use the same loopback address. Stay within the normal 30 admissions/minute,
+    // even when the previous API process or the test machine was faster than expected.
+    private readonly Queue<long> connections = new();
+
+    public async Task WaitForConnections(int needed, CancellationToken token)
+    {
+        while (connections.Count + needed > 30)
+        {
+            var remaining = TimeSpan.FromSeconds(61) - Stopwatch.GetElapsedTime(connections.Dequeue());
+            if (remaining <= TimeSpan.Zero) continue;
+            Console.WriteLine($"waiting {remaining.TotalSeconds:F1}s for hub capacity");
+            await Task.Delay(remaining, token);
+        }
+    }
+
+    public async Task Connect(HubConnection hub, CancellationToken token)
+    {
+        await WaitForConnections(1, token);
+        await hub.StartAsync(token);
+        connections.Enqueue(Stopwatch.GetTimestamp());
+    }
+
     private static Uri Address()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -44,6 +67,7 @@ sealed class TestApi : IAsyncDisposable
     public async Task Start(CancellationToken token)
     {
         await Stop();
+        connections.Clear();
         var command = new ProcessStartInfo("dotnet", "Riftbound.Api.dll")
         {
             WorkingDirectory = Path.GetFullPath("src/Riftbound.Api/bin/Debug/net10.0"),

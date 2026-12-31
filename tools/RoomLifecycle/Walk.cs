@@ -98,7 +98,7 @@ sealed partial class Walk(TestApi api, NpgsqlDataSource db, int seed, Cancellati
 
     private async Task<Page> Register(string name)
     {
-        var page = new Page(api.Http, name, ct);
+        var page = new Page(api, name, ct);
         pages.Add(page);
         await page.Connect(register: true);
         return page;
@@ -115,6 +115,8 @@ sealed partial class Walk(TestApi api, NpgsqlDataSource db, int seed, Cancellati
 
     private async Task<string> Pair(Page[] pair, bool ladder)
     {
+        // Wait before starting the ranked clocks, never inside a timed device switch.
+        if (ladder) await api.WaitForConnections(2, ct);
         var method = ladder ? "EnqueueRankedMatchmaking" : "EnqueueMatchmaking";
         Log(method);
         var first = await pair[0].Call<MatchmakingStatusDto>(method, pair[0].Name, deck);
