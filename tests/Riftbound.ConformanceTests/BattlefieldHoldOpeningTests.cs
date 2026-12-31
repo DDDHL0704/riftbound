@@ -7,6 +7,32 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class BattlefieldHoldOpeningTests
 {
+    [Fact]
+    public async Task ConfettiTreeChannelsInTurnOrderWhenTheSecondSeatHolds()
+    {
+        const string tree = "SFD·219/221";
+        var game = await BattlefieldOpening.Start("hold-channels", tree, "OGN·294/298", seed: BattlefieldOpening.EarlyDrawSeed);
+        var field = game.Battlefield("P1", tree);
+        await game.Act("P1", new EndTurnCommand());
+        var unit = await game.PlayUnitToBase("P2");
+        await game.Act("P2", new EndTurnCommand());
+        await game.Act("P1", new EndTurnCommand());
+        await game.MoveToUncontrolledBattlefield(unit, field, "P2");
+        await game.PassResponses();
+        await game.Act("P2", new EndTurnCommand());
+        await game.Act("P1", new EndTurnCommand());
+        Assert.Equal("P2", game.State.TurnPlayerId);
+        Assert.Equal(field, Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.RestoreFromJournal();
+        var nextRunes = new[] { "P2", "P1" }.Select(id => game.State.PlayerZones[id].RuneDeck[0]).ToArray();
+        await game.PassResponses();
+
+        var calls = game.Events.Where(e => e.Kind == "RUNES_CALLED" && Equals(e.Payload.GetValueOrDefault("sourceObjectId"), field));
+        Assert.Equal(new[] { "P2", "P1" }, calls.Select(e => (string)e.Payload["playerId"]!));
+        Assert.All(nextRunes, id => Assert.True(game.State.CardObjects[id].IsExhausted));
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData("OGN·280/298", "HOLD_DRAW", 2, 0, 0, 0)]
     [InlineData("SFD·219/221", "HOLD_CHANNEL_ALL", 1, 0, 1, 1)]
