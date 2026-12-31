@@ -12531,7 +12531,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "snapshot for alice timing trigger queue item hidden effect kind must be redacted",
+                "snapshot for alice timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
     }
 
@@ -14259,7 +14259,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "snapshot for alice timing trigger queue item hidden effect kind must be redacted",
+                "snapshot for alice timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -97948,7 +97948,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("VISIBLE", Assert.IsType<string>(visibleTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(hiddenTrigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(hiddenTrigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(hiddenTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(hiddenTrigger["effectKind"]));
 
         visibleTrigger["triggerId"] = "wrong-trigger";
         visibleTrigger["controllerId"] = "bob";
@@ -98000,7 +98000,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue effect kinds disagree with authoritative state trigger queue effect kinds; expected [LAST_BREATH, HIDDEN] but got [WRONG_EFFECT, HIDDEN]",
+                "spectator replay frame timing trigger queue effect kinds disagree with authoritative state trigger queue effect kinds; expected [LAST_BREATH, AMBUSH_REVEALED] but got [WRONG_EFFECT, AMBUSH_REVEALED]",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -98109,7 +98109,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("VISIBLE", Assert.IsType<string>(visibleTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(hiddenTrigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(hiddenTrigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(hiddenTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(hiddenTrigger["effectKind"]));
 
         visibleTrigger["triggerId"] = "wrong-trigger";
         visibleTrigger["controllerId"] = "bob";
@@ -106231,7 +106231,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -106371,7 +106371,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -111617,11 +111617,11 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = hiddenSourceObjectId;
-        trigger["effectKind"] = "AMBUSH_REVEALED";
+        trigger["effectKind"] = "WRONG_EFFECT";
         triggerQueue[0] = trigger;
         timing["triggerQueue"] = triggerQueue;
         spectatorReplayFrame = spectatorReplayFrame with
@@ -111650,7 +111650,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -111660,7 +111660,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind AMBUSH_REVEALED does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind WRONG_EFFECT does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -111759,10 +111759,10 @@ public sealed class MatchRecoveryTests
         var extraTrigger = trigger.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
 
         trigger["sourceObjectId"] = hiddenSourceObjectId;
-        trigger["effectKind"] = "AMBUSH_REVEALED";
+        trigger["effectKind"] = "WRONG_EFFECT";
         extraTrigger["triggerId"] = "trigger-extra";
         triggerQueue[0] = trigger;
         triggerQueue.Add(extraTrigger);
@@ -111793,7 +111793,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -111803,7 +111803,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind AMBUSH_REVEALED does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind WRONG_EFFECT does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -111897,7 +111897,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceVisibility"] = "VISIBLE";
@@ -111926,7 +111926,7 @@ public sealed class MatchRecoveryTests
             error => error.Contains(
                 "spectator replay frame timing trigger queue item visible source object id must not be redacted",
                 StringComparison.Ordinal));
-        Assert.Contains(
+        Assert.DoesNotContain(
             errors,
             error => error.Contains(
                 "spectator replay frame timing trigger queue item visible effect kind must not be redacted",
@@ -112028,7 +112028,7 @@ public sealed class MatchRecoveryTests
         var extraTrigger = trigger.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
 
         trigger["sourceVisibility"] = "VISIBLE";
         extraTrigger["triggerId"] = "trigger-extra";
@@ -112058,7 +112058,7 @@ public sealed class MatchRecoveryTests
             error => error.Contains(
                 "spectator replay frame timing trigger queue item visible source object id must not be redacted",
                 StringComparison.Ordinal));
-        Assert.Contains(
+        Assert.DoesNotContain(
             errors,
             error => error.Contains(
                 "spectator replay frame timing trigger queue item visible effect kind must not be redacted",
@@ -112160,12 +112160,12 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = hiddenSourceObjectId;
         trigger["sourceVisibility"] = "VISIBLE";
-        trigger["effectKind"] = "AMBUSH_REVEALED";
+        trigger["effectKind"] = "WRONG_EFFECT";
         triggerQueue[0] = trigger;
         timing["triggerQueue"] = triggerQueue;
         spectatorReplayFrame = spectatorReplayFrame with
@@ -112199,7 +112199,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind AMBUSH_REVEALED does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind WRONG_EFFECT does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -112303,11 +112303,11 @@ public sealed class MatchRecoveryTests
         var extraTrigger = trigger.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
 
         trigger["sourceObjectId"] = hiddenSourceObjectId;
         trigger["sourceVisibility"] = "VISIBLE";
-        trigger["effectKind"] = "AMBUSH_REVEALED";
+        trigger["effectKind"] = "WRONG_EFFECT";
         extraTrigger["triggerId"] = "trigger-extra";
         triggerQueue[0] = trigger;
         triggerQueue.Add(extraTrigger);
@@ -112343,7 +112343,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind AMBUSH_REVEALED does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind WRONG_EFFECT does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -112437,12 +112437,12 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = "missing-hidden-source";
         trigger["sourceVisibility"] = "VISIBLE";
-        trigger["effectKind"] = "AMBUSH_REVEALED";
+        trigger["effectKind"] = "WRONG_EFFECT";
         triggerQueue[0] = trigger;
         timing["triggerQueue"] = triggerQueue;
         spectatorReplayFrame = spectatorReplayFrame with
@@ -112481,7 +112481,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind AMBUSH_REVEALED does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind WRONG_EFFECT does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -112585,11 +112585,11 @@ public sealed class MatchRecoveryTests
         var extraTrigger = trigger.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
 
         trigger["sourceObjectId"] = "missing-hidden-source";
         trigger["sourceVisibility"] = "VISIBLE";
-        trigger["effectKind"] = "AMBUSH_REVEALED";
+        trigger["effectKind"] = "WRONG_EFFECT";
         extraTrigger["triggerId"] = "trigger-extra";
         triggerQueue[0] = trigger;
         triggerQueue.Add(extraTrigger);
@@ -112630,7 +112630,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind AMBUSH_REVEALED does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind WRONG_EFFECT does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -112724,7 +112724,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = "charlie";
@@ -112851,7 +112851,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
 
         trigger["controllerId"] = "charlie";
         extraTrigger["triggerId"] = "trigger-extra";
@@ -112978,7 +112978,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = " alice ";
@@ -113105,7 +113105,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = " alice ";
@@ -113233,7 +113233,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = string.Empty;
@@ -113360,7 +113360,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = string.Empty;
@@ -113488,7 +113488,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = null;
@@ -113615,7 +113615,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = null;
@@ -113743,7 +113743,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = new[] { "alice" };
@@ -113870,7 +113870,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = new[] { "alice" };
@@ -113998,7 +113998,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = "OBJECT_DESTROYED";
@@ -114130,7 +114130,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = "OBJECT_DESTROYED";
@@ -114263,7 +114263,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = "HIDDEN";
@@ -114400,7 +114400,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = "HIDDEN";
@@ -114538,7 +114538,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = "FORGED_EVENT";
@@ -114659,7 +114659,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = string.Empty;
@@ -114785,7 +114785,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = null;
@@ -114911,7 +114911,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = new[] { "BATTLEFIELD_HELD" };
@@ -115037,7 +115037,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = " BATTLEFIELD_HELD ";
@@ -115164,7 +115164,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = "FORGED_EVENT";
@@ -115288,7 +115288,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = " BATTLEFIELD_HELD ";
@@ -115417,7 +115417,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = string.Empty;
@@ -115546,7 +115546,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = null;
@@ -115675,7 +115675,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggeredByEventKind"] = new[] { "BATTLEFIELD_HELD" };
@@ -115803,7 +115803,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         Assert.True(trigger.Remove("controllerId"));
@@ -115946,7 +115946,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         Assert.True(trigger.Remove("controllerId"));
@@ -116085,7 +116085,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = new[] { "alice" };
@@ -116228,7 +116228,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = new[] { "alice" };
@@ -116367,7 +116367,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = " alice ";
@@ -116510,7 +116510,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = " bob ";
@@ -116650,7 +116650,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggerId"] = "HIDDEN";
@@ -116787,7 +116787,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggerId"] = new[] { "trigger-hidden" };
@@ -116919,7 +116919,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggerId"] = null;
@@ -117051,7 +117051,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggerId"] = string.Empty;
@@ -117183,7 +117183,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggerId"] = " trigger-hidden ";
@@ -117337,8 +117337,8 @@ public sealed class MatchRecoveryTests
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["effectKind"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(firstTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(secondTrigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(firstTrigger["triggeredByEventKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(secondTrigger["triggeredByEventKind"]));
 
@@ -117488,8 +117488,8 @@ public sealed class MatchRecoveryTests
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["effectKind"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(firstTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(secondTrigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(firstTrigger["triggeredByEventKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(secondTrigger["triggeredByEventKind"]));
 
@@ -117644,8 +117644,8 @@ public sealed class MatchRecoveryTests
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["effectKind"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(firstTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(secondTrigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(firstTrigger["triggeredByEventKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(secondTrigger["triggeredByEventKind"]));
 
@@ -117817,8 +117817,8 @@ public sealed class MatchRecoveryTests
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["effectKind"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(firstTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(secondTrigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(firstTrigger["triggeredByEventKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(secondTrigger["triggeredByEventKind"]));
         var extraTrigger = firstTrigger.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
@@ -117988,8 +117988,8 @@ public sealed class MatchRecoveryTests
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["effectKind"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(firstTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(secondTrigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(firstTrigger["triggeredByEventKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(secondTrigger["triggeredByEventKind"]));
 
@@ -118167,8 +118167,8 @@ public sealed class MatchRecoveryTests
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["effectKind"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(firstTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(secondTrigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(firstTrigger["triggeredByEventKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(secondTrigger["triggeredByEventKind"]));
 
@@ -118331,8 +118331,8 @@ public sealed class MatchRecoveryTests
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["effectKind"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(firstTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(secondTrigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(firstTrigger["triggeredByEventKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(secondTrigger["triggeredByEventKind"]));
 
@@ -118501,9 +118501,9 @@ public sealed class MatchRecoveryTests
         Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(thirdTrigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["effectKind"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["effectKind"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(thirdTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(firstTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(secondTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(thirdTrigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(firstTrigger["triggeredByEventKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(secondTrigger["triggeredByEventKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(thirdTrigger["triggeredByEventKind"]));
@@ -118700,9 +118700,9 @@ public sealed class MatchRecoveryTests
         Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["sourceVisibility"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(thirdTrigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(firstTrigger["effectKind"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(secondTrigger["effectKind"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(thirdTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(firstTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(secondTrigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(thirdTrigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(firstTrigger["triggeredByEventKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(secondTrigger["triggeredByEventKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(thirdTrigger["triggeredByEventKind"]));
@@ -118881,7 +118881,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggerId"] = new[] { "trigger-hidden" };
@@ -119011,7 +119011,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggerId"] = null;
@@ -119146,7 +119146,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggerId"] = string.Empty;
@@ -119281,7 +119281,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggerId"] = "HIDDEN";
@@ -119421,7 +119421,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["triggerId"] = " trigger-hidden ";
@@ -119558,7 +119558,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         duplicateTrigger["controllerId"] = "bob";
@@ -119687,7 +119687,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         duplicateTrigger["triggerId"] = " trigger-hidden ";
@@ -119835,7 +119835,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = "bob";
@@ -119967,7 +119967,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = "HIDDEN";
@@ -120110,7 +120110,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = "bob";
@@ -120240,7 +120240,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["controllerId"] = "HIDDEN";
@@ -120379,7 +120379,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         Assert.True(trigger.Remove("sourceObjectId"));
@@ -120433,7 +120433,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -120538,7 +120538,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         Assert.True(trigger.Remove("sourceObjectId"));
@@ -120594,7 +120594,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -120688,7 +120688,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = new[] { "HIDDEN" };
@@ -120742,7 +120742,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -120847,7 +120847,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = new[] { "HIDDEN" };
@@ -120903,7 +120903,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -120997,7 +120997,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = " HIDDEN ";
@@ -121051,7 +121051,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind  HIDDEN  does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind  HIDDEN  does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -121156,7 +121156,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = " HIDDEN ";
@@ -121212,7 +121212,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind  HIDDEN  does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind  HIDDEN  does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -121306,7 +121306,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = " HIDDEN ";
@@ -121433,7 +121433,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = " HIDDEN ";
@@ -121561,7 +121561,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = string.Empty;
@@ -121688,7 +121688,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = string.Empty;
@@ -121817,7 +121817,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = null;
@@ -121945,7 +121945,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = null;
@@ -122072,7 +122072,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = new[] { "HIDDEN" };
@@ -122200,7 +122200,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceObjectId"] = new[] { "HIDDEN" };
@@ -122327,7 +122327,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceVisibility"] = string.Empty;
@@ -122455,7 +122455,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceVisibility"] = string.Empty;
@@ -122582,7 +122582,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceVisibility"] = null;
@@ -122710,7 +122710,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceVisibility"] = null;
@@ -122837,7 +122837,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceVisibility"] = new[] { "HIDDEN" };
@@ -122965,7 +122965,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceVisibility"] = new[] { "HIDDEN" };
@@ -123092,7 +123092,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceVisibility"] = " HIDDEN ";
@@ -123221,7 +123221,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceVisibility"] = "UNKNOWN";
@@ -123349,7 +123349,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceVisibility"] = "UNKNOWN";
@@ -123485,7 +123485,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["sourceVisibility"] = " HIDDEN ";
@@ -123612,7 +123612,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["effectKind"] = " HIDDEN ";
@@ -123646,7 +123646,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind  HIDDEN  does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind  HIDDEN  does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -123740,7 +123740,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["effectKind"] = " HIDDEN ";
@@ -123772,7 +123772,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind  HIDDEN  does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind  HIDDEN  does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -123866,7 +123866,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["effectKind"] = "WRONG_EFFECT";
@@ -123893,12 +123893,12 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind WRONG_EFFECT does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind WRONG_EFFECT does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -124008,7 +124008,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["effectKind"] = "WRONG_EFFECT";
@@ -124037,12 +124037,12 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind WRONG_EFFECT does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind WRONG_EFFECT does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -124147,7 +124147,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["effectKind"] = string.Empty;
@@ -124181,7 +124181,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind  does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind  does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -124275,7 +124275,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["effectKind"] = string.Empty;
@@ -124307,7 +124307,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind  does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind  does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -124402,7 +124402,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["effectKind"] = null;
@@ -124436,7 +124436,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind  does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind  does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -124530,7 +124530,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["effectKind"] = null;
@@ -124562,7 +124562,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind  does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind  does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -124657,7 +124657,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["effectKind"] = new[] { "HIDDEN" };
@@ -124691,7 +124691,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -124785,7 +124785,7 @@ public sealed class MatchRecoveryTests
         Assert.Equal("alice", Assert.IsType<string>(trigger["controllerId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceObjectId"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["sourceVisibility"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(trigger["effectKind"]));
+        Assert.Equal("AMBUSH_REVEALED", Assert.IsType<string>(trigger["effectKind"]));
         Assert.Equal("BATTLEFIELD_HELD", Assert.IsType<string>(trigger["triggeredByEventKind"]));
 
         trigger["effectKind"] = new[] { "HIDDEN" };
@@ -124817,7 +124817,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -124928,7 +124928,7 @@ public sealed class MatchRecoveryTests
         visibleTrigger["sourceObjectId"] = "HIDDEN";
         visibleTrigger["effectKind"] = "HIDDEN";
         hiddenTrigger["sourceObjectId"] = hiddenSourceObjectId;
-        hiddenTrigger["effectKind"] = "AMBUSH_REVEALED";
+        hiddenTrigger["effectKind"] = "WRONG_EFFECT";
         triggerQueue[0] = visibleTrigger;
         triggerQueue[1] = hiddenTrigger;
         triggerQueue.Add(new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -124967,7 +124967,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Equal(
             2,
@@ -125084,7 +125084,7 @@ public sealed class MatchRecoveryTests
         visibleTrigger["sourceObjectId"] = "HIDDEN";
         visibleTrigger["effectKind"] = "HIDDEN";
         hiddenTrigger["sourceObjectId"] = hiddenSourceObjectId;
-        hiddenTrigger["effectKind"] = "AMBUSH_REVEALED";
+        hiddenTrigger["effectKind"] = "WRONG_EFFECT";
         triggerQueue[0] = visibleTrigger;
         triggerQueue[1] = hiddenTrigger;
         timing["triggerQueue"] = triggerQueue;
@@ -125114,7 +125114,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted; expected HIDDEN but got AMBUSH_REVEALED",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger; expected AMBUSH_REVEALED but got WRONG_EFFECT",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -125144,7 +125144,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind AMBUSH_REVEALED does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind WRONG_EFFECT does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -125262,7 +125262,7 @@ public sealed class MatchRecoveryTests
         visibleTrigger["sourceObjectId"] = "HIDDEN";
         visibleTrigger["effectKind"] = "HIDDEN";
         hiddenTrigger["sourceObjectId"] = hiddenSourceObjectId;
-        hiddenTrigger["effectKind"] = "AMBUSH_REVEALED";
+        hiddenTrigger["effectKind"] = "WRONG_EFFECT";
         extraTrigger["triggerId"] = "trigger-extra";
         triggerQueue[0] = visibleTrigger;
         triggerQueue[1] = hiddenTrigger;
@@ -125294,7 +125294,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -125324,7 +125324,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item effect kind AMBUSH_REVEALED does not match authoritative state trigger queue effect kind HIDDEN for trigger id trigger-hidden",
+                "spectator replay frame timing trigger queue item effect kind WRONG_EFFECT does not match authoritative state trigger queue effect kind AMBUSH_REVEALED for trigger id trigger-hidden",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -134776,7 +134776,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -134902,7 +134902,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -155968,7 +155968,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,
@@ -156088,7 +156088,7 @@ public sealed class MatchRecoveryTests
         Assert.Contains(
             errors,
             error => error.Contains(
-                "spectator replay frame timing trigger queue item hidden effect kind must be redacted",
+                "spectator replay frame timing trigger queue item hidden source effect lacks a matching public trigger",
                 StringComparison.Ordinal));
         Assert.Contains(
             errors,

@@ -25573,9 +25573,9 @@ public sealed partial class FullGameEndToEndTests
                         Assert.Equal(visible.Unit.ObjectId, projected["unit"]?["objectId"]?.GetValue<string>());
                         Assert.Equal(visible.Unit.ObjectId, projected["destroyed"]?["objectId"]?.GetValue<string>());
                         Assert.Equal(visible.CardNo, projected["cardNo"]?.GetValue<string>());
-                        Assert.Equal(delayed.Unit.Generation, projected["unit"]?["generation"]?.GetValue<long>());
+                        Assert.Equal(visible.Unit.Generation, projected["unit"]?["generation"]?.GetValue<long>());
                         Assert.Equal(visible.Source.ObjectId, projected["source"]?["objectId"]?.GetValue<string>());
-                        Assert.Equal(delayed.Source.Generation, projected["source"]?["generation"]?.GetValue<long>());
+                        Assert.Equal(visible.Source.Generation, projected["source"]?["generation"]?.GetValue<long>());
                         foreach (var binding in new[] { delayed.Unit, delayed.Source })
                         {
                             if (!result.State.CardObjects.TryGetValue(binding.ObjectId, out var current))
@@ -26084,7 +26084,7 @@ public sealed partial class FullGameEndToEndTests
                 var source = state.CardObjects.GetValueOrDefault(sourceId);
                 if (publicContext.Grant.Source.ObjectId == "HIDDEN")
                 {
-                    Assert.Equal("HIDDEN", publicPayload["grant"]?["cardNo"]?.GetValue<string>());
+                    Assert.Equal(c.Grant.CardNo, publicPayload["grant"]?["cardNo"]?.GetValue<string>());
                     Assert.Equal("HIDDEN", publicPayload["grant"]?["source"]?["objectId"]?.GetValue<string>());
                     if (unitOrigin is null) Assert.Equal("HIDDEN", publicPayload["grant"]?["marker"]?.GetValue<string>());
                 }

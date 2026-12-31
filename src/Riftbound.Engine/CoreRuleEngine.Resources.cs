@@ -22,7 +22,7 @@ public sealed partial class CoreRuleEngine
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
         cards[sourceId] = cards[sourceId] with { IsExhausted = true };
         var pools = state.RunePools.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
-        var cause = new StackItemState($"cost-{state.Tick + 1}-{sourceId}", player, sourceId,
+        var cause = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, sourceId, "COST"), player, sourceId,
             effectKind, cards[sourceId].CardNo, [targetId]);
         var options = DestructionOptions(state, zones, cards, pools, targetId, player, cause, null,
             state.ObjectLocations, false, out var optionalAvailable, out _, new HashSet<string>(StringComparer.Ordinal));
@@ -71,7 +71,7 @@ public sealed partial class CoreRuleEngine
         // The card says a friendly unit, not another unit. Exhaust first so the
         // source can itself pay the destruction cost without being resurrected.
         cards[command.SourceObjectId] = ExhaustForInstruction(state.PlayerZones, cards, source);
-        var cost = new StackItemState($"cost-{state.Tick + 1}-{command.SourceObjectId}", intent.PlayerId,
+        var cost = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "COST"), intent.PlayerId,
             command.SourceObjectId, ability.EffectKind, source.CardNo, [costId]);
         var destroyed = ResolveFieldDestructions(state, zones, cards, cost,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,
@@ -289,7 +289,7 @@ public sealed partial class CoreRuleEngine
         var zones = NormalizeZonesForSeats(state);
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
         cards[command.SourceObjectId] = ExhaustForInstruction(state.PlayerZones, cards, source);
-        var cost = new StackItemState($"gold-cost-{state.Tick + 1}-{command.SourceObjectId}", intent.PlayerId,
+        var cost = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "GOLD-COST"), intent.PlayerId,
             command.SourceObjectId, ability.EffectKind, source.CardNo, []);
         var destroyed = ResolveFieldDestructions(state, zones, cards, cost,
             state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), state.RunePools,

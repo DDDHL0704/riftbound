@@ -3440,7 +3440,7 @@ public static partial class MatchRecoveryValidator
                 errors.Add("spectator captured conquest Might differs from authoritative state");
             if (MatchStateHasher.HashValue(ReadBattlefieldConquestMillView(spectatorTrigger)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicBattlefieldConquestMill(authoritativeTrigger.BattlefieldConquestMill))) errors.Add("conquest mill trigger view differs from authoritative state");
             if (!MatchesLastBreathMightView(spectatorTrigger, authoritativeTrigger.LastBreathMight)) errors.Add("spectator captured last-breath Might differs from authoritative state");
-            if (MatchStateHasher.HashValue(ReadCapturedInsightView(spectatorTrigger)) != MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authoritativeState, authoritativeTrigger.InsightContext, ProjectionViewers.Spectator))) errors.Add($"spectator {CapturedInsightLabel(authoritativeTrigger.InsightContext)} differs from authoritative state");
+            if (MatchStateHasher.HashValue(ReadCapturedInsightView(spectatorTrigger)) != MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authoritativeState, authoritativeTrigger.InsightContext, authoritativeTrigger.SourceObjectId, ProjectionViewers.Spectator))) errors.Add($"spectator {CapturedInsightLabel(authoritativeTrigger.InsightContext)} differs from authoritative state");
             CompareHandDiscardObserverView(spectatorTrigger, authoritativeTrigger.HandDiscardObserver, errors, "spectator");
             CompareMovementObserverView(spectatorTrigger, authoritativeTrigger.MovementObserver, errors, "spectator");
             if (MatchStateHasher.HashValue(ReadDeathObserverView(spectatorTrigger)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicDeathObserver(authoritativeTrigger.DeathObserver))) errors.Add("spectator captured death observer differs from authoritative state");
@@ -3470,7 +3470,7 @@ public static partial class MatchRecoveryValidator
             }
 
             if (!TryReadObjectString(spectatorTrigger, "effectKind", out var effectKind)
-                || !string.Equals(effectKind, source.Face(authoritativeTrigger.EffectKind), StringComparison.Ordinal))
+                || !string.Equals(effectKind, authoritativeTrigger.EffectKind, StringComparison.Ordinal))
             {
                 effectKindsMatch = false;
             }
@@ -3528,8 +3528,7 @@ public static partial class MatchRecoveryValidator
         {
             AddSpectatorTriggerQueueStringAggregateMismatch(
                 "effect kinds",
-                authoritativeTriggers.Select(trigger =>
-                    ResolutionResult.SkillSourceForViewer(authoritativeState, trigger.SourceObjectId, ProjectionViewers.Spectator).Face(trigger.EffectKind)),
+                authoritativeTriggers.Select(trigger => trigger.EffectKind),
                 spectatorTriggers,
                 "effectKind",
                 errors);
@@ -3573,7 +3572,7 @@ public static partial class MatchRecoveryValidator
                 errors.Add("snapshot captured conquest Might differs from authoritative state");
             if (MatchStateHasher.HashValue(ReadBattlefieldConquestMillView(triggerPayload)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicBattlefieldConquestMill(authoritativeTrigger.BattlefieldConquestMill))) errors.Add("conquest mill trigger view differs from authoritative state");
             if (!MatchesLastBreathMightView(triggerPayload, authoritativeTrigger.LastBreathMight)) errors.Add("snapshot captured last-breath Might differs from authoritative state");
-            if (MatchStateHasher.HashValue(ReadCapturedInsightView(triggerPayload)) != MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authoritativeState, authoritativeTrigger.InsightContext, ProjectionViewers.Spectator))) errors.Add($"snapshot {CapturedInsightLabel(authoritativeTrigger.InsightContext)} differs from authoritative state");
+            if (MatchStateHasher.HashValue(ReadCapturedInsightView(triggerPayload)) != MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authoritativeState, authoritativeTrigger.InsightContext, authoritativeTrigger.SourceObjectId, ProjectionViewers.Spectator))) errors.Add($"snapshot {CapturedInsightLabel(authoritativeTrigger.InsightContext)} differs from authoritative state");
             CompareHandDiscardObserverView(triggerPayload, authoritativeTrigger.HandDiscardObserver, errors, "spectator");
             CompareMovementObserverView(triggerPayload, authoritativeTrigger.MovementObserver, errors, "spectator");
             if (MatchStateHasher.HashValue(ReadDeathObserverView(triggerPayload)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicDeathObserver(authoritativeTrigger.DeathObserver))) errors.Add("spectator captured death observer differs from authoritative state");
@@ -3603,7 +3602,7 @@ public static partial class MatchRecoveryValidator
                 triggerPayload,
                 "effectKind",
                 "effect kind",
-                source.Face(authoritativeTrigger.EffectKind),
+                authoritativeTrigger.EffectKind,
                 normalizedTriggerId,
                 errors);
             ValidateSpectatorTriggerQueueKeyedRequiredStringValue(
@@ -4131,16 +4130,16 @@ public static partial class MatchRecoveryValidator
             ValidateBattlefieldConquestMillStackViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateBattlefieldConquestChoiceStackViews(view.Snapshot.Stack, authoritativeState, $"snapshot for {view.PlayerId}", errors);
             ValidateMightySkillStackViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
-            ValidateRepeatDestinationViews(view.Snapshot.Stack, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
+            ValidateRepeatDestinationViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateLocationDamageViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateDamageMarkerViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateBattleLimitedView(view, authoritativeState, errors);
             ValidateDynamicPowerAuraViews(view.Snapshot, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
             ValidateEmpoweredViews(view.Snapshot, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
-            ValidateBeginningRecycleViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
+            ValidateBeginningRecycleViews(view.Snapshot, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
             ValidateBeginningRuneViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
-            ValidateBeginningDrawViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
-            ValidateEphemeralStartViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
+            ValidateBeginningDrawViews(view.Snapshot, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
+            ValidateEphemeralStartViews(view.Snapshot, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
             ValidateGrantedTagViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateBattlefieldStartViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             if (view.Snapshot.Timing is not null
@@ -4158,7 +4157,7 @@ public static partial class MatchRecoveryValidator
                         TryReadObjectString(payload, "triggerId", out var id) && id == trigger.TriggerId);
                     CompareHandDiscardObserverView(projected, trigger.HandDiscardObserver, errors, $"snapshot for {view.PlayerId}");
                     CompareMovementObserverView(projected, trigger.MovementObserver, errors, $"snapshot for {view.PlayerId}");
-                    if (MatchStateHasher.HashValue(ReadCapturedInsightView(projected)) != MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authoritativeState, trigger.InsightContext, view.PlayerId)))
+                    if (MatchStateHasher.HashValue(ReadCapturedInsightView(projected)) != MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authoritativeState, trigger.InsightContext, trigger.SourceObjectId, view.PlayerId)))
                         errors.Add($"snapshot for {view.PlayerId} {CapturedInsightLabel(trigger.InsightContext)} differs from authoritative state");
                 }
                 foreach (var trigger in authoritativeState.TriggerQueue.Where(t => t.DeathObserver is not null))
@@ -6212,7 +6211,7 @@ public static partial class MatchRecoveryValidator
             if (authoritativeState.StackItems.FirstOrDefault(i => i.StackItemId == stackItemId) is { } insight
                 && CoreRuleEngine.ValidCeasedInsightSource(authoritativeState, insight.InsightContext,
                     insight.SourceObjectId, insight.EffectKind, insight.ControllerId, insight.CardNo)
-                && MatchStateHasher.HashValue(ReadCapturedInsightView(stackItem)) == MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authoritativeState, insight.InsightContext, ProjectionViewers.Spectator)))
+                && MatchStateHasher.HashValue(ReadCapturedInsightView(stackItem)) == MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authoritativeState, insight.InsightContext, insight.SourceObjectId, ProjectionViewers.Spectator)))
                 sourceReferences = knownObjectIds.Append(insight.SourceObjectId).ToHashSet(StringComparer.Ordinal);
             if (original is not null && ResolutionResult.SkillSourceForViewer(authoritativeState, original, ProjectionViewers.Spectator).ObjectId == "HIDDEN")
                 sourceReferences = knownObjectIds.Append("HIDDEN").ToHashSet(StringComparer.Ordinal);
@@ -6299,7 +6298,7 @@ public static partial class MatchRecoveryValidator
         ValidateBattlefieldConquestMillStackViews(stackItems, authoritativeState, errors, "spectator replay frame");
         ValidateBattlefieldConquestChoiceStackViews(stackItems, authoritativeState, "spectator replay frame", errors);
         ValidateMightySkillStackViews(stackItems, authoritativeState, errors, "spectator replay frame");
-        ValidateRepeatDestinationViews(stackItems, authoritativeState, ProjectionViewers.Spectator, errors, "spectator replay frame");
+        ValidateRepeatDestinationViews(stackItems, authoritativeState, errors, "spectator replay frame");
         ValidateLocationDamageViews(stackItems, authoritativeState, errors, "spectator replay frame");
         var authoritativeStackItemsById = new Dictionary<string, StackItemState>(StringComparer.Ordinal);
         foreach (var authoritativeStackItem in authoritativeState.StackItems)
@@ -6352,14 +6351,14 @@ public static partial class MatchRecoveryValidator
                 stackItem,
                 "effectKind",
                 "effect kind",
-                source.Face(authoritativeStackItem.EffectKind),
+                authoritativeStackItem.EffectKind,
                 normalizedStackItemId,
                 errors);
             ValidateSpectatorSnapshotStackKeyedOptionalStringValue(
                 stackItem,
                 "cardNo",
                 "card no",
-                source.Face(authoritativeStackItem.CardNo),
+                authoritativeStackItem.CardNo,
                 normalizedStackItemId,
                 errors);
             ValidateSpectatorSnapshotStackKeyedRequiredStringListValue(

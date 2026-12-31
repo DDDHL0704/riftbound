@@ -60,7 +60,7 @@ public sealed partial class CoreRuleEngine
         var units = spec.RequiredPowerThreshold is { } threshold ? QualifyingConquestUnits(frame, id, threshold) : [];
         if (spec.MaximumControlledRunes is { } maximum ? ControlledFrameRunes(frame, controller) > maximum : units.Length == 0) return [];
         var context = new BattlefieldConquestMightContext(new(id, source.ObjectGeneration), source.CardNo, controller, tick, units, frame);
-        return [new($"CONQUEST-MIGHT:{tick}:{id}", controller, id, spec.Kind, "BATTLEFIELD_CONQUERED") {
+        return [new(StackObjectRules.TriggerId("CONQUEST-MIGHT", tick, id), controller, id, spec.Kind, "BATTLEFIELD_CONQUERED") {
             SourceCardNo = source.CardNo, BattlefieldConquestMight = context }];
     }
 

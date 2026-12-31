@@ -18,7 +18,7 @@ public sealed partial class CoreRuleEngine
         => context.Source is { Generation: >= 0 } && !string.IsNullOrWhiteSpace(context.Source.ObjectId)
             && context.CapturedTick >= 0 && context.CapturedTick <= state.Tick && context.FaceRevision >= 0
             && state.Seats.ContainsKey(context.ControllerId)
-            && context.StackItemId == $"STACK-{context.CapturedTick}-{context.Source.ObjectId}-LEGEND-DISCARD"
+            && context.StackItemId == StackObjectRules.ActivationId(context.CapturedTick, context.Source.ObjectId, "LEGEND-DISCARD")
             && LegendActionAbilityCatalog.IsSourceCardNoForAbility(context.AbilityId, context.CardNo)
             && TryGetLegendAbility(context.AbilityId, out var ability) && IsLegendDiscardDrawEffect(ability.EffectKind)
             && (!ability.RequiresEzrealEnemyTargetsThisTurn
@@ -64,7 +64,7 @@ public sealed partial class CoreRuleEngine
     {
         var source = state.CardObjects[sourceId];
         var tick = state.Tick + 1;
-        var stackId = $"STACK-{tick}-{sourceId}-LEGEND-DISCARD";
+        var stackId = StackObjectRules.ActivationId(tick, sourceId, "LEGEND-DISCARD");
         var item = new StackItemState(stackId, player, sourceId, ability.EffectKind, cardNo,
             timingContext: StackTimingContextForNewStackItem(state)) {
             LegendDiscardDraw = new(ability.AbilityId, new(sourceId, source.ObjectGeneration), cardNo, player,

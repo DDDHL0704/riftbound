@@ -70,6 +70,7 @@ internal static class DestructionFamilyPrivacyAssertions
     {
         if (projected["objectId"]!.GetValue<string>() == "HIDDEN")
         {
+            Assert.Equal(-1, projected["generation"]!.GetValue<long>());
             if (sourceRow is not null) Assert.Equal("HIDDEN", sourceRow["sourceObjectId"]!.GetValue<string>());
             return;
         }

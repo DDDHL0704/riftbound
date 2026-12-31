@@ -38,23 +38,23 @@ public static partial class MatchRecoveryValidator
         }
     }
 
-    private static void ValidateBeginningRecycleViews(SnapshotDto snapshot, MatchState state, List<string> errors, string label)
+    private static void ValidateBeginningRecycleViews(SnapshotDto snapshot, MatchState state, string viewer, List<string> errors, string label)
     {
-        void Check(object? payload, BeginningRecycleContext? expected)
+        void Check(object? payload, BeginningRecycleContext? expected, string id)
         {
             try {
                 var json = JsonSerializer.SerializeToElement(payload);
                 var actual = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("beginningRecycle", out var raw)
                     ? raw.Deserialize<BeginningRecycleContext>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
-                if (MatchStateHasher.HashValue(actual) != MatchStateHasher.HashValue(expected))
+                if (MatchStateHasher.HashValue(actual) != MatchStateHasher.HashValue(ResolutionResult.PublicBeginningRecycle(state, expected, id, viewer)))
                     errors.Add($"{label} beginning recycle context differs from authoritative state");
             } catch (JsonException) { errors.Add($"{label} malformed beginning recycle context"); }
         }
         foreach (var item in state.StackItems)
-            Check(snapshot.Stack.FirstOrDefault(payload => TryReadObjectString(payload, "stackItemId", out var id) && id == item.StackItemId), item.BeginningRecycle);
+            Check(snapshot.Stack.FirstOrDefault(payload => TryReadObjectString(payload, "stackItemId", out var id) && id == item.StackItemId), item.BeginningRecycle, item.SourceObjectId);
         if (snapshot.Timing is not null && TryReadObjectList(snapshot.Timing, "triggerQueue", out var queue))
             foreach (var item in state.TriggerQueue)
-                Check(queue.FirstOrDefault(payload => TryReadObjectString(payload, "triggerId", out var id) && id == item.TriggerId), item.BeginningRecycle);
+                Check(queue.FirstOrDefault(payload => TryReadObjectString(payload, "triggerId", out var id) && id == item.TriggerId), item.BeginningRecycle, item.SourceObjectId);
     }
 
     private static void ValidateBeginningRuneViews(SnapshotDto snapshot, MatchState state, List<string> errors, string label)
@@ -76,42 +76,42 @@ public static partial class MatchRecoveryValidator
                 Check(queue.FirstOrDefault(payload => TryReadObjectString(payload, "triggerId", out var id) && id == item.TriggerId), item.BeginningRune);
     }
 
-    private static void ValidateBeginningDrawViews(SnapshotDto snapshot, MatchState state, List<string> errors, string label)
+    private static void ValidateBeginningDrawViews(SnapshotDto snapshot, MatchState state, string viewer, List<string> errors, string label)
     {
-        void Check(object? payload, BeginningDrawContext? expected)
+        void Check(object? payload, BeginningDrawContext? expected, string id)
         {
             try {
                 var json = JsonSerializer.SerializeToElement(payload);
                 var actual = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("beginningDraw", out var raw)
                     ? raw.Deserialize<BeginningDrawContext>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
-                if (MatchStateHasher.HashValue(actual) != MatchStateHasher.HashValue(expected))
+                if (MatchStateHasher.HashValue(actual) != MatchStateHasher.HashValue(ResolutionResult.PublicBeginningDraw(state, expected, id, viewer)))
                     errors.Add($"{label} beginning draw context differs from authoritative state");
             } catch (JsonException) { errors.Add($"{label} malformed beginning draw context"); }
         }
         foreach (var item in state.StackItems)
-            Check(snapshot.Stack.FirstOrDefault(payload => TryReadObjectString(payload, "stackItemId", out var id) && id == item.StackItemId), item.BeginningDraw);
+            Check(snapshot.Stack.FirstOrDefault(payload => TryReadObjectString(payload, "stackItemId", out var id) && id == item.StackItemId), item.BeginningDraw, item.SourceObjectId);
         if (snapshot.Timing is not null && TryReadObjectList(snapshot.Timing, "triggerQueue", out var queue))
             foreach (var item in state.TriggerQueue)
-                Check(queue.FirstOrDefault(payload => TryReadObjectString(payload, "triggerId", out var id) && id == item.TriggerId), item.BeginningDraw);
+                Check(queue.FirstOrDefault(payload => TryReadObjectString(payload, "triggerId", out var id) && id == item.TriggerId), item.BeginningDraw, item.SourceObjectId);
     }
 
-    private static void ValidateEphemeralStartViews(SnapshotDto snapshot, MatchState state, List<string> errors, string label)
+    private static void ValidateEphemeralStartViews(SnapshotDto snapshot, MatchState state, string viewer, List<string> errors, string label)
     {
-        void Check(object? payload, EphemeralStartContext? expected)
+        void Check(object? payload, EphemeralStartContext? expected, string id)
         {
             try {
                 var json = JsonSerializer.SerializeToElement(payload);
                 var actual = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("ephemeralStart", out var raw)
                     ? raw.Deserialize<EphemeralStartContext>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
-                if (MatchStateHasher.HashValue(actual) != MatchStateHasher.HashValue(expected))
+                if (MatchStateHasher.HashValue(actual) != MatchStateHasher.HashValue(ResolutionResult.PublicEphemeralStart(state, expected, id, viewer)))
                     errors.Add($"{label} ephemeral start context differs from authoritative state");
             } catch (JsonException) { errors.Add($"{label} malformed ephemeral start context"); }
         }
         foreach (var item in state.StackItems)
-            Check(snapshot.Stack.FirstOrDefault(payload => TryReadObjectString(payload, "stackItemId", out var id) && id == item.StackItemId), item.EphemeralStart);
+            Check(snapshot.Stack.FirstOrDefault(payload => TryReadObjectString(payload, "stackItemId", out var id) && id == item.StackItemId), item.EphemeralStart, item.SourceObjectId);
         if (snapshot.Timing is not null && TryReadObjectList(snapshot.Timing, "triggerQueue", out var queue))
             foreach (var item in state.TriggerQueue)
-                Check(queue.FirstOrDefault(payload => TryReadObjectString(payload, "triggerId", out var id) && id == item.TriggerId), item.EphemeralStart);
+                Check(queue.FirstOrDefault(payload => TryReadObjectString(payload, "triggerId", out var id) && id == item.TriggerId), item.EphemeralStart, item.SourceObjectId);
     }
 
     private static void ValidateBattlefieldStartViews(SnapshotDto snapshot, MatchState state, List<string> errors, string label)
@@ -192,7 +192,7 @@ public static partial class MatchRecoveryValidator
         }
     }
 
-    private static void ValidateRepeatDestinationViews(IReadOnlyList<object?> stackItems, MatchState state, string viewer,
+    private static void ValidateRepeatDestinationViews(IReadOnlyList<object?> stackItems, MatchState state,
         List<string> errors, string label)
     {
         foreach (var item in state.StackItems.Where(item => item?.RepeatExecutions is not null))
@@ -203,11 +203,6 @@ public static partial class MatchRecoveryValidator
             {
                 var json = JsonSerializer.SerializeToElement(projected);
                 var hasExecutions = json.TryGetProperty("repeatExecutions", out var executions);
-                if (ResolutionResult.SkillSourceForViewer(state, item, viewer).HideFace)
-                {
-                    if (hasExecutions) errors.Add($"{label} hidden spell repeat destinations exposed");
-                    continue;
-                }
                 var expected = item.RepeatExecutions!;
                 if (!hasExecutions || executions.ValueKind != JsonValueKind.Array || executions.GetArrayLength() != expected.Count
                     || executions.EnumerateArray().Select((execution, index) => execution.ValueKind != JsonValueKind.Object
@@ -363,7 +358,8 @@ public static partial class MatchRecoveryValidator
         var context = ReadCapturedInsightView(payload);
         if ((hasExhausted ? 1 : 0) + (hasHeld ? 1 : 0) + (hasLastBreath ? 1 : 0) + (hasDuel ? 1 : 0) + (hasEmpowered ? 1 : 0) != 1
             || context is null || context.Repetition is not null || !CoreRuleEngine.IsCapturedInsightKind(context.Kind) || string.IsNullOrWhiteSpace(source)
-            || !CoreRuleEngine.ValidInsightTrigger(context, effect ?? "", controller ?? "")
+            || (source == "HIDDEN" ? context.SourceGeneration != -1 : context.SourceGeneration < 0)
+            || !CoreRuleEngine.ValidInsightFields(context, effect ?? "", controller ?? "")
             || context.Origin is { } origin && (origin.Unit is null || origin.Unit.ObjectId != source))
         {
             errors.Add($"invalid public {(hasDuel ? "captured duel Insight" : hasEmpowered ? "captured empowered Insight" : "captured last-breath Insight")}");
@@ -385,7 +381,7 @@ public static partial class MatchRecoveryValidator
             TryReadObjectString(payload, "controllerId", out var controller);
             ValidateCapturedInsightView(payload, effect, controller, source, errors);
             var expected = authority.StackItems.FirstOrDefault(i => i.StackItemId == id);
-            if (MatchStateHasher.HashValue(ReadCapturedInsightView(payload)) != MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authority, expected?.InsightContext, viewer)))
+            if (MatchStateHasher.HashValue(ReadCapturedInsightView(payload)) != MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authority, expected?.InsightContext, expected?.SourceObjectId, viewer)))
                 errors.Add($"{label} {CapturedInsightLabel(expected?.InsightContext)} differs from authoritative state");
         }
     }

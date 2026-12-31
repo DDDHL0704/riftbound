@@ -24,8 +24,8 @@ internal static class BattleLimitedPrivacyAssertions
             Assert.Equal(hidden ? "HIDDEN" : id, row["sourceObjectId"]!.GetValue<string>());
             Assert.Equal(hidden ? "HIDDEN" : "VISIBLE", row["sourceVisibility"]!.GetValue<string>());
             Assert.Equal(controller, row["controllerId"]!.GetValue<string>());
-            Assert.Equal(standby && !historical ? "HIDDEN" : effect, row["effectKind"]!.GetValue<string>());
-            if (cardNo is not null) Assert.Equal(standby && !historical ? "HIDDEN" : cardNo, row["cardNo"]!.GetValue<string>());
+            Assert.Equal(effect, row["effectKind"]!.GetValue<string>());
+            if (cardNo is not null) Assert.Equal(cardNo, row["cardNo"]!.GetValue<string>());
         }
         if (snapshot["timing"]?["triggerQueue"] is JsonArray queue)
             foreach (var row in queue.OfType<JsonObject>())

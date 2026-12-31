@@ -237,7 +237,7 @@ public sealed class SnapshotTableProjectionTests
     }
 
     [Fact]
-    public void SnapshotRedactsHiddenStackSourcePerViewer()
+    public void PublicSkillKeepsItsFaceWhenItsSourceIsNowInStandby()
     {
         var state = TableProjectionState() with
         {
@@ -261,8 +261,8 @@ public sealed class SnapshotTableProjectionTests
             var flow = prompts[player].ServerFlow!;
             var headline = Assert.Single(flow.Lanes, lane => lane.Key == "stack").Headline;
             Assert.Equal(headline, Assert.Single(flow.Steps, step => step.Key == "stack").Detail);
-            Assert.Equal(player == "P2", headline.Contains("HIDDEN_REACTION", StringComparison.Ordinal));
-            Assert.Equal(player == "P2", headline.Contains("UNL-099/219", StringComparison.Ordinal));
+            Assert.Contains("HIDDEN_REACTION", headline, StringComparison.Ordinal);
+            Assert.Contains("UNL-099/219", headline, StringComparison.Ordinal);
         }
 
         var p1StackItem = Assert.Single(ObjectList(snapshots["P1"].Stack));
@@ -270,14 +270,12 @@ public sealed class SnapshotTableProjectionTests
         Assert.Equal("P2", StringValue(p1StackItem["controllerId"]));
         Assert.Equal("HIDDEN", StringValue(p1StackItem["sourceObjectId"]));
         Assert.Equal("HIDDEN", StringValue(p1StackItem["sourceVisibility"]));
-        Assert.Equal("HIDDEN", StringValue(p1StackItem["effectKind"]));
-        Assert.Equal("HIDDEN", StringValue(p1StackItem["cardNo"]));
+        Assert.Equal("HIDDEN_REACTION", StringValue(p1StackItem["effectKind"]));
+        Assert.Equal("UNL-099/219", StringValue(p1StackItem["cardNo"]));
         Assert.Equal(["HIDDEN", "P1-LEFT-UNIT"], StringList(p1StackItem["targetObjectIds"]));
         AssertSerializedSnapshotDoesNotContain(
             snapshots["P1"],
-            "P2-HIDDEN-STANDBY",
-            "HIDDEN_REACTION",
-            "UNL-099/219");
+            "P2-HIDDEN-STANDBY");
 
         var p2StackItem = Assert.Single(ObjectList(snapshots["P2"].Stack));
         Assert.Equal("P2-HIDDEN-STANDBY", StringValue(p2StackItem["sourceObjectId"]));

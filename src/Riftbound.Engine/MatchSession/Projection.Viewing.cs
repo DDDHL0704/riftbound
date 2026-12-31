@@ -164,7 +164,7 @@ public sealed partial record ResolutionResult
             {
                 StackItemId = $"slot-{index}", item.ControllerId,
                 SourceObjectId = source ?? "HIDDEN", SourceVisibility = source is null ? "HIDDEN" : "VISIBLE",
-                CardNo = source is null ? null : state.CardObjects[source].CardNo,
+                item.CardNo, item.EffectKind,
                 TargetObjectIds = item.TargetObjectIds.Where(visible.Contains).ToArray()
             };
         }

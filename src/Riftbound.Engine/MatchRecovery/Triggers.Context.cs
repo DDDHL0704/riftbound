@@ -199,12 +199,12 @@ public static partial class MatchRecoveryValidator
     {
         // 技能的合法性由权威队列校验。这里只核对该触发在当前视角能公开哪些字段。
         var trigger = state?.TriggerQueue.FirstOrDefault(item => item.TriggerId == triggerId);
-        var publicCapturedEffect = false;
+        var matchesCapturedEffect = false;
         if (state is not null && trigger is not null)
         {
             var source = ResolutionResult.SkillSourceForViewer(state, trigger.SourceObjectId, viewer);
-            publicCapturedEffect = !source.HideFace && source.ObjectId == "HIDDEN" && effectKind == trigger.EffectKind;
-            if (sourceObjectId != source.ObjectId || sourceVisibility != source.Visibility || effectKind != source.Face(trigger.EffectKind))
+            matchesCapturedEffect = source.ObjectId == "HIDDEN" && effectKind == trigger.EffectKind;
+            if (sourceObjectId != source.ObjectId || sourceVisibility != source.Visibility || effectKind != trigger.EffectKind)
                 errors.Add($"{payloadLabel} source or effect differs from authoritative trigger {triggerId}");
         }
 
@@ -219,10 +219,10 @@ public static partial class MatchRecoveryValidator
 
             if (effectKind is not null
                 && !string.Equals(effectKind, "HIDDEN", StringComparison.Ordinal)
-                && !publicCapturedEffect)
+                && !matchesCapturedEffect)
             {
                 errors.Add(
-                    $"{payloadLabel} hidden effect kind must be redacted; {FormatExpectedActualForRecovery("HIDDEN", effectKind)}");
+                    $"{payloadLabel} hidden source effect lacks a matching public trigger; {FormatExpectedActualForRecovery(trigger?.EffectKind, effectKind)}");
             }
 
             return;

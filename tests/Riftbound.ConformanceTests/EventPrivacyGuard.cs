@@ -47,7 +47,8 @@ internal static class EventPrivacyGuard
                         Assert.True(reference.CardNo is null || allowed.Contains(reference.ObjectId),
                             $"tick {entry.CompletedTick} {viewer} {e.Kind}: {reference.ObjectId}");
 
-                    var wire = WireStrings(JsonSerializer.SerializeToElement(e.Payload)).ToArray();
+                    var payload = JsonSerializer.SerializeToElement(e.Payload);
+                    var wire = WireStrings(payload).ToArray();
                     Assert.DoesNotContain(wire, value => state.CardObjects.ContainsKey(value) && !allowed.Contains(value));
                     var visibleFaces = allowed.Select(id => state.CardObjects.GetValueOrDefault(id)?.CardNo)
                         .OfType<string>().ToHashSet(StringComparer.Ordinal);
@@ -57,6 +58,13 @@ internal static class EventPrivacyGuard
                     var hiddenFaces = state.CardObjects.Values.Where(card => !allowed.Contains(card.ObjectId)
                         && card.CardNo is not null && !visibleFaces.Contains(card.CardNo))
                         .Select(card => card.CardNo!).ToHashSet(StringComparer.Ordinal);
+                    if (e.Kind is "STACK_ITEM_RESOLVED" or "STACK_ITEM_SUSPENDED" or "EFFECT_PLAY_REQUESTED"
+                        && original.TryGetProperty("cardNo", out var captured))
+                    {
+                        // 只有这一格来自已公开的链项，其他字段和嵌套绑定照常核对。
+                        Assert.Equal(captured.GetString(), payload.GetProperty("cardNo").GetString());
+                        wire = payload.EnumerateObject().Where(p => p.Name != "cardNo").SelectMany(p => WireStrings(p.Value)).ToArray();
+                    }
                     Assert.DoesNotContain(wire, hiddenFaces.Contains);
                     if (e.Kind == "MULLIGAN_COMPLETED" && !Equals(expected[i].Payload["playerId"], viewer))
                         Assert.False(e.Payload.ContainsKey("setAsidePositions"));

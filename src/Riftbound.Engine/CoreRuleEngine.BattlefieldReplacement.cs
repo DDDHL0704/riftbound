@@ -9,7 +9,7 @@ public sealed partial class CoreRuleEngine
         string player, string field, long tick) => zones[player].LegendZone
         .Where(id => cards.TryGetValue(id, out var card) && card.ControllerId == player && !card.IsFaceDown
             && LegendCardHasIdentity(card.CardNo, IvernLegendIdentityId))
-        .Select(id => new TriggerQueueItemState($"conquest-brush-{tick}-{field}-{id}", player, id,
+        .Select(id => new TriggerQueueItemState(StackObjectRules.TriggerId("conquest-brush", tick, new { field, id }), player, id,
             "HOLD_IVERN", "BATTLEFIELD_CONQUERED") {
             HeldContext = new(cards[id].CardNo!, field, "IVERN", 1, cards[id].ObjectGeneration) });
 
@@ -21,7 +21,7 @@ public sealed partial class CoreRuleEngine
         {
             if (ev.Kind is not ("SCORE_GAINED" or "BATTLEFIELD_SCORE_REPLACED_BY_DRAW" or "SCORE_GAIN_PREVENTED")
                 || ev.Payload.GetValueOrDefault("battlefieldReturnContext") is not HeldTriggerContext context) continue;
-            var trigger = new TriggerQueueItemState($"brush-return-{result.State.Tick}-{index}-{context.BattlefieldObjectId}",
+            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("brush-return", result.State.Tick, new { index, context.BattlefieldObjectId }),
                 (string)ev.Payload["playerId"]!, context.BattlefieldObjectId, "HOLD_BRUSH_RETURN", "BATTLEFIELD_SCORED") { HeldContext = context };
             queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
         }

@@ -225,7 +225,7 @@ public sealed partial class CoreRuleEngine
             // for the resulting stack item after the zone change.
             source = ExhaustForInstruction(zones, cards, source);
             cards[source.ObjectId] = source;
-            var costItem = new StackItemState($"cost-{state.Tick + 1}-{source.ObjectId}-BORROWED",
+            var costItem = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "BORROWED-COST"),
                 intent.PlayerId, source.ObjectId, BorrowedExhaustRules.Effect,
                 source.CardNo ?? context.Borrower.PhysicalCardNo, []);
             var removal = ResolveFieldDestructions(state, zones, cards, costItem,
@@ -246,7 +246,7 @@ public sealed partial class CoreRuleEngine
             source = ExhaustForInstruction(zones, cards, source);
             cards[source.ObjectId] = source;
             borrowerDestroyedAsCost = id == source.ObjectId;
-            var costItem = new StackItemState($"cost-{state.Tick + 1}-{source.ObjectId}-BORROWED-FRIEND",
+            var costItem = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "BORROWED-FRIEND-COST"),
                 intent.PlayerId, source.ObjectId, BorrowedExhaustRules.Effect, context.Borrower.PhysicalCardNo, []);
             var removal = ResolveFieldDestructions(state, zones, cards, costItem,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), payment.RunePools,

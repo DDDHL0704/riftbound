@@ -172,7 +172,7 @@ public sealed class BombRebuildContextTests
         };
         var context = Context(state, count);
         var item = new StackItemState(
-            "ordered-" + context.InstanceId + ":END",
+            "ordered-" + CoreRuleEngine.BombRebuildTriggerId(context),
             "P1",
             context.Source.ObjectId,
             CoreRuleEngine.BombRebuildEffect,

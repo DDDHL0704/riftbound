@@ -19,8 +19,7 @@ public sealed partial record ResolutionResult
     internal static bool IsPublicPingTarget(MatchState state, string targetId)
     {
         // A public chain item has its own ID even when its source card is private.
-        if (state.StackItems.Any(item => item.StackItemId == targetId
-            && !SkillSourceForViewer(state, item, ProjectionViewers.Spectator).HideFace))
+        if (state.StackItems.Any(item => item.StackItemId == targetId))
             return true;
 
         if (!state.CardObjects.TryGetValue(targetId, out var card) || card.IsFaceDown)

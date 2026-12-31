@@ -136,13 +136,13 @@ public static partial class MatchRecoveryValidator
         else
         {
             ValidateDamageMarkerViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, "spectator replay frame");
-            ValidateBeginningDrawViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, "spectator replay frame");
+            ValidateBeginningDrawViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, ProjectionViewers.Spectator, errors, "spectator replay frame");
             ValidateDynamicPowerAuraViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, ProjectionViewers.Spectator, errors, "spectator replay frame");
             ValidateDelayedSkillViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, ProjectionViewers.Spectator);
             ValidateEmpoweredViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, null, errors, "spectator replay frame");
-            ValidateBeginningRecycleViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, "spectator replay frame");
+            ValidateBeginningRecycleViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, ProjectionViewers.Spectator, errors, "spectator replay frame");
             ValidateBeginningRuneViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, "spectator replay frame");
-            ValidateEphemeralStartViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, "spectator replay frame");
+            ValidateEphemeralStartViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, ProjectionViewers.Spectator, errors, "spectator replay frame");
             ValidateGrantedTagViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, "spectator replay frame");
             ValidateBattlefieldStartViews(spectatorReplayFrame.SpectatorSnapshot, authoritativeState, errors, "spectator replay frame");
             ValidateSpectatorSnapshotStackItemPayloads(
@@ -211,7 +211,7 @@ public static partial class MatchRecoveryValidator
                 spectatorReplayFrame.SpectatorSnapshot,
                 "effectKind");
             var authoritativeStackEffectKinds = authoritativeState.StackItems
-                .Select((item, index) => sources[index].Face(item.EffectKind))
+                .Select(item => item.EffectKind)
                 .ToArray();
             if (!StringListsEqual(spectatorStackEffectKinds, authoritativeStackEffectKinds))
             {
@@ -222,7 +222,7 @@ public static partial class MatchRecoveryValidator
                 spectatorReplayFrame.SpectatorSnapshot,
                 "cardNo");
             var authoritativeStackCardNumbers = authoritativeState.StackItems
-                .Select((item, index) => sources[index].Face(item.CardNo))
+                .Select(item => item.CardNo)
                 .ToArray();
             if (!StringListsEqual(spectatorStackCardNumbers, authoritativeStackCardNumbers))
             {

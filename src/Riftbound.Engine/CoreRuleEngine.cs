@@ -3536,7 +3536,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var targetWithIdentity = WithFieldIdentityDefaults(targetState, intent.PlayerId);
         cardObjects[command.SourceObjectId] = equipmentWithIdentity;
         cardObjects[command.TargetObjectId] = targetWithIdentity;
-        var equipItem = new StackItemState($"ASSEMBLE_EQUIPMENT:{command.SourceObjectId}:{state.Tick + 1}",
+        var equipItem = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, command.SourceObjectId, "ASSEMBLE_EQUIPMENT"),
             intent.PlayerId, command.SourceObjectId, EquipEffect, assembleProfile.CardNo, [command.TargetObjectId],
             optionalCosts: optionalCosts, targetGenerations: new Dictionary<string, long> { [command.TargetObjectId] = targetState.ObjectGeneration })
             { Equip = new(assembleProfile.CardNo, equipmentState.ObjectGeneration) };
@@ -4516,23 +4516,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 EffectiveFieldControllerId(playerZones, candidateObjectId, candidate),
                 controllerId,
                 StringComparison.Ordinal));
-    }
-
-    private static TriggerQueueItemState BuildLastBreathTriggerQueueItem(
-        StackItemState stackItem,
-        string sourceObjectId,
-        string controllerId,
-        string effectKind,
-        string? sourceCardNo = null)
-    {
-        return new TriggerQueueItemState(
-            $"TRIGGER-{stackItem.StackItemId}-{sourceObjectId}-{effectKind}",
-            controllerId,
-            sourceObjectId,
-            effectKind,
-            "UNIT_DESTROYED",
-            timingContext: stackItem.TimingContext is TimingStates.SpellDuelOpen or TimingStates.NeutralClosed
-                ? stackItem.TimingContext : null) { SourceCardNo = sourceCardNo };
     }
 
     private static bool TryReadTriggerBattlefieldObjectId(
@@ -13801,7 +13784,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return [];
         }
 
-        var observer = new StackItemState($"field-defend-observe-{state.Tick}-{battlefieldObjectId}", playerId,
+        var observer = new StackItemState(StackObjectRules.TriggerId("field-defend-observe", state.Tick, battlefieldObjectId), playerId,
             battlefieldObjectId, trigger.Kind, battlefieldState.CardNo);
         var events = new List<GameEvent>();
         ResolveBattlefieldDefenseReveal(state, playerZones, cardObjects, runePools, observer, trigger, sourceObjectId, events);

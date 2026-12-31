@@ -180,7 +180,7 @@ internal static partial class ActionPromptBuilder
         var stateLabel = ServerFlowStateLabel(flowState);
         var enabledCandidateCount = candidates.Count(candidate => candidate.Enabled);
         var disabledCandidateCount = Math.Max(0, candidates.Count - enabledCandidateCount);
-        var stackHeadline = ServerFlowStackHeadline(state, playerId);
+        var stackHeadline = ServerFlowStackHeadline(state);
         return new ActionPromptServerFlowDto(
             flowState,
             stateLabel,
@@ -435,7 +435,7 @@ internal static partial class ActionPromptBuilder
         ];
     }
 
-    private static string ServerFlowStackHeadline(MatchState state, string playerId)
+    private static string ServerFlowStackHeadline(MatchState state)
     {
         if (state.StackItems.Count == 0)
         {
@@ -443,11 +443,10 @@ internal static partial class ActionPromptBuilder
         }
 
         var item = state.StackItems[^1];
-        var source = ResolutionResult.SkillSourceForViewer(state, item, playerId);
         var parts = new[]
         {
-            source.Face(item.EffectKind),
-            source.Face(item.CardNo),
+            item.EffectKind,
+            item.CardNo,
             string.IsNullOrWhiteSpace(item.ControllerId) ? string.Empty : $"控制 {item.ControllerId}"
         };
         return string.Join(" / ", parts.Where(part => !string.IsNullOrWhiteSpace(part)));

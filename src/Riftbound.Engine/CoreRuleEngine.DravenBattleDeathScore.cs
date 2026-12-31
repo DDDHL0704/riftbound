@@ -54,8 +54,7 @@ public sealed partial class CoreRuleEngine
             && context.Role is "ATTACKER" or "DEFENDER";
 
     internal static string DravenBattleDeathTriggerId(DravenBattleDeathScoreContext context)
-        => $"draven-death-score-{context.DeathId}-{context.Source.ObjectId}"
-            + (context.Origin is null ? "" : "-" + MatchStateHasher.HashValue(context.Origin));
+        => StackObjectRules.TriggerId("draven-death-score", context.DeathTick, new { context.DeathId, context.Source, context.Origin });
 
     private static TriggerQueueItemState BuildDravenBattleDeathScoreTrigger(DravenBattleDeathScoreContext context)
         => new(DravenBattleDeathTriggerId(context), context.ControllerId,

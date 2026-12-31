@@ -83,7 +83,7 @@
           "contains": [
             "ResolutionResult.SkillSourceForViewer(state, trigger.SourceObjectId, viewer)",
             "sourceVisibility != source.Visibility",
-            "effectKind != source.Face(trigger.EffectKind)"
+            "effectKind != trigger.EffectKind"
           ]
         }
       ],

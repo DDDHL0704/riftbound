@@ -1273,7 +1273,7 @@ def native_unit_activation_binding(card: dict, clause: dict, sources: Sources) -
     if (all(all(token in sources.files.get(path, "") for token in tokens) for path, tokens in required.items())
             and "VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer)" in first_method_source(session, "SkillSourceForViewer")
             and "var source = SkillSourceForViewer(state, item, viewerPlayerId);" in projection
-            and '["sourceObjectId"] = source.ObjectId' in projection and '["effectKind"] = source.Face(item.EffectKind)' in projection
+            and '["sourceObjectId"] = source.ObjectId' in projection and '["effectKind"] = item.EffectKind' in projection
             and "ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeStackItem, ProjectionViewers.Spectator)"
                 in first_method_source(recovery, "ValidateSpectatorSnapshotStackKeyedAuthoritativeValues")):
         return result("route", "印刷有色费用及共享付款；绑定来源代际、独立入链、消失凭据、隐私投影与恢复；目标复用共享代际校验", list(required))
@@ -2625,8 +2625,7 @@ def paid_equipment_theft_route(card: dict, clause: dict, sources: Sources) -> di
         ('StackObjectRules.cs', 'TriggerId', ['=> $"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}";']),
         # 抽牌与百炼走同一来源权限判断，链、队列及恢复都要实际消费它。
         ('MatchSession.cs', 'SkillSourceForViewer', [
-            'VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer)',
-            'IsHiddenBattlefieldStandbyForViewer(state, objectId, viewer)']),
+            'VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer)']),
         ('MatchSession.cs', 'BuildStackItemSnapshotView', [
             'SkillSourceForViewer(state, item, viewerPlayerId)', '["sourceObjectId"] = source.ObjectId']),
         ('MatchSession.cs', 'BuildTriggerQueueItemSnapshotView', [

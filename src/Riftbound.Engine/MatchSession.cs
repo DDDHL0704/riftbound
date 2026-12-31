@@ -1742,10 +1742,10 @@ public sealed partial record ResolutionResult(
     internal static string OrderTriggerSummary(
         MatchState state,
         TriggerQueueItemState trigger,
-        string viewerPlayerId)
+        string viewerPlayerId,
+        SkillSourceView? projected = null)
     {
-        var projection = SkillSourceForViewer(state, trigger.SourceObjectId, viewerPlayerId);
-        if (projection.HideFace) return "隐藏来源触发";
+        var projection = projected ?? SkillSourceForViewer(state, trigger.SourceObjectId, viewerPlayerId);
         if (TargetSelectionSummary(state, trigger.UnitEvent, viewerPlayerId) is { } targeted) return targeted;
         if (CoreRuleEngine.IsParsedUnitHeldContext(trigger.HeldContext)) return CoreRuleEngine.UnitHeldLabel(trigger.HeldContext!);
         if (trigger.UnitBattleWinDraw is { ExperienceCount: > 0 } experience) return $"赢得战斗：获得 {experience.ExperienceCount} 经验；双方响应后结算。";
@@ -1798,10 +1798,10 @@ public sealed partial record ResolutionResult(
     internal static string OrderTriggerVisibleText(
         MatchState state,
         TriggerQueueItemState trigger,
-        string viewerPlayerId)
+        string viewerPlayerId,
+        SkillSourceView? projected = null)
     {
-        var projection = SkillSourceForViewer(state, trigger.SourceObjectId, viewerPlayerId);
-        if (projection.HideFace) return "对手隐藏来源的触发能力";
+        var projection = projected ?? SkillSourceForViewer(state, trigger.SourceObjectId, viewerPlayerId);
         if (TargetSelectionSummary(state, trigger.UnitEvent, viewerPlayerId) is { } targeted)
             return $"可横置来源并支付所示符能；双方响应后，{targeted}。";
         if (trigger.StandbyObserver?.Unit is not null) return trigger.EffectKind == CoreRuleEngine.StandbyHiddenReadyEffect
@@ -1857,24 +1857,19 @@ public sealed partial record ResolutionResult(
         return $"{source} 的触发能力，来源事件：{eventKind}";
     }
 
-    internal readonly record struct SkillSourceView(string ObjectId, bool HideFace)
+    internal readonly record struct SkillSourceView(string ObjectId)
     {
         internal string Visibility => ObjectId == "HIDDEN" ? "HIDDEN" : "VISIBLE";
-        internal string Face(string value) => HideFace ? "HIDDEN" : value;
     }
 
-    // 124、128.2、383.2.c.3.b、393：技能保留触发时的公开信息，实例编号按当前区域和查看权限判断。
+    // 124、128.2、383.2.c.3.b、393：上链时已公开的文字不随来源换区或重新盖下而改变。
     internal static SkillSourceView SkillSourceForViewer(MatchState state, string objectId, string viewer)
-    {
-        var id = VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer);
-        // 未翻开的待命牌连牌面和技能都未公开，不能从说明反推其身份。
-        return new(id, id == "HIDDEN" && IsHiddenBattlefieldStandbyForViewer(state, objectId, viewer));
-    }
+        => new(VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer));
 
     internal static SkillSourceView SkillSourceForViewer(MatchState state, StackItemState item, string viewer)
         // 已校验的伤害分配记录指向旧代的公开伤害来源，不指向换区后的对象。
         => CoreRuleEngine.HasHistoricalPublicDamageSource(state, item)
-            ? new(item.SourceObjectId, false) : SkillSourceForViewer(state, item.SourceObjectId, viewer);
+            ? new(item.SourceObjectId) : SkillSourceForViewer(state, item.SourceObjectId, viewer);
 
     internal static bool HasOpenBattleDamageAssignmentWindow(MatchState state)
         => HasPendingBattleDamageAssignment(state)
@@ -1925,19 +1920,37 @@ public sealed partial record ResolutionResult(
         return CardControlRules.IsControlledByPlayerOrLegacyOwned(cardObject, playerId);
     }
 
-    internal static InsightTriggerContext? PublicInsightContext(MatchState state, InsightTriggerContext? context, string viewer)
-    {
-        if (context is null || !CoreRuleEngine.IsCapturedInsightKind(context.Kind)) return null;
-        // 复制技能的嵌套绑定也带着来源编号，不能绕过外层的区域权限。
-        ObjectBinding Visible(ObjectBinding binding) => binding with
-            { ObjectId = SkillSourceForViewer(state, binding.ObjectId, viewer).ObjectId };
-        return context with { Repetition = null, Origin = context.Origin is { Unit: { } unit, Equipment: { } gear } origin
-            ? origin with { Unit = Visible(unit), Equipment = Visible(gear) } : context.Origin };
-    }
+    private static ObjectBinding PublicBinding(MatchState state, ObjectBinding binding, string viewer)
+        => SkillSourceForViewer(state, binding.ObjectId, viewer).ObjectId == "HIDDEN" ? new("HIDDEN", -1) : binding;
 
-    private static void AddInsightView(Dictionary<string, object?> view, MatchState state, InsightTriggerContext? context, string viewer)
+    private static RuleTextInstanceBinding? PublicOrigin(MatchState state, RuleTextInstanceBinding? origin, string viewer)
+        => origin is { Unit: { } unit, Equipment: { } gear }
+            ? origin with { Unit = PublicBinding(state, unit, viewer), Equipment = PublicBinding(state, gear, viewer) } : origin;
+
+    internal static BeginningRecycleContext? PublicBeginningRecycle(MatchState state, BeginningRecycleContext? context, string id, string viewer)
+        => context is null ? null : context with {
+            SourceGeneration = PublicBinding(state, new(id, context.SourceGeneration), viewer).Generation,
+            Origin = PublicOrigin(state, context.Origin, viewer) };
+
+    internal static BeginningDrawContext? PublicBeginningDraw(MatchState state, BeginningDrawContext? context, string id, string viewer)
+        => context is null ? null : context with {
+            SourceGeneration = PublicBinding(state, new(id, context.SourceGeneration), viewer).Generation,
+            Comparison = context.Comparison is { Source: { } source } capture
+                ? capture with { Source = PublicBinding(state, source, viewer) } : context.Comparison };
+
+    internal static EphemeralStartContext? PublicEphemeralStart(MatchState state, EphemeralStartContext? context, string id, string viewer)
+        => context is null ? null : context with {
+            SourceGeneration = PublicBinding(state, new(id, context.SourceGeneration), viewer).Generation };
+
+    internal static InsightTriggerContext? PublicInsightContext(MatchState state, InsightTriggerContext? context, string? id, string viewer)
+        => context is null || id is null || !CoreRuleEngine.IsCapturedInsightKind(context.Kind) ? null
+            : context with { Repetition = null,
+                SourceGeneration = PublicBinding(state, new(id, context.SourceGeneration), viewer).Generation,
+                Origin = PublicOrigin(state, context.Origin, viewer) };
+
+    private static void AddInsightView(Dictionary<string, object?> view, MatchState state, InsightTriggerContext? context, string? id, string viewer)
     {
-        if (PublicInsightContext(state, context, viewer) is not { } insight) return;
+        if (PublicInsightContext(state, context, id, viewer) is not { } insight) return;
         var key = insight.Kind switch
         {
             "LAST_BREATH" => "lastBreathInsight", "DUEL" => "duelInsight", "EMPOWERED" => "empoweredInsight",
@@ -1958,13 +1971,12 @@ public sealed partial record ResolutionResult(
             ["controllerId"] = item.ControllerId,
             ["sourceObjectId"] = source.ObjectId,
             ["sourceVisibility"] = source.Visibility,
-            ["effectKind"] = source.Face(item.EffectKind),
-            ["cardNo"] = source.Face(item.CardNo),
+            ["effectKind"] = item.EffectKind,
+            ["cardNo"] = item.CardNo,
             ["targetObjectIds"] = VisibleObjectIdsForViewer(state, item.TargetObjectIds, viewerPlayerId),
             ["targetValidity"] = CurrentTargetValidityForViewer(state, item, viewerPlayerId),
             ["damageAmount"] = item.DamageAmount
         };
-        if (source.HideFace) return view;
         if (item.HeldContext?.Kind == CoreRuleEngine.LinkedExileHeldKind)
             view["abilityLabel"] = "据守：摧毁来源，打出关联放逐卡牌";
         if (item.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind)
@@ -2011,7 +2023,7 @@ public sealed partial record ResolutionResult(
             view["abilityLabel"] = CoreRuleEngine.HandDiscardObserverLabel(discard);
         }
         if (item.LastBreathMight is not null) view["lastBreathMight"] = item.LastBreathMight.Might;
-        AddInsightView(view, state, item.InsightContext, viewerPlayerId);
+        AddInsightView(view, state, item.InsightContext, item.SourceObjectId, viewerPlayerId);
         if (TargetSelectionSubjectObjects(state, item.UnitEvent, viewerPlayerId) is { } subjects)
         {
             view["referencedObjectIds"] = subjects;
@@ -2125,11 +2137,11 @@ public sealed partial record ResolutionResult(
             view["abilityLabel"] = "开始阶段：符文较少时获得战力";
         }
         if (item.BeginningRecycle is not null) {
-            view["beginningRecycle"] = item.BeginningRecycle;
+            view["beginningRecycle"] = PublicBeginningRecycle(state, item.BeginningRecycle, item.SourceObjectId, viewerPlayerId);
             view["abilityLabel"] = "开始阶段：从废牌堆回收三张牌";
         }
         if (item.BeginningDraw is not null) {
-            view["beginningDraw"] = item.BeginningDraw;
+            view["beginningDraw"] = PublicBeginningDraw(state, item.BeginningDraw, item.SourceObjectId, viewerPlayerId);
             view["abilityLabel"] = item.BeginningDraw.Kind switch {
                 "HAND_BELOW_TWO" => "开始阶段：手牌少于两张时抽一张",
                 "LOWEST_DECK_TOP_MANA" => "开始阶段：展示牌顶并比较法力费用",
@@ -2137,7 +2149,7 @@ public sealed partial record ResolutionResult(
             };
         }
         if (item.EphemeralStart is not null) {
-            view["ephemeralStart"] = item.EphemeralStart;
+            view["ephemeralStart"] = PublicEphemeralStart(state, item.EphemeralStart, item.SourceObjectId, viewerPlayerId);
             view["abilityLabel"] = "瞬息：摧毁此物体";
         }
         if (item.BattlefieldStart is not null) {
@@ -2239,17 +2251,16 @@ public sealed partial record ResolutionResult(
             ["controllerId"] = item.ControllerId,
             ["sourceObjectId"] = source.ObjectId,
             ["sourceVisibility"] = source.Visibility,
-            ["effectKind"] = source.Face(item.EffectKind),
+            ["effectKind"] = item.EffectKind,
             ["triggeredByEventKind"] = item.TriggeredByEventKind
         };
-        if (source.HideFace) return view;
         view["deathObserver"] = CoreRuleEngine.PublicDeathObserver(item.DeathObserver);
         view["movementObserver"] = CoreRuleEngine.PublicMovementObserver(item.MovementObserver);
         view["unitConquest"] = item.UnitConquest is { } conquest ? conquest with { Origin = null } : null;
         view["reflexiveDuel"] = item.ReflexiveDuel;
-        view["beginningRecycle"] = item.BeginningRecycle;
-        view["beginningDraw"] = item.BeginningDraw;
-        view["ephemeralStart"] = item.EphemeralStart;
+        view["beginningRecycle"] = PublicBeginningRecycle(state, item.BeginningRecycle, item.SourceObjectId, viewerPlayerId);
+        view["beginningDraw"] = PublicBeginningDraw(state, item.BeginningDraw, item.SourceObjectId, viewerPlayerId);
+        view["ephemeralStart"] = PublicEphemeralStart(state, item.EphemeralStart, item.SourceObjectId, viewerPlayerId);
         view["battlefieldStart"] = item.BattlefieldStart;
         if (TargetSelectionSubjectObjects(state, item.UnitEvent, viewerPlayerId) is { } subjects)
         {
@@ -2267,7 +2278,7 @@ public sealed partial record ResolutionResult(
             view["abilityLabel"] = CoreRuleEngine.HandDiscardObserverLabel(discard);
         }
         if (item.LastBreathMight is not null) view["lastBreathMight"] = item.LastBreathMight.Might;
-        AddInsightView(view, state, item.InsightContext, viewerPlayerId);
+        AddInsightView(view, state, item.InsightContext, item.SourceObjectId, viewerPlayerId);
         if (item.DelayedDestruction is not null) view["delayedDestruction"] = PublicDelayedDestruction(state, item.DelayedDestruction, viewerPlayerId);
         if (item.DamageDestruction is not null) view["damageDestruction"] = PublicDamageDestruction(state, item.DamageDestruction, viewerPlayerId);
         if (item.GraveyardPlay is not null) view["graveyardPlay"] = PublicGraveyardPlay(state, item.GraveyardPlay, viewerPlayerId);
@@ -2374,7 +2385,7 @@ public sealed partial record ResolutionResult(
             ["requiredCount"] = choice.RequiredCount,
             ["maxCount"] = choice.MaxCount,
             ["reason"] = choice.Reason,
-            ["sourceObjectId"] = VisibleObjectIdForViewer(state, choice.SourceObjectId, viewerPlayerId),
+            ["sourceObjectId"] = VisiblePublicSkillSourceObjectIdForViewer(state, choice.SourceObjectId, viewerPlayerId),
             ["effectKind"] = choice.EffectKind,
             ["choiceState"] = ownChoice ? "PENDING_CHOICE" : "WAITING_FOR_CHOICE",
             ["legalCount"] = choice.LegalObjectIds.Count,
@@ -4826,7 +4837,7 @@ internal static partial class ActionPromptBuilder
             ["requiredCount"] = choice.RequiredCount,
             ["maxCount"] = choice.MaxCount,
             ["reason"] = choice.Reason,
-            ["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(state, choice.SourceObjectId, playerId),
+            ["sourceObjectId"] = ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, choice.SourceObjectId, playerId),
             ["effectKind"] = choice.EffectKind,
             ["legalCount"] = choice.LegalObjectIds.Count,
             ["contextCount"] = choice.ContextObjectIds.Count,

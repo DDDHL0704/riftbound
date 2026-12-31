@@ -296,7 +296,7 @@ public sealed partial class CoreRuleEngine
         {
             // CN 143.2.b / 702.2.b: finish the cost instruction and its lethal
             // damage cleanup before opening the ability's response window.
-            var costCause = new StackItemState($"cost-{state.Tick + 1}-{source.ObjectId}", intent.PlayerId,
+            var costCause = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "COST"), intent.PlayerId,
                 source.ObjectId, ability.EffectKind, instance.CardNo, []);
             var cleanup = RunStateBasedCleanupLoop(afterResources, zones, cards, costCause, committedPools,
                 objectLocations: locations, destroyedUnitOwnerIdsAlreadyThisTurn: state.DestroyedUnitOwnerIdsThisTurn);
@@ -314,7 +314,7 @@ public sealed partial class CoreRuleEngine
                 return RejectWithCorePrompts(state, "所选物体无法支付摧毁费用。", ErrorCodes.InvalidTarget);
             var destroyedId = spec.DestroysSourceAsCost ? source.ObjectId
                 : extras.Single()[DestroyFriendlyPermanentAdditionalCostPrefix.Length..];
-            var cause = new StackItemState($"cost-{state.Tick + 1}-{source.ObjectId}", intent.PlayerId,
+            var cause = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, source.ObjectId, "COST"), intent.PlayerId,
                 source.ObjectId, ability.EffectKind, source.CardNo, []);
             var removal = ResolveFieldDestructions(afterResources, zones, cards, cause,
                 state.DestroyedUnitOwnerIdsThisTurn.ToHashSet(StringComparer.Ordinal), committedPools,

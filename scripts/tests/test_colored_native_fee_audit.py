@@ -206,7 +206,7 @@ class NativeUnitBindingAuditTests(unittest.TestCase):
             ('MatchSession.cs', 'var source = SkillSourceForViewer(state, item, viewerPlayerId);'),
             ('MatchSession.cs', 'VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer)'),
             ('MatchSession.cs', '["sourceObjectId"] = source.ObjectId'),
-            ('MatchSession.cs', '["effectKind"] = source.Face(item.EffectKind)'),
+            ('MatchSession.cs', '["effectKind"] = item.EffectKind'),
             ('MatchRecovery.cs', 'ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeStackItem, ProjectionViewers.Spectator)')]:
             with self.subTest(path=path, token=token):
                 destination, previous = self.mutate(path, token)

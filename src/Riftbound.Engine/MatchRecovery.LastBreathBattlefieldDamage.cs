@@ -46,10 +46,10 @@ public static partial class MatchRecoveryValidator
             errors.Add($"{label} captured last-breath battlefield damage metadata does not match authority");
             return true;
         }
-        var expected = viewer is null ? new ResolutionResult.SkillSourceView(c.Source.ObjectId, false)
+        var expected = viewer is null ? new ResolutionResult.SkillSourceView(c.Source.ObjectId)
             : ResolutionResult.SkillSourceForViewer(state, c.Source.ObjectId, viewer);
         if (controller != c.ControllerId
-            || source != expected.ObjectId || kind != expected.Face(c.Kind) || eventKind != TriggerTimings.UnitDestroyed
+            || source != expected.ObjectId || kind != c.Kind || eventKind != TriggerTimings.UnitDestroyed
             || visibility is not null && visibility != expected.Visibility)
             errors.Add($"{label} captured last-breath battlefield damage metadata does not match authority");
         return true;

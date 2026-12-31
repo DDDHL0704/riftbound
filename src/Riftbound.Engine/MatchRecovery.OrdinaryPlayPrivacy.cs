@@ -25,10 +25,10 @@ public static partial class MatchRecoveryValidator
             Require("stackItemId", skill.StackItemId);
             Require("sourceObjectId", source.ObjectId);
             Require("sourceVisibility", source.Visibility);
-            Require("cardNo", source.Face(skill.CardNo));
-            Require("effectKind", source.Face(skill.EffectKind));
+            Require("cardNo", skill.CardNo);
+            Require("effectKind", skill.EffectKind);
             Require("controllerId", skill.ControllerId);
-            if (!source.HideFace && skill.SourceConfirmed
+            if (skill.SourceConfirmed
                 && (!TryReadObjectBool(payload, "playAbility", out var playAbility) || !playAbility))
                 errors.Add($"snapshot for {view.PlayerId} ordinary play skill {skill.StackItemId} must retain playAbility");
         }
