@@ -94,7 +94,7 @@
   margin: 0 auto 28px;
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 24px clamp(16px, 2vw, 24px);
   justify-content: space-between;
 }
 .setup__head p {

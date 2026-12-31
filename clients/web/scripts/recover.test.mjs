@@ -407,3 +407,37 @@ test("a watch whose sync is turned down starts again; cut off, it waits for the 
     assert.equal(joined, again);
   }
 });
+
+test("a tournament's table says whether this player has been there, and the time to get ready goes once the game is on", async () => {
+  localStorage.setItem("riftbound.web.tournament", JSON.stringify({ [`ann@${SERVER}`]: "cup" }));
+  let first = "ann", entered = [false, true], ready = null;
+  const cup = { id: "cup", status: "Running" };
+  hub.answers.GetTournament = () => ({
+    tournament: cup, isRegistered: true, standings: [],
+    myMatch: { tournamentId: "cup", round: 2, table: 1, attempt: 1, roomId: ROOM, opponent: "bob", arrivalDeadline: "A", preparationDeadline: ready },
+    pairings: [
+      { round: 1, table: 1, firstPlayer: "ann", secondPlayer: "cat", firstEntered: true, secondEntered: true },
+      { round: 2, table: 1, firstPlayer: first, secondPlayer: first === "ann" ? "bob" : "ann", firstEntered: entered[0], secondEntered: entered[1] },
+    ],
+  });
+  const heard = async () => (hub.heard.get("TournamentUpdated")({ tournament: cup }), await settle());
+  const client = await atTable(board("SEATING"));
+  const table = () => [client.state.tournamentMatch.entered, client.state.tournamentMatch.preparationDeadline];
+  assert.deepEqual(table(), [false, null], "the opponent alone, and last round's table does not count");
+  first = "bob";
+  await heard();
+  assert.deepEqual(table(), [true, null]);
+  [entered, ready] = [[true, true], "game 1"];
+  await heard();
+  assert.deepEqual(table(), [true, "game 1"]);
+  hub.tell("Snapshot", { ...board("IN_PROGRESS"), tick: 8 });
+  assert.deepEqual(table(), [true, null]);
+  // Every other table's news has the tournament read again, with the old time still in it.
+  await heard();
+  assert.deepEqual(table(), [true, null]);
+  hub.tell("Snapshot", { ...board("SEATING", { series: series("submitting_decks", 2) }), tick: 9 });
+  assert.deepEqual(table(), [true, null], "nothing of the last game's");
+  ready = "game 2";
+  await heard();
+  assert.deepEqual(table(), [true, "game 2"]);
+});

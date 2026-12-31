@@ -7,6 +7,7 @@ import type { PlayerMatch, SealedSet } from "../game/types";
 import { cue } from "../game/sound";
 import { Avatar, tierClass } from "./Profile";
 import { Name, useNameOf } from "./Name";
+import { useSecondsLeft } from "./Countdown";
 import { useChatDraft } from "./useChatDraft";
 import { useFollow } from "./useFollow";
 import { BestOfPicker, RulePicker, Seg, Switch } from "./Pickers";
@@ -51,17 +52,6 @@ function InMatch({ watch, free }: { watch?: () => void; free: boolean }) {
       )}
     </span>
   );
-}
-
-/** Whole seconds until `deadline` (this browser's clock), redrawn every second while there is one. */
-export function useSecondsLeft(deadline: number | undefined) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!deadline) return;
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, [deadline]);
-  return deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0;
 }
 
 /** The lines from others after the last one seen. One that has dropped out of the list counts everything as new. */

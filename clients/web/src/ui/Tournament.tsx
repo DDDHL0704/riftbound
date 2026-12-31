@@ -4,6 +4,7 @@ import { storeNow } from "../net/accountDecks";
 import { newDeckFrom, saveDeck, useCustomDecks } from "../game/decks";
 import { sideboardDeckProblem } from "../game/opening";
 import type { PreconstructedDeck, TournamentDetail, TournamentMatchTarget, TournamentPairing, TournamentStanding, TournamentSummary } from "../game/types";
+import { Countdown } from "./Countdown";
 import { chosenDeckId, DeckGrid, deckProblem, rememberDeck } from "./DeckShelf";
 import { LoadFailed } from "./lobby/RoomWall";
 import { Name, useNameOf } from "./Name";
@@ -35,31 +36,24 @@ export function stage(t: TournamentSummary) {
   return cancelled(t) ? "已取消" : "已结束";
 }
 
-/** Seconds left until `iso`, counted on this browser's clock; ticks once a second while mounted. */
-function useLeft(iso: string | null | undefined) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!iso) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [iso]);
-  return iso ? Math.max(0, Math.floor((Date.parse(iso) - now) / 1000)) : null;
-}
-
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-
-/** The room this player is due in: who against, the time left to arrive, and the way in. `onLost`: it cannot be opened any more. */
+/**
+ * The room this player is due in: who against, and the way in. The time to arrive counts only until they have been
+ * there: after a drop or a look at another page they are simply let back. `onLost`: it cannot be opened any more.
+ */
 export function TournamentCall({ target, disabled, className = "", onLost }: { target: TournamentMatchTarget; disabled?: boolean; className?: string; onLost?: () => void }) {
-  const left = useLeft(target.arrivalDeadline);
   return (
     <div className={`tcall ${className}`}>
       <span className="tcall__round">第 {target.round} 轮</span>
       <span>
         对手 <b>{target.opponent ? <Name handle={target.opponent} /> : "—"}</b>
       </span>
-      {left !== null && <span className={`tcall__left${left < 120 ? " is-late" : ""}`}>{left > 0 ? `${clock(left)} 内进房` : "到场时间已过"}</span>}
+      {!target.entered && (
+        <Countdown until={target.arrivalDeadline} over="到场时间已过">
+          {" 内进房"}
+        </Countdown>
+      )}
       <button className="btn btn--primary btn--small" disabled={disabled} onClick={() => void client.joinTournamentMatch(target).then((code) => code === "TOURNAMENT_RECOVERY_INCONSISTENT" && onLost?.())}>
-        进入对局
+        {target.entered ? "回到对局" : "进入对局"}
       </button>
     </div>
   );

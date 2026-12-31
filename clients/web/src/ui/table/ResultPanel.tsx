@@ -6,7 +6,7 @@ import { signed, tierClass } from "../Profile";
 import { Confetti } from "../Ambient";
 import { Name } from "../Name";
 import { SeriesGames } from "../Series";
-import { useSecondsLeft } from "../Social";
+import { useSecondsLeft } from "../Countdown";
 
 /** The end-of-game screen: result, score (and series score), what each side did, and the way out. */
 export function ResultPanel({

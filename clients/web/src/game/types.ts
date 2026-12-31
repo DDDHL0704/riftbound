@@ -736,8 +736,12 @@ export type TournamentMatchTarget = {
   attempt: number;
   roomId: string;
   opponent?: string | null;
+  /** Only for the first way in; it stands unchanged once this player has `entered`. */
   arrivalDeadline?: string | null;
+  /** To be ready by, from both players' arrival and again from the end of each game; the server leaves it standing through play. */
   preparationDeadline?: string | null;
+  /** This player has taken their seat there before: `getTournament` reads it off their pairing. */
+  entered?: boolean;
 };
 export type TournamentDetail = {
   tournament: TournamentSummary;

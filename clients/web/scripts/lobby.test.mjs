@@ -26,9 +26,9 @@ const { renderToStaticMarkup } = require("react-dom/server");
 const both = {
   name: "both",
   resolveId: (id) => (id === "virtual:both" ? "\0both" : null),
-  load: (id) => (id === "\0both" ? 'export { LobbyScreen } from "/src/ui/Lobby.tsx"; export { client } from "/src/net/client.ts"; export { setLobbyChatOpen } from "/src/game/prefs.ts"; export { unreadLines, whenSeen } from "/src/ui/Social.tsx";' : null),
+  load: (id) => (id === "\0both" ? 'export { LobbyScreen, SetupScreen } from "/src/ui/Lobby.tsx"; export { client } from "/src/net/client.ts"; export { setLobbyChatOpen } from "/src/game/prefs.ts"; export { unreadLines, whenSeen } from "/src/ui/Social.tsx";' : null),
 };
-const { LobbyScreen, client, setLobbyChatOpen, unreadLines, whenSeen } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
+const { LobbyScreen, SetupScreen, client, setLobbyChatOpen, unreadLines, whenSeen } = (await runnerImport("virtual:both", { configFile: false, plugins: [both] })).module;
 
 const draw = (state = {}) => renderToStaticMarkup(React.createElement(LobbyScreen, { state: { ...client.state, phase: "lobby", handle: "甲", online: [], friends: [], ...state } }));
 /** The buttons of the open way to play's tray, by their words. */
@@ -38,6 +38,31 @@ test("the open mode's own button stays the brass one while a match waits for the
   const cup = { tournamentId: "T", round: 1, table: 1, attempt: 1, roomId: "RB-1", opponent: "乙", arrivalDeadline: new Date(Date.now() + 60_000).toISOString() };
   assert.match(main(draw()), /btn--primary/);
   assert.match(main(draw({ tournamentMatch: cup })), /btn--primary/);
+});
+
+const minutes = (n) => new Date(Date.now() + n * 60_000).toISOString();
+
+test("a player is told of the time to arrive at a tournament's table only until they have been there", () => {
+  const call = (more) => draw({ tournamentMatch: { tournamentId: "T", round: 2, table: 1, attempt: 1, roomId: "RB-1", opponent: "乙", ...more } }).match(/<div class="tcall [^]*?<\/button>/)[0].replace(/<[^>]*>/g, "");
+  assert.match(call({ arrivalDeadline: minutes(5) }), /^第 2 轮对手 乙(5:00|4:59) 内进房进入对局$/);
+  assert.equal(call({ arrivalDeadline: minutes(-1), entered: false }), "第 2 轮对手 乙到场时间已过进入对局");
+  // Dropped, or looking at another page: the server lets them back, however long ago that time was.
+  for (const n of [5, -1]) assert.equal(call({ arrivalDeadline: minutes(n), entered: true, preparationDeadline: minutes(8) }), "第 2 轮对手 乙回到对局");
+});
+
+test("a tournament's room shows the time left to get ready, once, while it is running", () => {
+  const snapshot = { tick: 1, players: { 甲: { id: "甲" }, 乙: { id: "乙" } }, timing: { roomStatus: "SEATING" } };
+  const clocks = (preparationDeadline, more = {}) => {
+    const state = { ...client.state, phase: "room", roomId: "RB-1", handle: "甲", tournamentMatch: { roomId: "RB-1", entered: true, arrivalDeadline: minutes(3), preparationDeadline }, ...more };
+    const html = renderToStaticMarkup(React.createElement(SetupScreen, { state, snapshot, prompt: null }));
+    return [...html.matchAll(/<span class="countdown( is-late)?" role="timer"[^>]*>([^<]*)</g)].map(([, late, text]) => [text, Boolean(late)]);
+  };
+  const [[early, calm], ...more] = clocks(minutes(9));
+  assert.match(early, /^(9:00|8:59)$/);
+  assert.deepEqual([calm, more], [false, []]);
+  assert.equal(clocks(minutes(1.5))[0][1], true);
+  // Before both have arrived there is none; past it the server decides; and another room is not the tournament's.
+  assert.deepEqual([clocks(null), clocks(minutes(-1)), clocks(minutes(9), { roomId: "RB-2" }), clocks(null, { tournamentMatch: null })], [[], [], [], []]);
 });
 
 test("signing out is not on the lobby's top line; the settings have it", () => {
