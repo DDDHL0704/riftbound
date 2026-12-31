@@ -10,6 +10,7 @@ import { Name, useNameOf } from "./Name";
 import { useChatDraft } from "./useChatDraft";
 import { useFollow } from "./useFollow";
 import { BestOfPicker, RulePicker, Seg, Switch } from "./Pickers";
+import { LoadFailed } from "./lobby/RoomWall";
 import { SealedPicker, useSealedForm } from "./lobby/SealedPicker";
 import { readHistory } from "./MatchHistory";
 
@@ -74,7 +75,13 @@ export function unreadLines(lines: LobbyChatLine[], seen: string, me: string) {
  */
 export function useChatUnread(state: ClientState) {
   const key = `riftbound.web.chatSeen.${state.server}.${state.handle}`;
-  const [seen, setSeen] = useState(() => localStorage.getItem(key) ?? "");
+  const [seen, setSeen] = useState(() => {
+    try {
+      return localStorage.getItem(key) ?? "";
+    } catch {
+      return "";
+    }
+  });
   const see = useCallback(
     (id: string) => {
       setSeen(id);
@@ -479,7 +486,7 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString("zh-CN", { hour:
  * The conversation with one friend, where the lobby chat was. What arrives while it is open counts as read; the
  * friend can be invited from its head while both are in the lobby.
  */
-function DirectChat({ state, friend, sets, onOpen, onBack }: { state: ClientState; friend: Friend; sets: SealedSet[]; onOpen: (handle: string) => void; onBack: () => void }) {
+export function DirectChat({ state, friend, sets, onOpen, onBack }: { state: ClientState; friend: Friend; sets: SealedSet[]; onOpen: (handle: string) => void; onBack: () => void }) {
   const nameOf = useNameOf();
   const friendName = nameOf(friend.handle);
   const conversation = state.conversations[friend.handle];
@@ -491,12 +498,18 @@ function DirectChat({ state, friend, sets, onOpen, onBack }: { state: ClientStat
   useEffect(() => {
     if (!free) setInviting(false);
   }, [free]);
+  const [failed, setFailed] = useState(false);
+  const read = useCallback(() => void client.loadDirect(friend.handle).then((ok) => setFailed(!ok)), [friend.handle]);
   useEffect(() => {
-    void client.loadDirect(friend.handle);
-  }, [friend.handle]);
+    read();
+    // What was sent while the connection was down is read as soon as it is back.
+    return client.onSignedIn(read);
+  }, [read]);
+  // Only what is here to be seen counts as read.
+  const whole = conversation !== undefined && conversation.missedAfter === undefined;
   useEffect(() => {
-    if (friend.unread) void client.readDirect(friend.handle);
-  }, [friend.handle, friend.unread]);
+    if (friend.unread && whole) void client.readDirect(friend.handle);
+  }, [friend.handle, friend.unread, whole]);
   return (
     <section className="lobbychat dm">
       <header className="dm__head">
@@ -521,7 +534,7 @@ function DirectChat({ state, friend, sets, onOpen, onBack }: { state: ClientStat
       <ol className="lobbychat__lines" ref={box} role="log" aria-label={`和 ${friendName} 的私聊`} onScroll={onScroll}>
         {conversation?.before != null && (
           <li>
-            <button className="dm__older" onClick={() => void client.loadDirect(friend.handle, true)}>
+            <button className="dm__older" disabled={!whole} onClick={() => void client.loadDirect(friend.handle, true)}>
               更早的消息
             </button>
           </li>
@@ -533,6 +546,11 @@ function DirectChat({ state, friend, sets, onOpen, onBack }: { state: ClientStat
           </li>
         ))}
         {conversation && !lines.length && <li className="lobbychat__empty">还没有聊过。</li>}
+        {failed && (
+          <li>
+            <LoadFailed text="消息没有读到。" onRetry={read} />
+          </li>
+        )}
       </ol>
       <form className="lobbychat__send" onSubmit={submit}>
         <input className="input" value={text} placeholder={`发给 ${friendName}`} aria-label={`私聊 ${friendName}`} onChange={(e) => setText(e.target.value)} />

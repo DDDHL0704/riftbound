@@ -12,18 +12,34 @@ export type MatchDeck = {
   battlefields: string[];
   /** The other legends a card in the deck may call on (妮蔻); absent for a deck without them. */
   additionalLegendCardNos?: string[];
+  /** Registered with it in the rooms that take one (takesSideboard); absent where none is registered. */
+  sideboard?: string[];
   /** The series game the list was registered for; absent outside a best-of-three. */
   gameNumber?: number;
 };
 
 const key = (roomId: string, handle: string) => `riftbound.web.matchDeck.${roomId}.${handle}`;
 
+/** Decks this browser would not keep (storage full or refused): they count until the page closes, before an older one that is kept. */
+const unkept = new Map<string, MatchDeck>();
+
 function store(roomId: string, handle: string, deck: MatchDeck): void {
+  const k = key(roomId, handle);
   try {
     const raw = JSON.stringify(deck);
-    if (localStorage.getItem(key(roomId, handle)) !== raw) localStorage.setItem(key(roomId, handle), raw);
+    if (localStorage.getItem(k) !== raw) localStorage.setItem(k, raw);
+    unkept.delete(k);
   } catch {
-    /* without storage the deck just cannot be shown later */
+    unkept.set(k, deck);
+  }
+}
+
+function stored(roomId: string, handle: string): MatchDeck | null {
+  const k = key(roomId, handle);
+  try {
+    return unkept.get(k) ?? JSON.parse(localStorage.getItem(k) ?? "null");
+  } catch {
+    return null;
   }
 }
 
@@ -37,6 +53,7 @@ export function saveMatchDeck(roomId: string, handle: string, cmd: Record<string
     runeDeck: list(cmd.runeDeck),
     battlefields: list(cmd.battlefields),
     additionalLegendCardNos: list(cmd.additionalLegendCardNos),
+    ...(cmd.sideboard ? { sideboard: list(cmd.sideboard) } : {}),
     gameNumber,
   });
 }
@@ -53,42 +70,41 @@ export function saveRegisteredDeck(roomId: string, handle: string, deck: Record<
  * pile count rather than counts that may be wrong.
  */
 export function loadMatchDeck(roomId: string, handle: string, gameNumber?: number): MatchDeck | null {
-  try {
-    const raw = localStorage.getItem(key(roomId, handle));
-    const deck = raw ? (JSON.parse(raw) as MatchDeck) : null;
-    if (gameNumber !== undefined && deck?.gameNumber !== undefined && deck.gameNumber !== gameNumber) return null;
-    return deck && Array.isArray(deck.mainDeck) && deck.mainDeck.length ? deck : null;
-  } catch {
-    return null;
-  }
+  const deck = stored(roomId, handle);
+  if (gameNumber !== undefined && deck?.gameNumber !== undefined && deck.gameNumber !== gameNumber) return null;
+  return deck && Array.isArray(deck.mainDeck) && deck.mainDeck.length ? deck : null;
 }
 
 /**
  * Whether a deck matches the one this browser last registered for the room. Before READY the server takes a
- * new deck (#742), so the setup screens offer "resubmit" only when the deck on screen differs from it.
+ * new deck (#742), so the setup screens offer "resubmit" only when the deck on screen differs from it. `sideboard` is
+ * given where the room registers one, and counts then.
  */
 export function sameAsSubmitted(
   roomId: string,
   handle: string,
-  d: Cards & { legendCardNo?: string | null },
+  d: Cards & { legendCardNo?: string | null; sideboard?: string[] },
 ): boolean {
   const s = loadMatchDeck(roomId, handle);
   if (!s || s.legendCardNo !== (d.legendCardNo ?? "")) return false;
+  if (s.sideboard && d.sideboard && !sameList(s.sideboard, d.sideboard)) return false;
   // A list kept by a page from before it held the additional legends does not say which they were.
   return sameCards({ ...s, additionalLegendCardNos: s.additionalLegendCardNos ?? d.additionalLegendCardNos }, d);
 }
 
 type Cards = { championCardNo?: string | null; mainDeck: string[]; runeDeck: string[]; battlefields: string[]; additionalLegendCardNos?: string[] | null };
 
+/** Whether two lists hold the same cards, in any order. */
+const sameList = (x: string[], y: string[]) => x.length === y.length && [...x].sort().join("|") === [...y].sort().join("|");
+
 /** Whether two decks hold the same champion, main deck, runes, battlefields and additional legends, in any order. */
 export function sameCards(a: Cards, b: Cards): boolean {
-  const same = (x: string[], y: string[]) => x.length === y.length && [...x].sort().join("|") === [...y].sort().join("|");
   return (
     (a.championCardNo ?? "") === (b.championCardNo ?? "") &&
-    same(a.mainDeck, b.mainDeck) &&
-    same(a.runeDeck, b.runeDeck) &&
-    same(a.battlefields, b.battlefields) &&
-    same(a.additionalLegendCardNos ?? [], b.additionalLegendCardNos ?? [])
+    sameList(a.mainDeck, b.mainDeck) &&
+    sameList(a.runeDeck, b.runeDeck) &&
+    sameList(a.battlefields, b.battlefields) &&
+    sameList(a.additionalLegendCardNos ?? [], b.additionalLegendCardNos ?? [])
   );
 }
 

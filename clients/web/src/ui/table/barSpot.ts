@@ -61,7 +61,9 @@ const thing = (el: Element): Thing => ({ at: el.getBoundingClientRect(), zone: e
 /** What is lit on the board to be picked, and what the steps still to come will offer there. */
 export function thingsToPick(board: Element, later: ActionStep[]): { now: Thing[]; later: Thing[] } {
   const base = board.querySelector(".side--me .base");
-  const found = later.flatMap((s) => s.choices.flatMap((c) => choiceObjectIds(c).map((id) => (id === "BASE" ? base : board.querySelector(`[data-oid="${CSS.escape(id)}"]`)))));
+  // Several steps can offer the same thing: it is looked up once.
+  const ids = new Set(later.flatMap((s) => s.choices.flatMap(choiceObjectIds)));
+  const found = [...ids].map((id) => (id === "BASE" ? base : board.querySelector(`[data-oid="${CSS.escape(id)}"]`)));
   return {
     now: [...board.querySelectorAll(".card--legal, .gear-tag--legal, .base.is-legal, .field.is-legal")].map(thing),
     later: [...new Set(found)].filter((el) => el != null).map(thing),

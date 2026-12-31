@@ -1374,7 +1374,7 @@ body:has(.decide .decide__body > *) .rail__title {
   outline: 2px solid var(--glacier);
   outline-offset: 1px;
 }
-.settings .guide__actions .muted {
+.settings .guide__actions :is(.muted, .warn) {
   margin-right: auto;
 }
 

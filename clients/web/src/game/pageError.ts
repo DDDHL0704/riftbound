@@ -74,7 +74,7 @@ export function forgetPageError() {
 
 /** A report's text with the page's error under it, as much of that as fits. */
 export function withPageError(text: string, error = pageError()) {
-  const room = REPORT_LIMIT - [...text].length;
+  const room = Math.max(0, REPORT_LIMIT - [...text].length);
   const added = error ? [...`\n［页面出错］${error}`].slice(0, room).join("") : "";
   return added.length > 40 ? text + added : text;
 }

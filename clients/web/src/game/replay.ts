@@ -6,6 +6,8 @@ import type { GameObject, ReplayFrame } from "./types";
 
 /** Frames asked for at a time (#1268 allows 1–8); the page after the one on screen is read ahead. */
 export const FRAME_PAGE = 4;
+/** So many whole frames are held on either side of the one on screen. Those further off are read again if the viewer comes back to them. */
+export const FRAMES_HELD = 30;
 
 export type FramePage = { frames: { index: number; frame: ReplayFrame }[]; nextFrom: number | null };
 export type FrameRead = (from: number, limit: number) => Promise<FramePage>;
@@ -29,9 +31,14 @@ export const forGood = (e: ReadError | null | undefined) => Boolean(e && !passin
  * the server cut short leaves its missing frames to be asked for again. A failed read is kept, with the frames it
  * was for, for the screen to show or wait out; `retry` clears it and asks again, and so does wanting another frame,
  * unless the server is busy: the pause it asked for holds for every frame.
+ *
+ * A frame is a whole board, so only those around the one on screen are held (`FRAMES_HELD`); the record lines of every
+ * frame read are kept, each made once.
  */
 export function frameStore(count: number, read: FrameRead) {
   const frames = new Map<number, ReplayFrame>();
+  const lines = new Map<number, LogEntry[]>();
+  let run: { from: number; to: number; lines: LogEntry[] } = { from: 0, to: -1, lines: [] };
   const asked = new Set<number>();
   const listeners = new Set<() => void>();
   let version = 0;
@@ -40,6 +47,9 @@ export function frameStore(count: number, read: FrameRead) {
   const changed = () => {
     version++;
     for (const l of listeners) l();
+  };
+  const drop = () => {
+    for (const i of frames.keys()) if (Math.abs(i - last) > FRAMES_HELD) frames.delete(i);
   };
   const free = (i: number) => i >= 0 && i < count && !frames.has(i) && !asked.has(i);
 
@@ -53,8 +63,14 @@ export function frameStore(count: number, read: FrameRead) {
     for (let k = from; k < from + limit; k++) asked.add(k);
     read(from, limit).then(
       (page) => {
-        for (const f of page.frames) frames.set(f.index, f.frame);
+        for (const { index, frame } of page.frames) {
+          frames.set(index, frame);
+          // Numbered by its frame, a line keeps its number (and stays opened) when frames before it are read later.
+          let id = index * 1000;
+          if (!lines.has(index)) lines.set(index, frameLines(frame, index, () => ++id));
+        }
         for (let k = from; k < from + limit; k++) asked.delete(k);
+        drop();
         forget();
         changed();
         want(last);
@@ -79,6 +95,7 @@ export function frameStore(count: number, read: FrameRead) {
     // What failed for one frame says nothing about the next one wanted.
     if (i !== last) forget();
     last = i;
+    drop();
     if (failure) return;
     readAround(i);
     if (!frames.has(i)) return;
@@ -101,13 +118,19 @@ export function frameStore(count: number, read: FrameRead) {
       want(last);
     },
     /**
-     * The unbroken run of held frames that ends at `i`, in order: the record leading up to the frame on screen. After
-     * a jump it starts at the jump, not with the early frames read before and a gap after them.
+     * The record leading up to frame `i`: the lines of the unbroken run of frames read that ends there, in order, the
+     * same list while that run is the same. After a jump it starts at the jump, not with the early frames read before
+     * and a gap after them.
      */
-    upTo(i: number) {
-      const out: { index: number; frame: ReplayFrame }[] = [];
-      for (let k = i; k >= 0 && frames.has(k); k--) out.unshift({ index: k, frame: frames.get(k)! });
-      return out;
+    upTo(i: number): LogEntry[] {
+      let from = i + 1;
+      while (lines.has(from - 1)) from--;
+      if (run.from !== from || run.to !== i) {
+        const all: LogEntry[] = [];
+        for (let k = from; k <= i; k++) all.push(...lines.get(k)!);
+        run = { from, to: i, lines: all };
+      }
+      return run.lines;
     },
     subscribe(fn: () => void) {
       listeners.add(fn);

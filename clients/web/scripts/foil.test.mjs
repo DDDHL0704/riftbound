@@ -14,7 +14,7 @@ const page = { dataset: {} };
 let lessMotion = false;
 Object.assign(globalThis, {
   window: globalThis,
-  document: { body: {}, documentElement: page, querySelector: () => null, addEventListener() {} },
+  document: { body: {}, documentElement: page, querySelector: () => null, addEventListener() {}, removeEventListener() {} },
   location: new URL("http://127.0.0.1/"),
   HTMLIFrameElement: class {},
   matchMedia: (query) => ({ matches: lessMotion && query.includes("reduced-motion") }),
@@ -158,7 +158,7 @@ test("the finger that holds a card open does not scroll the page, but once the c
   // What CardZoom does for as long as it is there, without drawing it.
   const Zoomed = () => (CardZoom({ cardNo: "没有这张", onClose() {} }), null);
   const hold = () => {
-    holdToRead("史诗").onPointerDown({ pointerType: "touch", pointerId: 1, clientX: 50, clientY: 50, currentTarget: element() });
+    holdToRead("史诗").onPointerDown({ pointerType: "touch", isPrimary: true, pointerId: 1, clientX: 50, clientY: 50, currentTarget: element() });
     mock.timers.tick(450);
   };
   try {

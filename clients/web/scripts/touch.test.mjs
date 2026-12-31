@@ -321,6 +321,30 @@ test("another finger does not end a hold", () => {
   assert.ok(zoom);
 });
 
+test("a second finger that comes down before the card is read, or the page going out of sight, calls the reading off", () => {
+  const nothing = (what) => {
+    wait(HOLD * 2);
+    assert.equal(zoom, null, what);
+    finger("pointerup", 0, 1);
+    finger("pointerup", 0, 2);
+  };
+  press();
+  wait(HOLD / 2);
+  finger("pointerdown", 0, 2);
+  nothing("on an empty place");
+  press();
+  press("甲-1", 2);
+  nothing("on a card of its own");
+  press();
+  finger("visibilitychange");
+  nothing("out of sight");
+  // Once open, the card stays as long as its finger does.
+  press();
+  wait(HOLD);
+  finger("pointerdown", 0, 2);
+  assert.ok(zoom);
+});
+
 test("the click after a hold is swallowed however long the card was read, and no other click is", () => {
   for (const read of [100, 5000]) {
     press();
