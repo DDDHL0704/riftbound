@@ -1,4 +1,39 @@
 using Riftbound.ConformanceTests;
+using Riftbound.CardCatalog;
+
+// rules single|series firstSeed count
+if (args.FirstOrDefault() == "rules")
+{
+    if (args is not ["rules", "single" or "series", var first, var count]
+        || !int.TryParse(first, out var start) || !int.TryParse(count, out var size)
+        || start < 0 || size < 1 || (long)start + size > int.MaxValue)
+    {
+        Console.Error.WriteLine("Usage: SeriesWalk rules single|series firstSeed count");
+        return 2;
+    }
+    var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+    var errors = 0;
+    await Parallel.ForEachAsync(Enumerable.Range(start, size),
+        new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (seed, _) =>
+    {
+        var audit = new RuleAudit(catalog);
+        var walk = new SeriesWalk(seed);
+        try
+        {
+            await walk.PlayStandard(args[1] == "series", audit.Step);
+            Console.WriteLine($"DONE {audit.Report(seed)}");
+            if (!audit.Passed) Interlocked.Increment(ref errors);
+        }
+        catch (Exception error)
+        {
+            Interlocked.Increment(ref errors);
+            var frame = error.StackTrace?.Split('\n').FirstOrDefault(line =>
+                line.Contains("SeriesWalk.") || line.Contains("RuleAudit."));
+            Console.WriteLine($"STOP {audit.Report(seed)} {error.GetType().Name} {frame?.Trim()}");
+        }
+    });
+    return errors == 0 ? 0 : 1;
+}
 
 // Supply a range, or --seeds followed by just the series to reproduce.
 var seeds = args.FirstOrDefault() == "--seeds"
