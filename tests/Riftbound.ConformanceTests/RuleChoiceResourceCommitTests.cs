@@ -93,22 +93,11 @@ public sealed class RuleChoiceResourceCommitTests
     }
 
     [Theory]
-    [InlineData("RED", false)]
-    [InlineData("BLUE", false)]
-    [InlineData("RED", true)]
-    public async Task ResourceStepLedgerReplaysActualChildMutationsAndRejectsChangedChoices(string color, bool historical)
+    [InlineData("RED")]
+    [InlineData("BLUE")]
+    public async Task ResourceStepLedgerReplaysActualChildMutationsAndRejectsChangedChoices(string color)
     {
-        var journal = new Journal();
-        var room = "resource-step-ledger-" + color + (historical ? "-historical" : "");
-        var initial = MatchState.Create(room);
-        if (historical)
-        {
-            initial = initial with { RuneRecycleIdentity = RuneRecycleIdentityVersion.AfterOuterCommand };
-            var saved = JsonSerializer.Serialize(initial, Json);
-            Assert.DoesNotContain("runeRecycleIdentity", saved);
-            initial = JsonSerializer.Deserialize<MatchState>(saved, Json)!;
-        }
-        IMatchSession session = new MatchSession(initial, new CoreRuleEngine(), journal);
+        var journal = new Journal(); IMatchSession session = new MatchSession("resource-step-ledger-" + color, new CoreRuleEngine(), journal);
         await session.EnsurePlayerAsync("P1", default); await session.EnsurePlayerAsync("P2", default);
         const string scenario = "typed-power-payment-mixed-recycle";
         var seeded = await session.SeedScenarioAsync("P1", "original-ledger-qa", scenario,
@@ -140,7 +129,7 @@ public sealed class RuleChoiceResourceCommitTests
         Assert.Contains(rune, after.PlayerZones["P1"].RuneDeck);
         Assert.Equal("RUNE_DECK", after.ObjectLocations[rune].Zone);
         var generation = before.CardObjects[rune].ObjectGeneration;
-        Assert.Equal(generation + (historical ? 0 : 1), after.CardObjects[rune].ObjectGeneration);
+        Assert.Equal(generation + 1, after.CardObjects[rune].ObjectGeneration);
         Assert.Equal(after.CardObjects[rune].ObjectGeneration, State().CardObjects[rune].ObjectGeneration);
         Assert.Single(step.GetProperty("events").EnumerateArray().ToArray(), value => value.GetProperty("kind").GetString() == "RUNE_RECYCLED");
         Assert.Equal(ledger.GetRawText(), Replay(pending, true).GetRawText());
@@ -154,7 +143,7 @@ public sealed class RuleChoiceResourceCommitTests
         var output = Environment.GetEnvironmentVariable("RIFTBOUND_RAW_ENVELOPE_EVIDENCE");
         if (output is not null)
         {
-            var folder = Path.Combine(output, room); Directory.CreateDirectory(folder);
+            var folder = Path.Combine(output, "resource-step-ledger-" + color); Directory.CreateDirectory(folder);
             await File.WriteAllTextAsync(Path.Combine(folder, "proof.json"), JsonSerializer.Serialize(new {
                 color, ledger, pending, originalJournal = journal.Entries,
                 scope = "Producer ledger only; consumer commit/surrender still requires the owning integration. No SQL/API/full claim.",
@@ -199,11 +188,7 @@ public sealed class RuleChoiceResourceCommitTests
             new RecoveredEvent(entry.StartedEventSequence + i + 1, entry.CompletedTick, i, value))).ToArray();
         var views = last.Snapshots.ToDictionary(pair => pair.Key, pair => new RecoveredPlayerView(pair.Key,
             last.CompletedTick, last.CompletedEventSequence, pair.Value, last.CompletedTick, last.CompletedEventSequence, last.Prompts[pair.Key]));
-        var initial = MatchState.Create(last.RoomId) with
-        {
-            Seed = entries[0].OpeningSeed,
-            RuneRecycleIdentity = entries[0].AuthoritativeState.RuneRecycleIdentity
-        };
+        var initial = MatchState.Create(last.RoomId) with { Seed = entries[0].OpeningSeed };
         var spectator = MatchReplayRedactor.BuildSpectatorFrame(last.RoomId, last.CompletedTick,
             last.CompletedEventSequence, events.Select(entry => entry.Event).ToArray(), last.AuthoritativeState);
         return new MatchRecoveryFrame(last.RoomId, last.CompletedTick, last.CompletedEventSequence,

@@ -254,11 +254,6 @@ public static class MatchActionLogReplayer
         if (recovery.AuthoritativeState is { } configuredFinal && recovery.ReplayInitialState is { } configuredInitial
             && (configuredFinal.SessionOptions ?? MatchSessionOptions.Default) != (configuredInitial.SessionOptions ?? MatchSessionOptions.Default))
             inputErrors.Add("action-log room configuration changed during the recorded game");
-        if (recovery.AuthoritativeState is { } runeFinal && !Enum.IsDefined(runeFinal.RuneRecycleIdentity)
-            || recovery.ReplayInitialState is { } runeInitial && !Enum.IsDefined(runeInitial.RuneRecycleIdentity)
-            || recovery.AuthoritativeState is { } endRune && recovery.ReplayInitialState is { } startRune
-                && endRune.RuneRecycleIdentity != startRune.RuneRecycleIdentity)
-            inputErrors.Add("action-log rune recycle identity version is invalid or changed");
         if (recovery.AuthoritativeState is { } shuffleFinal && !Enum.IsDefined(shuffleFinal.RecycleShuffleVersion)
             || recovery.ReplayInitialState is { } shuffleInitial && !Enum.IsDefined(shuffleInitial.RecycleShuffleVersion)
             || recovery.AuthoritativeState is { } finalVersion && recovery.ReplayInitialState is { } initialVersion
@@ -749,9 +744,6 @@ public static class MatchActionLogReplayer
             || (initialState.SessionOptions ?? MatchSessionOptions.Default) != (expectedFinalState.SessionOptions ?? MatchSessionOptions.Default))
             return new MatchActionLogReplayResult(false, MatchStateHasher.Hash(initialState),
                 MatchStateHasher.Hash(expectedFinalState), ["action-log room configuration is invalid or changed during the recorded game"]);
-        if (!Enum.IsDefined(initialState.RuneRecycleIdentity) || initialState.RuneRecycleIdentity != expectedFinalState.RuneRecycleIdentity)
-            return new MatchActionLogReplayResult(false, MatchStateHasher.Hash(initialState),
-                MatchStateHasher.Hash(expectedFinalState), ["action-log rune recycle identity version is invalid or changed"]);
         if (!Enum.IsDefined(initialState.RecycleShuffleVersion) || initialState.RecycleShuffleVersion != expectedFinalState.RecycleShuffleVersion)
             return new MatchActionLogReplayResult(false, MatchStateHasher.Hash(initialState),
                 MatchStateHasher.Hash(expectedFinalState), ["action-log main-deck recycle shuffle version is invalid or changed during the recorded game"]);
@@ -5402,10 +5394,6 @@ public static partial class MatchRecoveryValidator
             IsKnownTimingState,
             errors,
             rejectRedactionSentinel: true);
-
-        if (!Enum.IsDefined(authoritativeState.RuneRecycleIdentity)
-            || authoritativeState.PendingRuleChoice?.Origin is { } runeOrigin && runeOrigin.RuneRecycleIdentity != authoritativeState.RuneRecycleIdentity)
-            errors.Add("authoritative state rune recycle identity version is invalid or differs from its continuation origin");
 
         if (!Enum.IsDefined(authoritativeState.RecycleShuffleVersion)
             || authoritativeState.PendingRuleChoice?.Origin is { } origin && origin.RecycleShuffleVersion != authoritativeState.RecycleShuffleVersion)

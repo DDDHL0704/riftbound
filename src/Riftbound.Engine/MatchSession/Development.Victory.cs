@@ -516,7 +516,6 @@ public sealed partial class MatchSession
             DestroyedUnitOwnerIdsThisTurn = [],
             Seed = scenarioSeed,
             RecycleShuffleVersion = current.RecycleShuffleVersion,
-            RuneRecycleIdentity = current.RuneRecycleIdentity,
             RngCursor = 0,
             UntilEndOfTurnEffects = [],
             ExtraTurnPlayerId = null,

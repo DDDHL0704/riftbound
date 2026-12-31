@@ -127,8 +127,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
                 {
                     RuleInputs = metadata.RuleInputs,
                     SessionOptions = roomRules.Options,
-                    RecycleShuffleVersion = roomRules.RecycleShuffleVersion,
-                    RuneRecycleIdentity = roomRules.RuneRecycleIdentity
+                    RecycleShuffleVersion = roomRules.RecycleShuffleVersion
                 };
         }
         var spectatorEvents = authoritativeState is not null && inputErrors.Count == 0
@@ -474,8 +473,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         return MatchReplayInitialStateBuilder.FromSeats(roomId, seats) with { Seed = openingSeed };
     }
 
-    private static async Task<(MatchSessionOptions? Options, MainDeckRecycleShuffleVersion RecycleShuffleVersion,
-        RuneRecycleIdentityVersion RuneRecycleIdentity)> LoadRoomRulesAsync(
+    private static async Task<(MatchSessionOptions? Options, MainDeckRecycleShuffleVersion RecycleShuffleVersion)> LoadRoomRulesAsync(
         NpgsqlConnection connection,
         string roomId,
         List<string> errors,
@@ -486,11 +484,10 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         // change the configuration; all retained checkpoints must agree.
         const string sql = """
             select coalesce(payload->'sessionOptions', 'null'::jsonb)::text,
-                   coalesce(payload->'recycleShuffleVersion', '0'::jsonb)::text,
-                   coalesce(payload->'runeRecycleIdentity', '0'::jsonb)::text
+                   coalesce(payload->'recycleShuffleVersion', '0'::jsonb)::text
             from state_snapshots
             where match_id = @match_id
-            group by 1, 2, 3
+            group by 1, 2
             order by min(id);
             """;
         await using var command = new NpgsqlCommand(sql, connection);
@@ -498,7 +495,6 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         MatchSessionOptions? original = null;
         var originalShuffle = MainDeckRecycleShuffleVersion.LegacyHashSort;
-        var originalRune = RuneRecycleIdentityVersion.AfterOuterCommand;
         var found = false;
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -523,18 +519,11 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
                 originalShuffle = (MainDeckRecycleShuffleVersion)version;
             else if ((MainDeckRecycleShuffleVersion)version != originalShuffle)
                 errors.Add("stored main-deck recycle shuffle version changed during the recorded game");
-            if (!int.TryParse(reader.GetString(2), NumberStyles.None, CultureInfo.InvariantCulture, out var runeVersion)
-                || !Enum.IsDefined((RuneRecycleIdentityVersion)runeVersion))
-                errors.Add("stored rune recycle identity version is invalid");
-            else if (!found)
-                originalRune = (RuneRecycleIdentityVersion)runeVersion;
-            else if ((RuneRecycleIdentityVersion)runeVersion != originalRune)
-                errors.Add("stored rune recycle identity version changed during the recorded game");
             found = true;
         }
         if (!found)
             errors.Add("stored room configuration checkpoint is missing");
-        return (original, originalShuffle, originalRune);
+        return (original, originalShuffle);
     }
 
     private static async Task<IReadOnlyDictionary<string, RecoveredPrompt>> LoadLatestPromptsAsync(

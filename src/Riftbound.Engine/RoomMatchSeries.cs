@@ -191,7 +191,6 @@ public sealed partial class MatchSession
             {
                 Tick = next.Tick, Seed = next.Seed, RngCursor = next.RngCursor,
                 RecycleShuffleVersion = next.RecycleShuffleVersion,
-                RuneRecycleIdentity = next.RuneRecycleIdentity,
                 SessionOptions = next.SessionOptions, PlayerSealedPools = next.PlayerSealedPools, CompletedDraft = next.CompletedDraft,
                 SeriesState = completed.State, LastCompletedSeriesGame = terminal,
                 GameSummaries = next.GameSummaries,

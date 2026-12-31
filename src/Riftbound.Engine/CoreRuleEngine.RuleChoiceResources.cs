@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Riftbound.Contracts;
 
@@ -12,20 +11,6 @@ namespace Riftbound.Engine;
 // apply only their differences, including the debit before a later resource gain.
 internal sealed record RuleChoiceResourceStep(string PlayerId, string ChoiceId,
     JsonElement Before, JsonElement After, IReadOnlyList<GameEvent> Events, bool HasChildren);
-
-// The checkpoint format belongs to the original room. Missing in older journals,
-// where the generation advanced only on completion of the outer command.
-public enum RuneRecycleIdentityVersion
-{
-    AfterOuterCommand,
-    AtResourceConfirmation
-}
-
-public sealed partial record MatchState
-{
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public RuneRecycleIdentityVersion RuneRecycleIdentity { get; init; }
-}
 
 public sealed partial class CoreRuleEngine
 {
@@ -147,11 +132,9 @@ public sealed partial class CoreRuleEngine
         var eventStart = events.Count;
         var locations = context.ObjectLocations.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         var paid = ApplyRecycleRunePaymentResourceActions(pools, zones, cards, locations, player, [rune], events, paymentWindow);
-        // CN 124, 164.2.b, 430.2. The rune is already in the deck while the
-        // next question is open. The outer continuity pass takes the maximum
-        // against the original generation, so it won't increment a second time.
-        if (events.Count > eventStart && context.RuneRecycleIdentity == RuneRecycleIdentityVersion.AtResourceConfirmation)
-            AdvanceNonFieldObjectIdentity(cards, rune);
+        // CN 124, 164.2.b, 430.2. The rune has changed zones before the next
+        // question. Outer continuity takes the maximum against the original generation.
+        if (events.Count > eventStart) AdvanceNonFieldObjectIdentity(cards, rune);
         ReplaceResourceValues(pools, paid);
         var after = context with { PlayerZones = zones, CardObjects = cards, RunePools = pools, ObjectLocations = locations };
         CompleteRuleChoiceResourceStep(capture, after, events.Skip(eventStart).ToArray());

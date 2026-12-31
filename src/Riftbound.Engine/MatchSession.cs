@@ -6155,8 +6155,6 @@ public sealed partial class MatchSession : IMatchSession
     {
         this.timeProvider = timeProvider ?? (restoredClock is null ? null : TimeProvider.System);
         RuleInputIdentity.RequireCurrentState(restoredState);
-        if (!Enum.IsDefined(restoredState.RuneRecycleIdentity))
-            throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery rune recycle identity version is invalid");
         if (!Enum.IsDefined(restoredState.RecycleShuffleVersion))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery main-deck recycle shuffle version is invalid");
         RoomId = restoredState.RoomId;
@@ -6357,8 +6355,6 @@ public sealed partial class MatchSession : IMatchSession
         if (recovery.ReplayInitialState is { } initialConfiguration
             && (initialConfiguration.SessionOptions ?? MatchSessionOptions.Default) != (state.SessionOptions ?? MatchSessionOptions.Default))
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery room configuration changed during the recorded game");
-        if (recovery.ReplayInitialState is { } initialRune && initialRune.RuneRecycleIdentity != state.RuneRecycleIdentity)
-            throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery rune recycle identity version changed");
         if (recovery.ReplayInitialState is { } initialShuffle && initialShuffle.RecycleShuffleVersion != state.RecycleShuffleVersion)
             throw new MatchSessionException(ErrorCodes.RecoveryInconsistent, "match recovery main-deck recycle shuffle version changed during the recorded game");
         if (recovery.ReplayInitialState is { } original && original.Seed != recovery.OpeningSeed
