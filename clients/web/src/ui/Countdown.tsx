@@ -1,0 +1,37 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { clockText } from "./table/Clock";
+
+/** Whole seconds until `deadline` (this browser's clock), redrawn every second while there is one. */
+export function useSecondsLeft(deadline: number | undefined) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!deadline) return;
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [deadline]);
+  return deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : 0;
+}
+
+const LATE_S = 120;
+
+/**
+ * The time left until a moment the server named, in ember for the last two minutes, and `over` once it has passed.
+ * `children` are words that go with the figures where the place alone does not say what they count.
+ */
+export function Countdown({ until, over = null, children }: { until?: string | null; over?: ReactNode; children?: ReactNode }) {
+  const left = useSecondsLeft(until ? Date.parse(until) : undefined);
+  if (!until || (!left && !over)) return null;
+  const text = clockText(left * 1000);
+  return (
+    <span className={`countdown${left < LATE_S ? " is-late" : ""}`} role="timer" aria-label={left && !children ? `还剩 ${text}` : undefined}>
+      {left ? (
+        <>
+          {text}
+          {children}
+        </>
+      ) : (
+        over
+      )}
+    </span>
+  );
+}

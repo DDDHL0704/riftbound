@@ -15,6 +15,7 @@ import { enabledCandidate } from "../game/actions";
 import { LEVEL_LABEL, startPractice, usePractice } from "../ai/practice";
 import type { Level } from "../ai/policy";
 import { CitySetup } from "./CitySetup";
+import { Countdown } from "./Countdown";
 import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
 import { deckSignature, loadMatchDeck, sameAsSubmitted, sameCards } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
@@ -1113,6 +1114,8 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
     });
   });
 
+  const cup = state.tournamentMatch;
+
   // Loaded again in the middle of a game, whose board takes a while when it is a long one: no room is being set up here.
   const awaited = !snapshot && !state.session;
 
@@ -1152,6 +1155,7 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
             />
           </div>
         )}
+        {!awaited && cup?.roomId === state.roomId && <Countdown until={cup.preparationDeadline} />}
         <button className="btn btn--ghost" onClick={() => client.leaveRoom()}>
           返回大厅
         </button>

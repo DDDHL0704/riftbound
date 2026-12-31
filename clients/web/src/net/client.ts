@@ -905,6 +905,7 @@ export class GameClient {
       const own = m.payload.openingSetup?.ownDeck;
       if (own && m.roomId) saveRegisteredDeck(m.roomId, this.state.handle, own, m.payload.series?.gameNumber);
       this.set({ snapshot: m.payload, plays: settlePlays(this.state.plays, m.payload) });
+      if (this.state.tournamentMatch?.preparationDeadline) this.setTable(this.state.tournamentMatch);
       // The page stays at the finished table, but a reload does not come back to it.
       if (matchOver(m.payload)) this.forgetRoom(this.tournamentOf(m.roomId));
     });
@@ -1328,7 +1329,7 @@ export class GameClient {
     if (refusal.dropped) return;
     // The unfinished games leave out a tournament's: the way back into one is on its own page, which opens now.
     this.backToTournament();
-    const cupText = detail && !table ? "这一桌已经判完了，结果看比赛页。" : "没能自动接回这局，点「进入对局」就能回去。";
+    const cupText = detail && !table ? "这一桌已经判完了，结果看比赛页。" : "没能自动接回这局，点「回到对局」就能回去。";
     this.toast(cup ? cupText : ROOM_LOST[refusal.code] ?? (stale ? ROOM_LOST.INVALID_RECONNECT_TOKEN : refusal.text), "info");
   }
 
@@ -1586,8 +1587,12 @@ export class GameClient {
     return [...[...live.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), ...over.tournaments.slice(0, finished)];
   }
 
-  getTournament(id: string) {
-    return this.tournamentCall<TournamentDetail>("GetTournament", id);
+  async getTournament(id: string) {
+    const detail = await this.tournamentCall<TournamentDetail>("GetTournament", id);
+    const mine = detail?.myMatch;
+    if (!mine) return detail;
+    const pair = detail.pairings.find((p) => p.round === mine.round && p.table === mine.table);
+    return { ...detail, myMatch: { ...mine, entered: pair?.firstPlayer === this.state.handle ? pair.firstEntered : pair?.secondEntered } };
   }
 
   createTournament(title: string, format: string, gameFormat: string, capacity: number, allowSpectators: boolean) {
@@ -1691,7 +1696,12 @@ export class GameClient {
     const detail = await this.getTournament(id);
     if (!detail) return;
     if (detail.tournament.status === "Finished" || /^cancel/i.test(detail.tournament.status) || !detail.isRegistered) this.rememberTournament(null);
-    this.set({ tournamentMatch: detail.myMatch ?? null });
+    this.setTable(detail.myMatch ?? null);
+  }
+
+  /** The table to enter now. The server leaves the time to get ready standing through the game it was for: once that is on, it goes. */
+  private setTable(table: TournamentMatchTarget | null) {
+    this.set({ tournamentMatch: table && this.at(table.roomId) ? { ...table, preparationDeadline: null } : table });
   }
 
   /**
