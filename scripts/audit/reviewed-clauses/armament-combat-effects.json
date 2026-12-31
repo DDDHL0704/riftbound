@@ -60,9 +60,12 @@
         },
         {
           "path": "src/Riftbound.Engine/MatchRecovery.OrdinaryPlayPrivacy.cs",
+          "member": "ValidateStackSourceViews",
           "contains": [
-            "state.StackItems.Where(i => i.TimingAlias is not null || i.UnitEvent?.Origin?.ArmamentGranted == true",
-            "Require(\"sourceObjectId\", hidden ? \"HIDDEN\" : skill.SourceObjectId);"
+            "var skill = state.StackItems[index];",
+            "ResolutionResult.SkillSourceForViewer(state, skill, view.PlayerId)",
+            "Require(\"sourceObjectId\", source.ObjectId);",
+            "Require(\"sourceVisibility\", source.Visibility);"
           ]
         },
         {
@@ -157,9 +160,12 @@
         },
         {
           "path": "src/Riftbound.Engine/MatchRecovery.OrdinaryPlayPrivacy.cs",
+          "member": "ValidateStackSourceViews",
           "contains": [
-            "state.StackItems.Where(i => i.TimingAlias is not null || i.UnitEvent?.Origin?.ArmamentGranted == true",
-            "Require(\"sourceObjectId\", hidden ? \"HIDDEN\" : skill.SourceObjectId);"
+            "var skill = state.StackItems[index];",
+            "ResolutionResult.SkillSourceForViewer(state, skill, view.PlayerId)",
+            "Require(\"sourceObjectId\", source.ObjectId);",
+            "Require(\"sourceVisibility\", source.Visibility);"
           ]
         },
         {

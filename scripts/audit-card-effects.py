@@ -1261,17 +1261,21 @@ def native_unit_activation_binding(card: dict, clause: dict, sources: Sources) -
             "item.NativeUnitActivation is { CeasedSource: null } native",
             "departed.Contains(native.Source.ObjectId) && ValidNativeUnitActivation(before, item)",
             "NativeUnitActivation = native with { CeasedSource = SelfAbilitySourceRules.Capture("],
-        "src/Riftbound.Engine/MatchSession.cs": [
-            "NativeUnitActivation = item.NativeUnitActivation",
-            "item.TargetedPowerAbility is not null || item.NativeUnitActivation is not null",
-            "item.TargetedPowerAbility is null && item.NativeUnitActivation is null"],
+        "src/Riftbound.Engine/MatchSession.cs": ["NativeUnitActivation = item.NativeUnitActivation"],
         "src/Riftbound.Engine/MatchRecovery/Authoritative.Resources.cs": [
             "if (!CoreRuleEngine.ValidNativeUnitActivation(authoritativeState, item))"],
         "src/Riftbound.Engine/MatchRecovery.cs": [
-            "stackItem.NativeUnitActivation is { CeasedSource: not null } && CoreRuleEngine.ValidNativeUnitActivation(authoritativeState, stackItem)",
-            "item.NativeUnitActivation is not null && CoreRuleEngine.ValidNativeUnitActivation(state, item)"],
+            "stackItem.NativeUnitActivation is { CeasedSource: not null } && CoreRuleEngine.ValidNativeUnitActivation(authoritativeState, stackItem)"],
     }
-    if all(all(token in sources.files.get(path, "") for token in tokens) for path, tokens in required.items()):
+    session = sources.files.get("src/Riftbound.Engine/MatchSession.cs", "")
+    recovery = sources.files.get("src/Riftbound.Engine/MatchRecovery.cs", "")
+    projection = first_method_source(session, "BuildStackItemSnapshotView")
+    if (all(all(token in sources.files.get(path, "") for token in tokens) for path, tokens in required.items())
+            and "VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer)" in first_method_source(session, "SkillSourceForViewer")
+            and "var source = SkillSourceForViewer(state, item, viewerPlayerId);" in projection
+            and '["sourceObjectId"] = source.ObjectId' in projection and '["effectKind"] = source.Face(item.EffectKind)' in projection
+            and "ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeStackItem, ProjectionViewers.Spectator)"
+                in first_method_source(recovery, "ValidateSpectatorSnapshotStackKeyedAuthoritativeValues")):
         return result("route", "印刷有色费用及共享付款；绑定来源代际、独立入链、消失凭据、隐私投影与恢复；目标复用共享代际校验", list(required))
     return result("missing", "有色费用已实现；仍缺少完整来源代际、离场续接、隐私投影或恢复消费者")
 
