@@ -41,14 +41,17 @@ public sealed partial class CoreRuleEngine
         if (!result.Accepted) return result;
         var state = result.State;
         var events = result.Events.ToList();
-        while (state.Status == MatchStatuses.InProgress && state.TurnStartStep is not null && !IsChainUnfinished(state))
+        while (state.Status == MatchStatuses.InProgress && state.TurnStartStep is not null
+            && !IsChainUnfinished(state) && !IsResolvingBattlefield(state))
         {
             // CN 323.5 precedes each step, in particular Hold after beginning abilities.
             var cleanup = ClearUnoccupiedBattlefieldControl(before, result with { State = state, Events = [] },
                 eventOffset + events.Count);
             state = cleanup.State;
             events.AddRange(cleanup.Events);
-            if (state.Status != MatchStatuses.InProgress || IsChainUnfinished(state)) break;
+            // CN 323.7–12 precedes the next task, including 315.2.b. Leave
+            // TurnStartStep pointing at that task until the last contest ends.
+            if (MustWaitBeforeTurnStep(state)) break;
             var stepStart = state;
             var stepEventIndex = events.Count;
             var player = state.TurnPlayerId;

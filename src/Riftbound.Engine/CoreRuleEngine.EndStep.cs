@@ -118,13 +118,12 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult AdvanceEndStep(MatchState before, ResolutionResult result, int eventOffset)
     {
         if (!result.Accepted || result.State.EndStep is null || result.State.Status != MatchStatuses.InProgress
-            || result.State.BattleState.IsActive || result.State.PendingBattleResult is not null
-            || result.State.SpellDuelState.IsActive || IsChainUnfinished(result.State)) return result;
+            || IsResolvingBattlefield(result.State) || IsChainUnfinished(result.State)) return result;
 
         // CN 317.2.f, 323.5–12: resolve losses and their triggers before deciding
         // whether a duel or another expiry pass must precede the turn handoff.
         result = ClearUnoccupiedBattlefieldControl(before, result, eventOffset);
-        if (MustWait(result.State)) return result;
+        if (MustWaitBeforeTurnStep(result.State)) return result;
         // With no end abilities the EndTurn command itself performed the first
         // expiry. After a chain in an existing end step, repeat it (CN 317.2.f).
         if (before.EndStep is not null || result.State.EndStep is { Expiring: false })
@@ -135,13 +134,9 @@ public sealed partial class CoreRuleEngine
             expired = PrepareTriggerConfirmation(PublishPendingTriggers(StampNewTriggerQueueTimes(before, expired)));
             result = expired with { Events = [.. result.Events, .. expired.Events] };
             result = ClearUnoccupiedBattlefieldControl(before, result, eventOffset);
-            if (MustWait(result.State)) return result;
+            if (MustWaitBeforeTurnStep(result.State)) return result;
         }
         return PassTurn(result);
-
-        static bool MustWait(MatchState state) => state.Status != MatchStatuses.InProgress || IsChainUnfinished(state)
-            || state.TimingState == TimingStates.NeutralOpen
-                && state.BattlefieldStates.Values.Any(field => IsPendingBattlefieldDuel(state, field));
     }
 
     private static string[] EndRuneTargets(MatchState state, string player)
