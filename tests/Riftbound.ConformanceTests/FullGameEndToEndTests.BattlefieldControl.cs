@@ -134,6 +134,10 @@ public sealed partial class FullGameEndToEndTests
         // p1MainCards are drawn at positions 4, 5 and 10 instead of 17, 32 and 35.
         internal const long EarlyDrawSeed = 24635;
 
+        // Same starter and fields. By the sixth turn P1 sees two of each
+        // of the first three playsets and P2 sees two of its first playset.
+        internal const long EarlyPairsSeed = 193794;
+
         public static async Task<BattlefieldOpening> Start(string room, string p1Field, string p2Field,
             string firstPlayer = "P1", (string Legend, string Champion)? p1Roles = null,
             IReadOnlyList<string>? p1MainCards = null, IReadOnlyList<string>? p2MainCards = null,

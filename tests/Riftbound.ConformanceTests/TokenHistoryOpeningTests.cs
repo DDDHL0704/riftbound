@@ -22,7 +22,8 @@ public sealed class TokenHistoryOpeningTests
         var game = await Game.Start("token-history", Sanctuary, "OGN·294/298",
             catalog: await OfficialCardCatalog.LoadRuntimeAsync(), p1Roles: roles, p2Roles: roles,
             p1MainCards: [Zilean, Zilean, Zilean, Shard, Shard, Shard, Faeries, Faeries, Faeries],
-            p2MainCards: [Poro, Poro, Poro]);
+            p2MainCards: [Poro, Poro, Poro],
+            seed: Game.EarlyPairsSeed);
         IEnumerable<string> Hand(string player, string no) =>
             game.State.PlayerZones[player].Hand.Where(id => game.State.CardObjects[id].CardNo == no);
         CardObjectState[] Runes(string player) => game.State.PlayerZones[player].Base.Select(id => game.State.CardObjects[id])

@@ -87,7 +87,8 @@ public sealed class ActivationHistoryOpeningTests
     private static async Task<Game> Open((string Legend, string Champion) roles, string pair, string single)
     {
         var game = await Game.Start("activation-history", "OGN·276/298", "OGN·294/298", p1Roles: roles,
-            p1MainCards: [pair, pair, pair, single, single, single], catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            p1MainCards: [pair, pair, pair, single, single, single], catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
+            seed: Game.EarlyPairsSeed);
         for (var turn = 0; turn < 34; turn++)
         {
             if (Runes(game).Length == 12 && Hand(game, pair).Count() >= 2 && Hand(game, single).Any()) return game;

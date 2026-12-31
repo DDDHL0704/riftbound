@@ -19,7 +19,8 @@ public sealed class TimedHistoryOpeningTests
         var game = await Game.Start("anvil-expiry", "OGN·276/298", "OGN·294/298",
             p1Roles: roles, p2Roles: roles, catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
             p1MainCards: [Drake, Drake, Drake, Anvil, Anvil, Anvil, ReturnAll, ReturnAll, ReturnAll],
-            p2MainCards: [DestroyAll, DestroyAll, DestroyAll]);
+            p2MainCards: [DestroyAll, DestroyAll, DestroyAll],
+            seed: Game.EarlyPairsSeed);
         IEnumerable<string> Hand(string player, string no) =>
             game.State.PlayerZones[player].Hand.Where(id => game.State.CardObjects[id].CardNo == no);
         CardObjectState[] Runes(string player) => game.State.PlayerZones[player].Base
