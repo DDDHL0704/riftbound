@@ -164,6 +164,8 @@ public sealed class SkillSourceVisibilityTests
             await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: CoreRuleEngine.TriggerResolutionOrderIds(game.State)));
         }
         CheckPublicSkill(game, id, no, CoreRuleEngine.DelayedControlLossEffect);
+        Assert.True(ResolutionResult.IsPublicPingTarget(game.State, Assert.Single(game.State.StackItems).StackItemId));
+        Assert.False(ResolutionResult.IsPublicPingTarget(game.State, id));
         var headline = Assert.Single(game.PromptFor("P2").ServerFlow!.Lanes, l => l.Key == "stack").Headline;
         Assert.Contains(no, headline);
         Assert.DoesNotContain(id, headline);
