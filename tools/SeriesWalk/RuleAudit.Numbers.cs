@@ -1,0 +1,178 @@
+using System.Text.Json;
+using Riftbound.Contracts;
+using Riftbound.Engine;
+
+internal sealed partial class RuleAudit
+{
+    private void Numbers()
+    {
+        foreach (var (player, z) in after.PlayerZones)
+        {
+            if (!before.PlayerZones.TryGetValue(player, out var old)) continue;
+            var personal = events.Where(e => Text(e,"playerId") == player).ToArray();
+            if (personal.Any(e => e.Kind == "CARD_DRAWN") && !Has("BURNOUT_APPLIED"))
+            {
+                var n = personal.Where(e => e.Kind == "CARD_DRAWN").Sum(e => Number(e,"count"));
+                var received = z.Hand.Intersect(old.MainDeck).Count();
+                Check("draw", n == received, $"{n}/{received}");
+            }
+            if (personal.Any(e => e.Kind == "RUNES_CALLED") && !Has("RUNE_RECYCLED"))
+            {
+                var n = personal.Where(e => e.Kind == "RUNES_CALLED").Sum(e => Number(e,"count"));
+                Check("runes", n == z.Base.Intersect(old.RuneDeck).Count());
+            }
+            if (!Has("RUNE_POOL_CLEARED") && before.RunePools.TryGetValue(player, out var start)
+                && after.RunePools.TryGetValue(player, out var finish))
+            {
+                var earned = personal.Where(e => e.Kind == "POWER_GAINED").Sum(e =>
+                    Number(e, e.Payload.ContainsKey("generatedPower") ? "generatedPower" : e.Payload.ContainsKey("amount") ? "amount" : "power")
+                    + (e.Payload.GetValueOrDefault("generatedPowerByTrait") is IReadOnlyDictionary<string,int> traits ? traits.Values.Sum() : 0));
+                var spent = personal.Where(e => e.Kind == "COST_PAID").Sum(e =>
+                    Number(e, e.Payload.ContainsKey("totalPowerCost") ? "totalPowerCost" : "power"));
+                if (earned != 0 || spent != 0 || Power(start) != Power(finish))
+                    Check("power", earned - spent == Power(finish) - Power(start),
+                        $"{earned}-{spent}/{Power(finish)-Power(start)}");
+            }
+        }
+        foreach (var group in events.Where(e => e.Kind is "DAMAGE_APPLIED" or "POWER_MODIFIED_UNTIL_END_OF_TURN")
+            .GroupBy(e => (e.Kind, Id: Text(e,"targetObjectId"))))
+        {
+            var id = group.Key.Id;
+            if (id == null || !before.CardObjects.TryGetValue(id,out var old)
+                || !after.CardObjects.TryGetValue(id,out var next) || next.ObjectGeneration != old.ObjectGeneration) continue;
+            if (group.Key.Kind == "DAMAGE_APPLIED")
+            {
+                if (!Has("DAMAGE_REMOVED") && !Has("BATTLE_CLOSED") && !Has("TURN_END_CLEANUP_STARTED"))
+                    Check("damage", old.Damage + group.Sum(e => Number(e,"damage")) == next.Damage);
+            }
+            else if (!Has("POWER_MODIFIER_EXPIRED"))
+            {
+                var delta = group.Sum(e => Number(e,e.Payload.ContainsKey("appliedPowerDelta") ? "appliedPowerDelta" : "powerDelta"));
+                Check("might", next.UntilEndOfTurnPowerModifier - old.UntilEndOfTurnPowerModifier == delta,
+                    $"{delta}/{next.UntilEndOfTurnPowerModifier-old.UntilEndOfTurnPowerModifier}");
+            }
+        }
+    }
+
+    // Read visible Might from the previous public board, never the engine's
+    // assignment pool, calculated lethal thresholds or suggested target order.
+    private IReadOnlyDictionary<string, SnapshotDto>? views;
+    private static Dictionary<string,int> Might(IReadOnlyDictionary<string, SnapshotDto> snapshots)
+    {
+        var values = new Dictionary<string,int>();
+        foreach (var player in snapshots.Values.First().Players.Values)
+        {
+            var objects = JsonSerializer.SerializeToElement(player,JsonSerializerOptions.Web).GetProperty("objects");
+            foreach (var item in objects.EnumerateObject())
+                values[item.Name] = item.Value.GetProperty("effectivePower").GetInt32();
+        }
+        return values;
+    }
+
+    private readonly List<CombatDamageAssignmentDto> submitted = [];
+
+    private void Combat(GameCommand command, ResolutionResult result)
+    {
+        var previous = views;
+        views = result.Snapshots;
+        if (previous != null && command is AssignCombatDamageCommand { Assignments: { } assigned } damage)
+        {
+            var power = Might(previous);
+            var units = Participants(damage.BattlefieldId);
+            var side = units.Where(c => c.ControllerId == actor).ToArray();
+            var targets = units.Where(c => c.ControllerId != actor).ToArray();
+            var sum = side.Sum(c => Contribution(c, units, power));
+            Check("combat", assigned.Sum(a => a.Damage) == sum && assigned.All(a => a.Damage > 0
+                && side.Any(c => c.ObjectId == a.SourceObjectId) && targets.Any(c => c.ObjectId == a.TargetObjectId)),
+                $"{assigned.Sum(a => a.Damage)}/{sum}");
+            if (targets.Length > 1) Allocation(assigned, targets, power);
+            submitted.AddRange(assigned);
+        }
+        if (previous != null && command is DeclareBattleCommand declare && Has("BATTLE_CLEANUP_COMPLETED"))
+        {
+            // One unit per side: no separate allocation commands. Check both sides,
+            // including a missing damage event, unless a replacement changes the amount.
+            var units = Participants(declare.BattlefieldId);
+            var hits = events.Where(e => e.Kind == "DAMAGE_APPLIED" && Text(e, "combatRole") != null).ToArray();
+            if (units.Length == 2 && units[0].ControllerId != units[1].ControllerId
+                && !units.Any(ModifiedDamage) && !hits.Any(e => e.Payload.ContainsKey("preventedDamage")))
+            {
+                var power = Might(previous);
+                foreach (var unit in units)
+                {
+                    var expected = Contribution(unit, units, power);
+                    var given = hits.Where(e => Text(e, "sourceObjectId") == unit.ObjectId).ToArray();
+                    var other = units.Single(t => t != unit);
+                    Check("duelDamage", given.Sum(e => Number(e, "damage")) == expected
+                        && given.All(e => Text(e, "targetObjectId") == other.ObjectId),
+                        $"{given.Sum(e => Number(e, "damage"))}/{expected} {unit.CardNo}/{other.CardNo}");
+                }
+            }
+        }
+
+        foreach (var e in events.Where(e => e.Kind == "COMBAT_DAMAGE_ASSIGNED"))
+        {
+            // 467.2.c.1.a. Both players submit independently before damage is applied.
+            Check("assigned", e.Payload.GetValueOrDefault("assignments") is IEnumerable<CombatDamageAssignmentDto> both
+                && both.OrderBy(a => a.SourceObjectId).ThenBy(a => a.TargetObjectId).ThenBy(a => a.Damage)
+                    .SequenceEqual(submitted.OrderBy(a => a.SourceObjectId).ThenBy(a => a.TargetObjectId).ThenBy(a => a.Damage)));
+            submitted.Clear();
+        }
+        if (Has("BATTLE_CLOSED")) submitted.Clear();
+        if (!AtRest(after)) return;
+        var damaged = after.CardObjects.Values.Where(c => Unit(c) && c.Damage > 0
+            && after.ObjectLocations.GetValueOrDefault(c.ObjectId)?.Zone is "BASE" or "BATTLEFIELD").ToArray();
+        if (Has("BATTLE_CLEANUP_COMPLETED"))
+            Check("wipe", damaged.Length == 0);
+        if (damaged.Length == 0 || after.Status != MatchStatuses.InProgress) return;
+        var live = Might(result.Snapshots);
+        foreach (var c in damaged)
+            Check("lethal", c.Damage < live[c.ObjectId], $"{c.Damage}/{live[c.ObjectId]}");
+    }
+
+    private CardObjectState[] Participants(string field) => before.CardObjects.Values.Where(c => Unit(c)
+        && before.ObjectLocations.GetValueOrDefault(c.ObjectId)?.BattlefieldObjectId == field).ToArray();
+
+    // Printed restrictions affect contribution, not the Might needed to destroy a unit.
+    private int Contribution(CardObjectState unit, CardObjectState[] units, Dictionary<string, int> power)
+    {
+        if (unit.UntilEndOfTurnEffects.Contains("STUNNED") || unit.Tags.Contains("眩晕")) return 0;
+        var might = power[unit.ObjectId];
+        if (units.Any(t => t.ControllerId != unit.ControllerId && power[t.ObjectId] > might
+            && Printed(t).Contains("此处战力低于我的敌方单位无法造成战斗伤害"))) return 0;
+        var text = Printed(unit);
+        if (text.Contains("除非我所在的战场上受你控制的其他单位有且仅有一个"))
+            return units.Count(c => c.ControllerId == unit.ControllerId) == 2 ? might : 0;
+        if (text.Contains("除非此处有一件友方装备，否则我无法造成战斗伤害"))
+            return before.CardObjects.Values.Any(t => !t.IsFaceDown && t.ControllerId == unit.ControllerId
+                && t.Tags.Contains("CARD_TYPE:EQUIPMENT") && before.ObjectLocations.GetValueOrDefault(t.ObjectId)
+                    ?.BattlefieldObjectId == before.ObjectLocations[unit.ObjectId].BattlefieldObjectId) ? might : 0;
+        return text.Contains("我无法造成战斗伤害") ? 0 : might;
+    }
+
+    private bool ModifiedDamage(CardObjectState unit) =>
+        unit.UntilEndOfTurnEffects.Any(t => t.Contains("PREVENT") || t.Contains("IMMUNE") || t.Contains("DOUBLE"))
+        || Printed(unit).Contains("抵挡") || Printed(unit).Contains("免疫伤害");
+
+    private void Allocation(IReadOnlyList<CombatDamageAssignmentDto> assigned, CardObjectState[] targets,
+        Dictionary<string,int> power)
+    {
+        // CN 467.2.c.5 and .10 change the lethal threshold, not the attacker's pool.
+        if (targets.Any(ModifiedDamage)) return;
+        int Need(CardObjectState c) => Math.Max(1, power[c.ObjectId] - c.Damage);
+        int Given(CardObjectState c) => assigned.Where(a => a.TargetObjectId == c.ObjectId).Sum(a => a.Damage);
+        Check("lethalOrder", targets.Count(c => Given(c) > 0 && Given(c) < Need(c)) <= 1
+            && (!targets.Any(c => Given(c) > Need(c)) || targets.All(c => Given(c) >= Need(c))));
+        bool Front(CardObjectState c) => c.Tags.Contains("壁垒");
+        bool Rear(CardObjectState c) => c.Tags.Contains("后排");
+        foreach (var c in targets)
+        {
+            var others = targets.Where(t => t != c).ToArray();
+            var first = Given(c) >= Need(c) || others.Where(t => !Front(t)).All(t => Given(t) == 0);
+            var last = Given(c) == 0 || others.Where(t => !Rear(t)).All(t => Given(t) >= Need(t));
+            if (Front(c) && Rear(c)) Check("bothRanks", first || last);
+            else if (Front(c)) Check("front", first);
+            else if (Rear(c)) Check("rear", last);
+        }
+    }
+}
