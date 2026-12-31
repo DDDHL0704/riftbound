@@ -19,13 +19,14 @@ public sealed class BattlefieldWalkChecks
         Steps++;
         Games = game;
         var state = result.State;
-        if (state.Status == MatchStatuses.InProgress
-            && state.TimingState is TimingStates.NeutralOpen or TimingStates.SpellDuelOpen
+        if (state.TimingState is TimingStates.NeutralOpen or TimingStates.SpellDuelOpen
             && !CoreRuleEngine.IsChainUnfinished(state))
         {
-            OpenChecks++;
+            // Walks start from real decks. Once settled, no field is exempt.
+            var settled = !state.SpellDuelState.IsActive && !state.BattleState.IsActive && state.PendingBattleResult is null;
+            if (settled) OpenChecks++;
             foreach (var field in state.BattlefieldStates.Values)
-                if (field.ControllerId is { } owner && !BattlefieldContestRules.IsFoughtOver(state, field.BattlefieldObjectId))
+                if (field.ControllerId is { } owner && (settled || !BattlefieldContestRules.IsFoughtOver(state, field.BattlefieldObjectId)))
                     Assert.True(field.OccupantControllerIds.Contains(owner),
                         $"Game {game} step {Steps} {command.CmdType}: empty controlled field {field.BattlefieldObjectId}");
         }

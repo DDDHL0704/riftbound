@@ -29136,9 +29136,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         DiscardedHandCardThisTurnEffectPrefix, GainedExperienceThisTurnEffectPrefix,
         BattlefieldFriendlySpellDrawUsedEffectPrefix, BattlefieldFirstEntryUsePrefix, BattlefieldPermanentPlayUsePrefix,
         FirstConquestUsePrefix, BattlefieldTaskMarkers.ScoreGainedThisTurnPrefix,
-        // Expiry is still this turn (317.2). A completed contest must not
-        // restart during the final 323.11–12 check before PassTurn.
-        BattlefieldTaskMarkers.SpellDuelCompletedPrefix, BattlefieldTaskMarkers.BattleSkippedPrefix,
+        // A skipped combat stays skipped through the last 323.11–12 check
+        // of this turn. Ordinary duel completion still expires under 317.2.
+        BattlefieldTaskMarkers.BattleSkippedPrefix,
         P4ActivatedAbilityCatalog.AzirSwiftSwapUsedThisTurnEffectPrefix, "TARGETED_ENEMY_UNIT_THIS_TURN:",
         "EQUIPMENT_ABILITY_PLAYED:", "DRAVEN_FIRST_BATTLE_WIN:", "UNIT_EVENT_ONCE:", "DEATH_OBSERVER_ONCE:"
     ];

@@ -14,15 +14,16 @@ public sealed partial class CoreRuleEngine
             && !IsChainUnfinished(result.State))
         {
             var state = result.State;
-            // A field may have emptied several commands ago during a chain. In
-            // open play only a newly vacated field needs cleanup, so an imported
-            // test position with an already empty controlled field stays intact.
-            var closed = IsChainUnfinished(before);
+            // Only a prearranged test position can already lack a guard in
+            // settled play. A chain can end several commands before combat does.
+            var settled = before.TimingState is TimingStates.NeutralOpen or TimingStates.SpellDuelOpen
+                && !IsChainUnfinished(before) && !before.SpellDuelState.IsActive
+                && !before.BattleState.IsActive && before.PendingBattleResult is null;
             var lost = state.BattlefieldStates.Values.Where(field => field.ControllerId is { } controller
                 && !field.OccupantControllerIds.Contains(controller)
                 && !BattlefieldContestRules.IsFoughtOver(state, field.BattlefieldObjectId)
-                && (closed || before.BattlefieldStates.GetValueOrDefault(field.BattlefieldObjectId)
-                    ?.OccupantControllerIds.Contains(controller) == true))
+                && !(settled && before.BattlefieldStates.TryGetValue(field.BattlefieldObjectId, out var prior)
+                    && prior.ControllerId == controller && !prior.OccupantControllerIds.Contains(controller)))
                 .OrderBy(field => field.BattlefieldObjectId, StringComparer.Ordinal).ToArray();
             if (lost.Length == 0) break;
 

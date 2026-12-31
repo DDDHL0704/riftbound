@@ -35,6 +35,84 @@ public sealed class BattlefieldCleanupTests
         return losses[^1].Sequence;
     }
 
+    private static async Task<Driver> AmbushMinefieldAtEndStep(string defender)
+    {
+        var state = Place(Create("SFD·212/221"), "BF", "P2", "BATTLEFIELD", "BF");
+        state = Put(state, "DEFENDER", defender, "P2", "BATTLEFIELD", "BF");
+        state = Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "ANNIE", "OGS·017/024", "P1", "LEGEND");
+        state = Put(state, "RENGAR", "UNL-120/219", "P1", "HAND");
+        state = Put(state, "BACK", "OGN·104/298", "P2", "HAND");
+        state = Put(state, "RUNE", "UNL-R04", "P2", "RUNE_DECK");
+        var game = new Driver(state with { PlayerScores = new Dictionary<string, int> { ["P1"] = 0, ["P2"] = 7 } });
+        await game.Act("P1", new EndTurnCommand());
+        Assert.Equal("ANNIE", Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.Act("P1", new PlayCardCommand("RENGAR", "UNL-120/219", [], Destination: "BATTLEFIELD:BF"));
+        await DuelBecomesBattleTests.Settle(game);
+        Assert.Equal(MatchPhases.TurnEnd, game.State.Phase);
+        Assert.Equal("BF", game.State.BattleState.BattlefieldObjectId);
+        await DuelBecomesBattleTests.PassTheFocus(game);
+        await game.Act("P1", new DeclareBattleCommand("BF", ["RENGAR"], ["DEFENDER"], ["COMBAT_ASSIGNMENT"]));
+        return game;
+    }
+
+    private static async Task ReturnOtherGuard(Driver game)
+    {
+        await DuelBecomesBattleTests.Until(game, () => game.State.PriorityPlayerId == "P2");
+        await game.Act("P2", new PlayCardCommand("BACK", "OGN·104/298", ["ENEMY"]));
+        await game.Top();
+        Assert.Contains("ENEMY", game.State.PlayerZones["P2"].Hand);
+        Assert.Equal("P2", game.State.BattlefieldStates["OTHER"].ControllerId);
+        Assert.NotNull(game.State.PendingBattleResult);
+        Assert.Single(game.State.StackItems);
+    }
+
+    // CN 309.2, 317.2.f, 323.5, 468.5–7: the final battle continuation
+    // starts with an empty chain. Losing OTHER must precede P2's 315.2.b.2 Hold.
+    private static async Task FinishMinefieldWithoutEmptyHold(Driver game)
+    {
+        Assert.Equal("CONTROL_TRIGGERS", game.State.PendingBattleResult!.Stage);
+        Assert.Equal("BF", Assert.Single(game.State.StackItems).SourceObjectId);
+        Assert.Equal("P1", game.State.BattlefieldStates["BF"].ControllerId);
+        var milled = game.State.PlayerZones["P1"].MainDeck.Take(2).ToArray();
+        await game.Top();
+        Assert.Equal(milled, game.State.PlayerZones["P1"].Graveyard);
+        Assert.Null(game.State.PendingBattleResult);
+        Assert.Null(game.State.BattlefieldStates["OTHER"].ControllerId);
+        var lost = Assert.Single(game.Events(), e => e.Event.Kind == "BATTLEFIELD_CONTROL_LOST");
+        Assert.Equal("OTHER", lost.Event.Payload["battlefieldObjectId"]);
+        Assert.Equal("P2", lost.Event.Payload["previousControllerId"]);
+        Assert.True(lost.Sequence < Sequence(game, "TURN_PLAYER_ADVANCED"));
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "BATTLEFIELD_HELD");
+        Assert.Equal((MatchStatuses.InProgress, "P2", MatchPhases.Main),
+            (game.State.Status, game.State.TurnPlayerId, game.State.Phase));
+        Assert.Equal((1, 7), (game.State.PlayerScores["P1"], game.State.PlayerScores["P2"]));
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task LastGuardReturnedDuringMinefieldConquestCannotWinByHoldingAnEmptyField()
+    {
+        var game = await AmbushMinefieldAtEndStep("OGN·210/298");
+        Assert.Equal("BF", Assert.Single(game.State.StackItems).SourceObjectId);
+        await ReturnOtherGuard(game);
+        await FinishMinefieldWithoutEmptyHold(game);
+    }
+
+    [Fact]
+    public async Task LastGuardReturnedDuringBattleCleanupStaysGoneThroughLastBreathAndConquest()
+    {
+        var game = await AmbushMinefieldAtEndStep("OGN·096/298");
+        Assert.Equal("CLEANUP_TRIGGERS", game.State.PendingBattleResult!.Stage);
+        Assert.Equal("DEFENDER", Assert.Single(game.State.StackItems).SourceObjectId);
+        await ReturnOtherGuard(game);
+        var draw = game.State.PlayerZones["P2"].MainDeck[0];
+        await game.Top();
+        Assert.Contains(draw, game.State.PlayerZones["P2"].Hand);
+        Assert.True(Sequence(game, "UNIT_RETURNED_TO_HAND") < Sequence(game, "BATTLE_RESULT_DETERMINED"));
+        await FinishMinefieldWithoutEmptyHold(game);
+    }
+
     // CN 319–323, 323.5–6.a: an Ephemeral guard dies before Hold, even if
     // resolving that skill and scoring would otherwise be in the same command.
     [Fact]
