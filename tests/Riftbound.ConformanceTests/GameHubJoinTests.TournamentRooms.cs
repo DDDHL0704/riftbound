@@ -59,6 +59,14 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(ErrorCodes.UnsupportedCommand, seed.Code);
         Assert.Equal(MatchModes.Tournament, session.SnapshotFor(player).Mode);
         Assert.Equal(run.Deck.MainDeck, session.SnapshotFor(player).QueuedDeck!.MainDeck);
+        if (!bestOfThree)
+        {
+            AssertOpeningDeck(session.SnapshotFor(player), run.Deck, run.Reserve);
+            Assert.Equal("READY", session.SnapshotFor(player).OpeningSetup!.Stage);
+            var recovered = await RecoverTournamentRoom(run, journal);
+            AssertOpeningDeck(recovered.SnapshotFor(opponent), run.Deck, run.Reserve);
+            Assert.Null(MatchReplayRedactor.BuildSpectatorFrame(journal.Entries[^1]).SpectatorSnapshot.OpeningSetup);
+        }
         var spectator = ResolutionResult.BuildSpectatorSnapshot(journal.Entries[^1].AuthoritativeState);
         Assert.Null(spectator.QueuedDeck);
         Assert.Null(spectator.OpeningSetup?.OwnDeck);
