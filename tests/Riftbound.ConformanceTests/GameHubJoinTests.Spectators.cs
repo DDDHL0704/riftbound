@@ -258,8 +258,10 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(watch.Frame.Snapshot!.Tick, (await fixture.Sessions.GetOrCreateAsync(id, default)).SnapshotFor("alice").Tick);
     }
 
-    [Fact]
-    public async Task LeavingAnAdminClosedRoomRemovesBothGroupsAndAllowsSpectating()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LeavingAnAdminClosedRoomRemovesBothGroupsAndAllowsSpectating(bool connectionOnly)
     {
         var fixture = new SocialLobbyFixture(recoveryEnabled: true);
         fixture.EnableSpectators();
@@ -271,7 +273,8 @@ public sealed partial class GameHubJoinTests
         Assert.True((await admin.AdminEndMatch(closed)).Accepted);
         Assert.False(fixture.Connections.IsConnectionInRoom("carol", closed));
 
-        await viewer.LeaveRoom();
+        if (connectionOnly) await viewer.LeaveRoomConnection();
+        else await viewer.LeaveRoom();
         Assert.Contains(("carol", "room:" + closed), groups.Removed);
         Assert.Contains(("carol", GameHub.PlayerGroup(closed, "carol")), groups.Removed);
         var watch = FrameData(await viewer.JoinSpectator(live, new()));

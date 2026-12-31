@@ -969,7 +969,12 @@ public sealed partial class GameHub(
         if (rankedIdle) await socialLobby.ApplyMatchmakingAsync(new(MatchmakingStates.Idle, handle), true, null);
     }
 
-    public async Task LeaveRoom()
+    public Task LeaveRoom() => LeaveCurrentRoomAsync(closeWaitingRoom: true);
+
+    // Cancelling a return to the table must not close a waiting room hosted in another tab.
+    public Task LeaveRoomConnection() => LeaveCurrentRoomAsync(closeWaitingRoom: false);
+
+    private async Task LeaveCurrentRoomAsync(bool closeWaitingRoom)
     {
         if (!Context.Items.TryGetValue(JoinedRoomItemKey, out var joined) || joined is not RoomMembership room
             || !IsCurrentConnectionAuthenticated(out var playerId) || playerId != room.PlayerId)
@@ -986,7 +991,10 @@ public sealed partial class GameHub(
                 await RemoveRoomGroups();
                 return;
             }
-            await LeavePreviousRoomAsync(room.RoomId, playerId, sends, leaving: true);
+            if (closeWaitingRoom)
+                await LeavePreviousRoomAsync(room.RoomId, playerId, sends, leaving: true);
+            else
+                await DetachRoomConnectionAsync(room.RoomId, sends, refresh: true);
         }
         catch (Exception exception) when (exception is MatchSessionException or ArgumentException
             or InvalidOperationException or System.Data.Common.DbException)
@@ -1047,18 +1055,21 @@ public sealed partial class GameHub(
                 await Groups.RemoveFromGroupAsync(connectionId, RoomGroup(currentRoomId));
                 await Groups.RemoveFromGroupAsync(connectionId, PlayerGroup(currentRoomId, playerId));
             }
+            if (callerIsInRoom) await RemoveRoomGroups();
         }
         else if (callerIsInRoom)
-        {
-            playerConnections?.LeaveRoom(Context.ConnectionId, currentRoomId);
-        }
+            await DetachRoomConnectionAsync(currentRoomId, sends, refresh: leaving);
+    }
 
-        if (callerIsInRoom) await RemoveRoomGroups();
-        if (!removed && callerIsInRoom && AccountHandle is { } handle && socialLobby is not null)
+    private async Task DetachRoomConnectionAsync(string roomId, ClientSends sends, bool refresh)
+    {
+        playerConnections?.LeaveRoom(Context.ConnectionId, roomId);
+        await RemoveRoomGroups();
+        if (AccountHandle is { } handle && socialLobby is not null)
         {
             using var entry = await EnterSocialLobbyAsync();
-            socialLobby.ClearRoomIfMatches(handle, Context.ConnectionId, currentRoomId);
-            if (leaving) socialLobby.Refresh(handle, Clients, sends);
+            socialLobby.ClearRoomIfMatches(handle, Context.ConnectionId, roomId);
+            if (refresh) socialLobby.Refresh(handle, Clients, sends);
         }
     }
 
