@@ -2597,7 +2597,7 @@ def paid_equipment_theft_route(card: dict, clause: dict, sources: Sources) -> di
             'StampNewTriggerQueueTimes(state, collected)', 'RecordCardPlayHistory(state, collected)']),
         ('CoreRuleEngine.TriggerHandoff.cs', 'PublishPendingTriggers', [
             'state.PendingEffectPlay is not null', 'OnlyUnconfirmableTemperedCompanion(state, pending)',
-            'AreDistinctCommandTriggers(pending) || unconfirmableCompanion']),
+            'AreDistinctCommandTriggers(state, pending) || unconfirmableCompanion']),
         ('CoreRuleEngine.TriggerHandoff.cs', 'OnlyUnconfirmableTemperedCompanion', [
             'pending.Count != 2', 't.PermanentPlayStackItemId is not null',
             'ValidPermanentPlayCompanion(state, tempered, item, deferred.EnqueuedAtTick)',

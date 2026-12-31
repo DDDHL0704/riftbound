@@ -182,7 +182,8 @@ public sealed partial class CoreRuleEngine
                 // order they complete; a countered card was never played. The
                 // completed-play guard also prevents a second observation.
                 var playedCount = resolved.Count(play => play.PlayerId == entry.PlayerId);
-                if (playedCount == 1) observers.AddRange(observation.FirstCardObservers);
+                UnitEventObservation BindPlay(UnitEventObservation observer) => observer with { PlayedCardPlayId = entry.PlayId };
+                if (playedCount == 1) observers.AddRange(observation.FirstCardObservers.Select(BindPlay));
                 if (PrintedManaCost(entry.CardNo) is { } mana && result.State.Status == MatchStatuses.InProgress)
                 {
                     foreach (var (observer, ordinal) in observation.HighCostObservers.Select((value, ordinal) => (value, ordinal)))
@@ -209,20 +210,20 @@ public sealed partial class CoreRuleEngine
                 {
                     cardPlayObservers.AddRange(observation.CardPlayObservers.Where(observer =>
                         observer.Context.Timing == UnitEventTimings.PrintedPowerCardPlayed)
-                        .Select(observer => observer with { PlayedCardPlayId = entry.PlayId }));
+                        .Select(BindPlay));
                     // CN 420.4: this observes completion, including effect plays,
                     // and never a countered spell's earlier confirmation.
                     if ((entry.Types & 4) != 0 && entry.PlayerId != before.TurnPlayerId
                         && result.State.TurnNumber == before.TurnNumber)
                         cardPlayObservers.AddRange(observation.CardPlayObservers.Where(observer =>
                             observer.Context.Timing == UnitEventTimings.OpponentTurnSpellPlayed)
-                            .Select(observer => observer with { PlayedCardPlayId = entry.PlayId }));
+                            .Select(BindPlay));
                     // CN 420.4.b: a condition about another card checks confirmations.
                     var hasOtherCard = finalized.Any(play => play.PlayerId == entry.PlayerId
                         && play.Source.ObjectId != entry.Source.ObjectId);
                     cardPlayObservers.AddRange(observation.CardPlayObservers.Where(observer =>
                         observer.Context.Timing == "SECOND_CARD_PLAYED" ? playedCount == 2
-                            : observer.Context.Timing == "PLAY_AFTER_ANOTHER_CARD" && hasOtherCard));
+                            : observer.Context.Timing == "PLAY_AFTER_ANOTHER_CARD" && hasOtherCard).Select(BindPlay));
                     foreach (var (observer, ordinal) in observation.Observers.Select((value, ordinal) => (value, ordinal)))
                     {
                         if (observer.Effect == OutsideHandPlayObserverEffect && !CompletedPlayFromOutsideHand(confirmed, entry)
@@ -250,11 +251,15 @@ public sealed partial class CoreRuleEngine
                     && Equals(ev.Payload.GetValueOrDefault("destinationZone"), "BATTLEFIELD")
                     && ev.Payload.GetValueOrDefault("playerId") is string player && result.State.Seats.ContainsKey(player))
                     effects = AddUntilEndOfTurnEffect(effects, PlayedPermanentToBattlefieldPrefix + player);
+        ObjectBinding? Permanent(UnitEventObservation observer)
+            => resolved.FirstOrDefault(play => play.PlayId == observer.PlayedCardPlayId && (play.Types & 3) != 0)?.Source;
+
         foreach (var (observer, index) in observers.DistinctBy(o => (o.Source, o.Context.SourceGeneration, o.Context.CardNo, o.Context.Origin))
             .Select((o, i) => (o, i))) {
             var captured = observer with { Context = observer.Context with {
                 SourceGeneration = EnteredGeneration(before, observer.Source, observer.Context.SourceGeneration) } };
-            var trigger = UnitEventTrigger(captured, result.State.Tick, index, "FIRST_CARD_PLAYED");
+            var trigger = UnitEventTrigger(captured, result.State.Tick, index, "FIRST_CARD_PLAYED")
+                with { ObservedPermanent = Permanent(observer) };
             queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
         }
         foreach (var (observer, index) in cardPlayObservers
@@ -262,7 +267,8 @@ public sealed partial class CoreRuleEngine
             .Select((o, i) => (o, i))) {
             var captured = observer with { Context = observer.Context with {
                 SourceGeneration = EnteredGeneration(before, observer.Source, observer.Context.SourceGeneration) } };
-            var trigger = UnitEventTrigger(captured, result.State.Tick, observers.Count + index, "CARD_PLAY_COMPLETED");
+            var trigger = UnitEventTrigger(captured, result.State.Tick, observers.Count + index, "CARD_PLAY_COMPLETED")
+                with { ObservedPermanent = Permanent(observer) };
             queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
         }
         var next = result.State with { CardPlays = nextHistory, TriggerQueue = queue, UntilEndOfTurnEffects = effects };

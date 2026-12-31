@@ -2223,7 +2223,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         IReadOnlyList<TriggerQueueItemState> orderedTriggers)
     {
         var legalBlocks = BuildLegalResolutionTriggerControllerBlocks(state);
-        var submittedBlocks = BuildTriggerControllerBlocks(orderedTriggers);
+        var submittedBlocks = BuildTriggerControllerBlocks(state, orderedTriggers);
         if (legalBlocks.Count != submittedBlocks.Count)
         {
             return false;
@@ -2257,7 +2257,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static IReadOnlyList<TriggerControllerBlock> BuildApnapTriggerControllerBlocks(MatchState state)
     {
-        return state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, Instruction: TriggerInstructionOrder(t)))
+        return state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, Instruction: TriggerInstructionOrder(state, t)))
             .OrderBy(g => g.Key.EnqueuedAtTick)
             .ThenBy(g => g.Key.BeforeDeckSlotId is { } id ? state.StackItems.TakeWhile(s => s.StackItemId != id).Count() : int.MaxValue)
             .ThenBy(g => g.Key.Instruction)
@@ -2326,7 +2326,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     }
 
     private static IReadOnlyList<TriggerControllerBlock> BuildTriggerControllerBlocks(
-        IReadOnlyList<TriggerQueueItemState> triggerQueue)
+        MatchState state, IReadOnlyList<TriggerQueueItemState> triggerQueue)
     {
         var blocks = new List<TriggerControllerBlock>();
         foreach (var trigger in triggerQueue)
@@ -2335,7 +2335,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             if (last is not null
                 && string.Equals(last.ControllerId, trigger.ControllerId, StringComparison.Ordinal)
                 && last.BeforeDeckSlotId == trigger.BeforeDeckSlotId
-                && last.EnqueuedAtTick == trigger.EnqueuedAtTick && last.InstructionOrder == TriggerInstructionOrder(trigger))
+                && last.EnqueuedAtTick == trigger.EnqueuedAtTick && last.InstructionOrder == TriggerInstructionOrder(state, trigger))
             {
                 blocks[^1] = last with
                 {
@@ -2345,7 +2345,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }
 
             blocks.Add(new TriggerControllerBlock(trigger.ControllerId, [trigger.TriggerId], trigger.EnqueuedAtTick,
-                TriggerInstructionOrder(trigger), trigger.BeforeDeckSlotId));
+                TriggerInstructionOrder(state, trigger), trigger.BeforeDeckSlotId));
         }
 
         return blocks;

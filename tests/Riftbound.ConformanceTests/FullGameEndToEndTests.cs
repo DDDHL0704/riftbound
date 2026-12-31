@@ -25712,7 +25712,9 @@ public sealed partial class FullGameEndToEndTests
                             Assert.Equal(new UnitEventAbilitySpec("FRIENDLY_UNIT_PLAYED", "MIGHT_SELF", 1,
                                 RequiresPlayedUnitToken: true), behavior.UnitEventAbility);
                             Assert.Empty(item.TargetObjectIds); Assert.Null(item.TargetGenerations); Assert.Null(item.TriggerCost);
-                            Assert.Null(unitEvent.Other); Assert.Null(unitEvent.Here); Assert.Null(unitEvent.Mode);
+                            Assert.NotNull(unitEvent.Other);
+                            Assert.NotNull(unitEvent.Other.TokenFactoryCardNo);
+                            Assert.Null(unitEvent.Here); Assert.Null(unitEvent.Mode);
                             Assert.True(CoreRuleEngine.ValidUnitEvent(result.State, unitEvent, item.EffectKind,
                                 item.SourceObjectId, item.CardNo, item.ControllerId));
                         }

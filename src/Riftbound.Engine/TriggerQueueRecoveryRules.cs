@@ -30,7 +30,7 @@ internal static class TriggerQueueRecoveryRules
     internal static bool ValidControllerOrderConfirmations(MatchState state)
     {
         if (!state.TriggerQueue.Any(t => t.ControllerOrderConfirmed)) return true;
-        var choices = state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, t.ControllerId, Instruction: CoreRuleEngine.TriggerInstructionOrder(t)))
+        var choices = state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, t.ControllerId, Instruction: CoreRuleEngine.TriggerInstructionOrder(state, t)))
             .Where(group => group.Count() > 1).Select(group => group.Key.ControllerId).Distinct(StringComparer.Ordinal).ToHashSet();
         var confirmed = state.TriggerQueue.Where(t => t.ControllerOrderConfirmed)
             .Select(t => t.ControllerId).Distinct(StringComparer.Ordinal).ToHashSet();

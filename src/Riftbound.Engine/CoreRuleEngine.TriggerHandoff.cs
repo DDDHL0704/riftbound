@@ -123,6 +123,23 @@ public sealed partial class CoreRuleEngine
         return stack.ToArray();
     }
 
+    // CN 383.3.b.1：横置不了的来源仍走通常的放弃流程，但它不能单独造成排序问题。
+    private static bool HasConfirmableOrderChoice(MatchState state, TriggerQueueItemState[] pending,
+        IReadOnlyList<TriggerControllerBlock> blocks)
+    {
+        var byId = pending.ToDictionary(t => t.TriggerId);
+        bool CanConfirm(TriggerQueueItemState trigger)
+        {
+            if (CompanionPlayedUnit(trigger) is null) return true;
+            if (trigger.EffectKind == HighCostPlayEffect)
+                return CanPayHighCostExhaustion(state, BuildStackItemForOrderedTrigger(state, trigger));
+            if (trigger.UnitEvent is not { } context || SelectedUnitEventSpec(context)?.LeadingSourceExhaust != true)
+                return true;
+            return TriggerCostChoices(state, BuildStackItemForOrderedTrigger(state, trigger)).Length != 0;
+        }
+        return blocks.Any(b => b.TriggerIds.Count > 1 && b.TriggerIds.Count(id => CanConfirm(byId[id])) > 1);
+    }
+
     private static ResolutionResult PublishPendingTriggers(ResolutionResult result)
     {
         // 自动步骤也可能回收。普通命令在衍生物消失前已取走来源，这里只消费尚未处理的事件。
@@ -159,15 +176,15 @@ public sealed partial class CoreRuleEngine
         var events = result.Events.ToList();
         var unconfirmableCompanion = OnlyUnconfirmableTemperedCompanion(state, pending);
         // CN 383.3.d.1: the order between controllers is fixed. Only a choice within a block needs a prompt.
-        var chronological = pending.Length == 1 || AreDistinctCommandTriggers(pending) || unconfirmableCompanion;
+        var chronological = pending.Length == 1 || AreDistinctCommandTriggers(state, pending) || unconfirmableCompanion;
         var blocks = chronological ? null : BuildApnapTriggerControllerBlocks(state with { TriggerQueue = pending });
-        if (blocks is null || blocks.Count == pending.Length)
+        if (blocks is null || blocks.Count == pending.Length || !HasConfirmableOrderChoice(state, pending, blocks))
         {
-            var admitted = pending.OrderBy(t => t.EnqueuedAtTick).ThenBy(TriggerInstructionOrder).ToArray();
+            var admitted = pending.OrderBy(t => t.EnqueuedAtTick).ThenBy(t => TriggerInstructionOrder(state, t)).ToArray();
             if (blocks is not null)
             {
                 var byId = pending.ToDictionary(t => t.TriggerId);
-                admitted = blocks.Select(b => byId[b.TriggerIds[0]]).ToArray();
+                admitted = blocks.SelectMany(b => b.TriggerIds).Select(id => byId[id]).ToArray();
             }
             var items = admitted.Select(t => BuildStackItemForOrderedTrigger(state, t)).ToArray();
             var stack = StackWithOrderedTriggers(state, admitted, items);

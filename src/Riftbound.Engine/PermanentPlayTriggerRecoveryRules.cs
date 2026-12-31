@@ -87,10 +87,10 @@ internal static class PermanentPlayTriggerRecoveryRules
     internal static bool ValidQueued(MatchState state, TriggerQueueItemState trigger)
     {
         if (trigger.PermanentPlayStackItemId is not { } id)
-            return !trigger.TriggerId.StartsWith("permanent-play-order-", StringComparison.Ordinal);
+            return !trigger.TriggerId.StartsWith(StackObjectRules.PermanentPlayOrderPrefix, StringComparison.Ordinal);
         var item = state.StackItems.FirstOrDefault(i => i.StackItemId == id);
         return item is { SourceConfirmed: true, UnitPlayMight: null } && state.StackItems.Count(i => i.StackItemId == id) == 1
-            && trigger.TriggerId == "permanent-play-order-" + id && trigger.SourceObjectId == item.SourceObjectId
+            && trigger.TriggerId == StackObjectRules.PermanentPlayOrderPrefix + id && trigger.SourceObjectId == item.SourceObjectId
             && trigger.ControllerId == item.ControllerId && trigger.EffectKind == item.EffectKind
             && trigger.SourceCardNo == item.CardNo && trigger.UnitPlayMight is null && Valid(state, item)
             && state.TriggerQueue.Any(companion => companion.TriggeredByEventKind == trigger.TriggeredByEventKind

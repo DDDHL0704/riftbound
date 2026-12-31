@@ -88,6 +88,7 @@ public sealed partial class CoreRuleEngine
                     effect, StandbyObserverEventKind(effect))
                 {
                     SourceCardNo = context.CardNo,
+                    ObservedPermanent = PlayedPermanent(result.State, ev),
                     StandbyObserver = context
                 };
                 queue.Add(trigger);

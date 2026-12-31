@@ -183,6 +183,9 @@ public sealed class LilliaTokenPlayTriggerTests
         var game = new Driver(initial);
         await PlayFaerie(game);
         var skill = Assert.Single(game.State.StackItems);
+        var faerie = Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == P6TokenFactoryCatalog.FaerieTokenCardNo);
+        Assert.Equal(new ObjectBinding(faerie.ObjectId, faerie.ObjectGeneration), skill.UnitEvent!.Other!.Binding);
+        await game.ColdCheckpoint();
         await game.Act("P1", new PlayCardCommand("RETURN", "OGN·104/298", ["UNIT"]));
         await game.Top();
         Assert.Contains("UNIT", game.State.PlayerZones["P1"].Hand);

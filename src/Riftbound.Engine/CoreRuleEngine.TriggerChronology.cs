@@ -88,9 +88,31 @@ public sealed partial class CoreRuleEngine
     // Combat deaths occur before the later result-determination instruction
     // (CN 467.3, 468.1, 468.3). Sharing a command tick does not make them
     // simultaneous. Within either instruction the ordinary APNAP rule applies.
-    internal static int TriggerInstructionOrder(TriggerQueueItemState trigger)
-        => trigger.InstructionOrder ?? (trigger.TriggeredByEventKind == StandardMovementExhaustionCostEvent ? -1
-            : trigger.TriggeredByEventKind == "BATTLE_RESULT_DETERMINED" ? 1 : 0);
+    internal static int TriggerInstructionOrder(MatchState state, TriggerQueueItemState trigger)
+    {
+        if (trigger.InstructionOrder is { } order) return order;
+        if (trigger.TriggeredByEventKind == StandardMovementExhaustionCostEvent) return -1;
+        if (trigger.TriggeredByEventKind == "BATTLE_RESULT_DETERMINED") return 1;
+
+        // CN 337.1.b：一次命令可先打出费用中的牌，再打出原牌。按实际完成次序分组，末组沿用 0。
+        var plays = state.CardPlays.Resolved;
+        var unit = CompanionPlayedUnit(trigger);
+        if (trigger.EnqueuedAtTick is not { } tick) return 0;
+        var position = 0;
+        for (var i = plays.Count - 1; i >= 0; i--)
+        {
+            var play = plays[i];
+            if (play.Tick < tick) break;
+            if (play.Tick > tick) continue;
+            if ((play.Types & 3) == 0) continue;
+            if (trigger.PermanentPlayStackItemId == play.PlayId || unit == play.Source
+                || unit is null && trigger.TriggeredByEventKind is ("UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD"
+                    or "EQUIPMENT_PLAYED_TO_BASE" or "EQUIPMENT_PLAYED_TO_BATTLEFIELD") && trigger.SourceObjectId == play.Source.ObjectId)
+                return position;
+            position--;
+        }
+        return 0;
+    }
 
     internal const int SpellPlayedMoment = 1, SpellCleanupMoment = 2;
 
@@ -172,7 +194,7 @@ public sealed partial class CoreRuleEngine
             && Added(before.Finalized, after.Finalized).Length == 0;
     }
 
-    private static bool AreDistinctCommandTriggers(IReadOnlyList<TriggerQueueItemState> triggers)
+    private static bool AreDistinctCommandTriggers(MatchState state, IReadOnlyList<TriggerQueueItemState> triggers)
         => triggers.All(t => t.EnqueuedAtTick is not null)
-            && triggers.Select(t => (t.EnqueuedAtTick, Instruction: TriggerInstructionOrder(t))).Distinct().Count() == triggers.Count;
+            && triggers.Select(t => (t.EnqueuedAtTick, Instruction: TriggerInstructionOrder(state, t))).Distinct().Count() == triggers.Count;
 }
