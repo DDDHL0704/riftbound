@@ -10,6 +10,39 @@ public sealed class DiscardHistoryOpeningTests
 {
     private const string Soul = "OGN·019/298", Ram = "SFD·012/221", Grenade = "OGN·006/298", One = "OGN·003/298";
 
+    [Fact]
+    public async Task RewindTimelineDiscardsThenDrawsStartingWithTheSecondSeatOnItsTurn()
+    {
+        const string rewind = "OGN·201/298";
+        var game = await Game.Start("rewind-order", "OGN·297/298", "OGN·294/298",
+            p2Roles: ("OGN·263/298", "OGN·121/298"), p2MainCards: [rewind, rewind, rewind],
+            seed: Game.EarlyPairsSeed);
+        await game.Act("P1", new EndTurnCommand());
+        IEnumerable<string> Sources() => game.State.PlayerZones["P2"].Hand.Where(id => game.State.CardObjects[id].CardNo == rewind);
+        CardObjectState[] Runes() => game.State.PlayerZones["P2"].Base.Select(id => game.State.CardObjects[id])
+            .Where(c => !c.IsExhausted && c.Tags.Contains(CardObjectTags.RuneCard)).ToArray();
+        bool Purple(CardObjectState c) => c.Tags.Contains("COLOR:purple", StringComparer.OrdinalIgnoreCase);
+        for (var turn = 1; turn < 6 && (!Sources().Any() || Runes().Length < 4 || !Runes().Any(Purple)); turn++)
+        {
+            await game.Act("P2", new EndTurnCommand());
+            await game.Act("P1", new EndTurnCommand());
+        }
+
+        var runes = Runes();
+        var power = runes.First(Purple);
+        var taps = runes.Where(r => r != power).Take(3).Select(r => "TAP_RUNE:" + r.ObjectId);
+        await game.Act("P2", new PlayCardCommand(Sources().First(), rewind, [],
+            OptionalCosts: [.. taps, "RECYCLE_RUNE:" + power.ObjectId]));
+        await game.RestoreFromJournal();
+        var start = game.Events.Count();
+        await game.PassResponses();
+        var actions = game.Events.Skip(start).Where(e => e.Kind is "CARDS_DISCARDED" or "CARD_DRAWN");
+        Assert.Equal(new[] { ("CARDS_DISCARDED", "P2"), ("CARDS_DISCARDED", "P1"), ("CARD_DRAWN", "P2"), ("CARD_DRAWN", "P1") },
+            actions.Select(e => (e.Kind, (string)e.Payload["playerId"]!)));
+        Assert.All(game.State.PlayerZones.Values, zones => Assert.Equal(4, zones.Hand.Count));
+        await game.Replay();
+    }
+
     [Theory]
     [InlineData("OGN·202/298", One, false)]
     [InlineData("OGN·202a/298", One, true)]
