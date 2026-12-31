@@ -24,7 +24,7 @@ def check_capacity():
     for status in ('in_progress', 'queued', 'waiting', 'pending', 'requested'):
         payload = subprocess.check_output(['gh', 'api', f'{api}?event=pull_request&status={status}&per_page=100'])
         for run in json.loads(payload)['workflow_runs']:
-            active.add((run['head_repository_id'], run['head_branch']))
+            active.add((run['head_repository']['id'], run['head_branch']))
         if len(active) >= 2:
             sys.exit('至少两个 PR 正在运行或排队等待 L2，本次不启动走局。')
 
