@@ -119,6 +119,13 @@ jobs:
         if: steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true'
         id: plan
         run: python3 scripts/l2-distributed.py prepare --commit "$GITHUB_SHA" --shards 9 --output var/qa/l2-prepared --github-output "$GITHUB_OUTPUT"
+      - name: Compile SeriesWalk and RoomLifecycle
+        if: steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true'
+        run: |
+          SECONDS=0
+          dotnet build tools/SeriesWalk -c Release -m:1 --no-dependencies -v:q
+          dotnet build tools/RoomLifecycle -c Release -m:1 --no-dependencies -v:q
+          echo "SeriesWalk and RoomLifecycle build took $SECONDS seconds" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: ${{ !cancelled() && steps.scope.outputs.rules != 'false' && steps.reuse.outputs.reused != 'true' }}
         with:
