@@ -13,6 +13,7 @@ internal static class StackObjectRules
         => id == ActivationId(tick, source, kind) || id == $"STACK-{tick}-{source}-{kind}";
 
     // 打出技能沿用打出记录的编号，来源回手后该编号仍然公开。
+    internal const string PermanentPlayOrderPrefix = "permanent-play-order-";
     internal static string PermanentPlayId(long tick, string source) => ActivationId(tick, source, "PLAY");
 
     internal static bool MatchesPlayId(string id, long throughTick, string source, bool permanent)

@@ -30,13 +30,13 @@ public static partial class MatchRecoveryValidator
                         || !TryReadObjectString(record.Event.Payload, "triggerId", out var id) || id is null
                         || !TryReadObjectString(record.Event.Payload, "stackItemId", out var stackId) || string.IsNullOrWhiteSpace(stackId)
                         || !TryReadObjectString(record.Event.Payload, "sourceObjectId", out var sourceId) || string.IsNullOrWhiteSpace(sourceId)
-                        || id != "permanent-play-order-" + stackId
+                        || id != StackObjectRules.PermanentPlayOrderPrefix + stackId
                         || !captures.TryAdd(id, (stackId, sourceId, record.Tick)) || !pending.Add(id))
                         errors.Add("permanent play ordering receipt lacks its original accepted capture");
                 }
                 else if (TryReadObjectStringList(record.Event.Payload, "orderedTriggerIds", out var ids))
                 {
-                    foreach (var id in ids.Where(id => id.StartsWith("permanent-play-order-", StringComparison.Ordinal)))
+                    foreach (var id in ids.Where(id => id.StartsWith(StackObjectRules.PermanentPlayOrderPrefix, StringComparison.Ordinal)))
                         if (!Accepted(record) || !pending.Remove(id))
                             errors.Add("permanent play ordering admission lacks a pending original capture");
                 }

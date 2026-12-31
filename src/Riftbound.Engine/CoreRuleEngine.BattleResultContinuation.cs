@@ -94,6 +94,9 @@ public sealed partial class CoreRuleEngine
             // A physical play has completed before its earned skills confirm,
             // including a checked target intent supplied in the same command.
             collected = RecordCardPlayHistory(state, collected);
+            // 420.4.a：待命、费用和出牌次数的观察技能到这里才收齐。
+            if (SingleObservedPlay(state, collected) is { } play)
+                collected = DeferCompanionPermanentPlayOrdering(state, collected, play);
             collected = StampNewTriggerQueueTimes(state, collected);
             collected = BindDeckConfirmationOrder(state, collected);
             // CN 317.2.f: retire the resolved skill before expiry clears its grant and consumption.

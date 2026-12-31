@@ -1513,7 +1513,9 @@ public static partial class MatchRecoveryValidator
         string? triggeredEventKind,
         List<string> errors)
     {
-        if (triggerId is null || !IsTeemoOnPlaySelfPowerTriggerForRecovery(triggerId, effectKind))
+        // 打出技能的排序记录由 ValidQueued 对照原链项和打出历史核验，和基地触发的编号、落点不同。
+        if (triggerId is null || triggerId.StartsWith(StackObjectRules.PermanentPlayOrderPrefix, StringComparison.Ordinal)
+            || !IsTeemoOnPlaySelfPowerTriggerForRecovery(triggerId, effectKind))
         {
             return;
         }
