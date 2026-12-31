@@ -199,7 +199,9 @@ internal sealed partial class PairedWalk
             {
                 // 371.2, 373: DECLINE lists all affected units. Other payment
                 // choices may encode roles such as [target, source] in order.
-                var decline = key == "paymentChoices" && state.PendingRuleChoice?.Request.Kind == "DESTRUCTION_REPLACEMENT"
+                // PendingPaymentChoiceDtos feeds both metadata and the selection step.
+                var decline = (key is "paymentChoices" or "choices")
+                    && state.PendingRuleChoice?.Request.Kind == "DESTRUCTION_REPLACEMENT"
                     && node.TryGetProperty("id", out var id) && id.GetString() == "DECLINE";
                 return node.EnumerateObject().Where(p => p.Name is not ("label" or "reason" or "description" or "suggestedDamageByTarget"))
                     .OrderBy(p => p.Name, StringComparer.Ordinal)
