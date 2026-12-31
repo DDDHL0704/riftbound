@@ -1325,18 +1325,27 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         {
             var canonicalRoomId = RoomIdentifiers.Canonicalize(roomId);
             using var operation = await BeginRecoveryAccessAsync(cancellationToken, canonicalRoomId).ConfigureAwait(false);
-            if (await IsClosedRoomAsync(canonicalRoomId, cancellationToken).ConfigureAwait(false)) continue;
-
             var existing = sessions.GetValueOrDefault(canonicalRoomId) ?? sessions.GetValueOrDefault(roomId);
             if (existing is MatchSession live)
             {
                 if ((live.MatchMode is MatchModes.Quick or MatchModes.Ranked) && live.CanReplayMatchmakingSeat(playerId)
+                    && !await IsClosedRoomAsync(canonicalRoomId, cancellationToken).ConfigureAwait(false)
                     && await live.ReplayMatchmakingSeatAsync(playerId, cancellationToken).ConfigureAwait(false) is { } liveMatch)
                     return liveMatch;
                 continue;
             }
 
-            var recovery = await recoveryStore.LoadAsync(roomId, cancellationToken).ConfigureAwait(false);
+            // Loading metadata checks the durable closure in the same query. A room can
+            // close between listing candidates and acquiring its storage lock.
+            MatchRecoveryFrame? recovery;
+            try
+            {
+                recovery = await LoadNewRoomRecoveryAsync(roomId, canonicalRoomId, cancellationToken).ConfigureAwait(false);
+            }
+            catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound)
+            {
+                continue;
+            }
             if (recovery?.AuthoritativeState is not { Seats.Count: 2, Status: not MatchStatuses.Finished } state
                 || state.SessionOptions?.Mode is not (MatchModes.Quick or MatchModes.Ranked)
                 || !state.Seats.ContainsKey(playerId) || recovery.MatchmakingSeatsEntered.Contains(playerId, StringComparer.Ordinal))
@@ -1822,18 +1831,32 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         async ValueTask<bool> DeleteAndDetachAsync(CancellationToken token)
         {
             if (live?.Status == MatchStatuses.Finished || !await delete(token).ConfigureAwait(false)) return false;
-            removedRooms.TryAdd(roomId, 0);
-            sessions.TryRemove(roomId, out _);
-            matchmakingClocks.TryRemove(roomId, out _);
+            DetachRemovedRoom(roomId);
             return true;
         }
 
         // Keep recovery out until deletion commits. The session lock drains writers
         // that already obtained this session and stops queued writers after deletion.
         var removed = live is not null
-            ? await live.RemoveDevelopmentMatchAsync(DeleteAndDetachAsync, cancellationToken).ConfigureAwait(false)
+            ? await live.RemoveDevelopmentMatchAsync(DeleteAndDetachAsync, ConfirmRemovalAsync, cancellationToken)
+                .ConfigureAwait(false)
             : await DeleteAndDetachAsync(cancellationToken).ConfigureAwait(false);
         return removed ? DevelopmentMatchRemoval.Removed : DevelopmentMatchRemoval.NotFound;
+    }
+
+    private async ValueTask<bool> ConfirmRemovalAsync(string roomId, CancellationToken cancellationToken)
+    {
+        roomId = RoomIdentifiers.Canonicalize(roomId);
+        if (!await recoveryStore.ConfirmRemovalAsync(roomId, cancellationToken).ConfigureAwait(false)) return false;
+        DetachRemovedRoom(roomId);
+        return true;
+    }
+
+    private void DetachRemovedRoom(string roomId)
+    {
+        removedRooms.TryAdd(roomId, 0);
+        sessions.TryRemove(roomId, out _);
+        matchmakingClocks.TryRemove(roomId, out _);
     }
 
     public ValueTask<IMatchSession> CreateDevelopmentResumeAsync(string roomId, MatchState state,

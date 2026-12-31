@@ -16,10 +16,27 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
         PropertyNameCaseInsensitive = true
     };
 
+    public async ValueTask<bool> ConfirmRemovalAsync(string roomId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        // Read in a separate statement so its snapshot includes the commit we waited for.
+        await PostgresDevelopmentMatchStore.LockRoomRemovalAsync(connection, transaction, roomId, cancellationToken)
+            .ConfigureAwait(false);
+        return await IsRemovedAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
+    }
+
     public async ValueTask<bool> IsRemovedAsync(string roomId, CancellationToken cancellationToken)
     {
-        await using var command = dataSource.CreateCommand(
-            "select exists(select 1 from development_removed_rooms where room_id = @room_id)");
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await IsRemovedAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<bool> IsRemovedAsync(NpgsqlConnection connection, string roomId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "select exists(select 1 from development_removed_rooms where room_id = @room_id)", connection);
         command.Parameters.AddWithValue("room_id", roomId);
         return (bool)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) ?? false);
     }
