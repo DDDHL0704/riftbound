@@ -26,6 +26,31 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
     };
 
     [Fact]
+    public async Task ProbeFollowsTheDefendersDestructionReplacementAndItsCancel()
+    {
+        // 367–368. The defender decides about the Altar during the opponent's attack.
+        var s = DeathObserverAuditTests.NoReplacement();
+        var opened = await DestructionOrderTests.AltarBattle(s with
+        {
+            RunePools = new Dictionary<string, RunePool>(s.RunePools)
+            {
+                ["P2"] = new(4, 2, new Dictionary<string, int> { [RuneTrait.Blue] = 2 })
+            }
+        });
+        var choice = Assert.IsType<RuleChoiceContinuation>(opened.State.PendingRuleChoice).Request;
+        Assert.Equal("P2", choice.PlayerId);
+        Assert.Equal("DESTRUCTION_REPLACEMENT", choice.Kind);
+        var audit = new Walk(2);
+        var hash = MatchStateHasher.Hash(opened.State);
+        audit.Follow(opened, new DeclareBattleCommand("BF", ["A"], ["D"], ["COMBAT_ASSIGNMENT"]));
+        Assert.True(audit.Passed, audit.Report());
+        using var report = JsonDocument.Parse(audit.Report());
+        Assert.True(report.RootElement.GetProperty("counts").GetProperty("cancel").GetInt32() > 0);
+        Assert.Equal(hash, MatchStateHasher.Hash(opened.State));
+        Assert.Contains("D", (await DestructionOrderTests.Select(opened.State, "DECLINE")).State.PlayerZones["P2"].Graveyard);
+    }
+
+    [Fact]
     public async Task ProbeFollowsThePowerAllocationBackToTheSameMenuWithoutSpending()
     {
         var s = Put(Create(), "SPELL", "OGN·268/298", "P1", "HAND");

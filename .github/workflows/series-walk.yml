@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: '模式（series 按场计，prompts 按种子除以三的余数依次跑单局、三局两胜、现开）'
+        description: '模式（series、sealed、draft 按三局两胜场数计，prompts 按种子轮换单局、三局两胜、现开）'
         type: choice
-        options: ['rules single', 'rules series', 'rules sealed', pairs, battlefields, prompts]
+        options: ['rules single', 'rules series', 'rules sealed', 'rules draft', pairs, battlefields, prompts]
         required: true
       first_seed:
         description: 起始种子

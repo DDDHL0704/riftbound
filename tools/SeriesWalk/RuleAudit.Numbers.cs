@@ -14,7 +14,19 @@ internal sealed partial class RuleAudit
             {
                 var n = personal.Where(e => e.Kind == "CARD_DRAWN").Sum(e => Number(e,"count"));
                 var received = z.Hand.Intersect(old.MainDeck).Count();
-                Check("draw", n == received, $"{n}/{received}");
+                // CN 414.1.a. A draw followed by returning a hand card can put the drawn
+                // card straight back. The event intentionally omits its private identity.
+                if (personal.Count(e => e.Kind == "HAND_CARD_PUT_IN_MAIN_DECK") == 1)
+                {
+                    var hand = old.Hand.Concat(old.MainDeck.Take(n)).ToHashSet();
+                    var returned = hand.Except(z.Hand).ToArray();
+                    var rest = old.MainDeck.Skip(n);
+                    Check("draw", hand.Count == old.Hand.Count + n && returned.Length == 1
+                        && z.Hand.Count == hand.Count - 1 && z.Hand.All(hand.Contains)
+                        && (z.MainDeck.SequenceEqual(rest.Prepend(returned[0]))
+                            || z.MainDeck.SequenceEqual(rest.Append(returned[0]))));
+                }
+                else Check("draw", n == received, $"{n}/{received}");
             }
             if (personal.Any(e => e.Kind == "RUNES_CALLED") && !Has("RUNE_RECYCLED"))
             {
@@ -29,6 +41,15 @@ internal sealed partial class RuleAudit
                     + (e.Payload.GetValueOrDefault("generatedPowerByTrait") is IReadOnlyDictionary<string,int> traits ? traits.Values.Sum() : 0));
                 var spent = personal.Where(e => e.Kind == "COST_PAID").Sum(e =>
                     Number(e, e.Payload.ContainsKey("totalPowerCost") ? "totalPowerCost" : "power"));
+                // SFD·083/221 converts power to the same amount of mana, with a resource
+                // receipt instead of a separate COST_PAID event (CN 337.2).
+                foreach (var skill in personal.Where(e => e.Kind == "RESOURCE_SKILL_RESOLVED"
+                    && Text(e, "abilityId") == P4ActivatedAbilityCatalog.HextechAnomalyResourceAbilityId))
+                {
+                    var converted = Number(skill, "generatedMana");
+                    Check("conversion", finish.Mana - start.Mana == converted);
+                    spent += converted;
+                }
                 if (earned != 0 || spent != 0 || Power(start) != Power(finish))
                     Check("power", earned - spent == Power(finish) - Power(start),
                         $"{earned}-{spent}/{Power(finish)-Power(start)}");
@@ -43,7 +64,21 @@ internal sealed partial class RuleAudit
             if (group.Key.Kind == "DAMAGE_APPLIED")
             {
                 if (!Has("DAMAGE_REMOVED") && !Has("BATTLE_CLOSED") && !Has("TURN_END_CLEANUP_STARTED"))
-                    Check("damage", old.Damage + group.Sum(e => Number(e,"damage")) == next.Damage);
+                {
+                    // CN 369.1, 460.1. Ordinary recalls preserve damage. A replacement such as
+                    // 鲜血祭坛 explicitly clears it before the unit goes back to base.
+                    var damage = old.Damage;
+                    foreach (var e in events.Where(e => Text(e, "targetObjectId") == id))
+                    {
+                        if (e.Kind == "DAMAGE_APPLIED") damage += Number(e, "damage");
+                        // The Sett receipt names the source instead of repeating the new damage total.
+                        if (e.Kind == "UNIT_RECALLED_TO_BASE" && e.Payload.ContainsKey("replacementEffectId")
+                            && (e.Payload.GetValueOrDefault("damage") is 0
+                                || Text(e, "sourceObjectId") is { } source && before.CardObjects.TryGetValue(source, out var origin)
+                                && Printed(origin).Contains("移除该单位所受伤害"))) damage = 0;
+                    }
+                    Check("damage", damage == next.Damage);
+                }
             }
             else if (!Has("POWER_MODIFIER_EXPIRED"))
             {
@@ -139,7 +174,9 @@ internal sealed partial class RuleAudit
         if (unit.UntilEndOfTurnEffects.Contains("STUNNED") || unit.Tags.Contains("眩晕")) return 0;
         var might = power[unit.ObjectId];
         if (units.Any(t => t.ControllerId != unit.ControllerId && power[t.ObjectId] > might
-            && Printed(t).Contains("此处战力低于我的敌方单位无法造成战斗伤害"))) return 0;
+            // The two official printings of Vilemaw phrase the same restriction differently.
+            && (Printed(t).Contains("此处战力低于我的敌方单位无法造成战斗伤害")
+                || Printed(t).Contains("此处战力低于我的敌方单位无法在战斗中造成伤害")))) return 0;
         var text = Printed(unit);
         if (text.Contains("除非我所在的战场上受你控制的其他单位有且仅有一个"))
             return units.Count(c => c.ControllerId == unit.ControllerId) == 2 ? might : 0;

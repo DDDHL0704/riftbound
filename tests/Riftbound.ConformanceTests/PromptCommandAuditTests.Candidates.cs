@@ -46,15 +46,34 @@ public sealed partial class PromptCommandAuditTests
                     yield return values;
     }
 
-    private static IEnumerable<string[]> Targets(JsonElement row, MatchState? state = null)
+    private static IEnumerable<string[]> Targets(JsonElement row, MatchState? state = null, IReadOnlyList<string>? exact = null)
     {
         if (Number(row, "requiredModeCount") > 0 || Value(row, "deferredDeckChoice").ValueKind == JsonValueKind.True)
             return [Array.Empty<string>()];
         var sets = Items(Value(row, "legalTargetSelections")).ToArray();
         if (sets.Length != 0) return sets.Select(Ids);
         var byIndex = Value(row, "targetChoicesByIndex");
-        return Tuples(i => Ids(Value(byIndex, i.ToString())), Number(row,"minTargetCount"), Number(row,"maxTargetCount"),
-            Value(row, "allowsRepeatedTargets").ValueKind == JsonValueKind.True)
+        // 355.8–9. Some abilities require a dependent second target only for particular first targets.
+        var dependent = Value(row, "targetChoicesByFirstTarget");
+        if (dependent.ValueKind == JsonValueKind.Object)
+            return Ids(Value(byIndex, "0")).SelectMany(first =>
+            {
+                var second = Ids(Value(dependent, first));
+                return second.Length == 0 ? new[] { new[] { first } } : second.Select(id => new[] { first, id });
+            });
+        int min = Number(row,"minTargetCount"), max = Number(row,"maxTargetCount");
+        bool repeat = Value(row, "allowsRepeatedTargets").ValueKind == JsonValueKind.True;
+        string[] Options(int i) => Ids(Value(byIndex, i.ToString()));
+        // Reverse probes can pick an ordered tuple outside the forward sample.
+        // Check each actual slot and the joint constraint without sampling it again.
+        if (exact != null)
+        {
+            var ids = exact.ToArray();
+            return ids.Length >= min && ids.Length <= max && (repeat || ids.Distinct().Count() == ids.Length)
+                && ids.Select((id, index) => Options(index).Contains(id)).All(ok => ok)
+                && (state == null || FitsGroup(row, ids, state)) ? [ids] : [];
+        }
+        return Tuples(Options, min, max, repeat)
             .Where(ids => state == null || FitsGroup(row, ids, state));
     }
 
@@ -159,12 +178,13 @@ public sealed partial class PromptCommandAuditTests
         }
     }
 
-    private static IEnumerable<PlayCardCommand> Plays(JsonElement row, JsonElement[] rows, MatchState state, bool walk)
+    private static IEnumerable<PlayCardCommand> Plays(JsonElement row, JsonElement[] rows, MatchState state, bool walk,
+        IReadOnlyList<string>? exact = null)
     {
         var source = row.GetProperty("sourceObjectId").ToString();
         var card = row.GetProperty("cardNo").ToString();
         var repeat = Ids(Value(row, "repeatCostChoiceIds"));
-        foreach (var targets in Targets(row, state))
+        foreach (var targets in Targets(row, state, exact))
         foreach (var first in Executions(row, targets))
         foreach (var costs in Costs(row, targets, walk))
         {
@@ -199,72 +219,87 @@ public sealed partial class PromptCommandAuditTests
             if (a.Metadata?.GetValueOrDefault("sourceRequirements") is not IEnumerable<IReadOnlyDictionary<string,object?>> rows) continue;
             var sources = rows.Where(r => r.GetValueOrDefault("composable") is true && (allSources || r["sourceObjectId"] is Hand or Field or "BF"))
                 .Select(r => JsonSerializer.SerializeToElement(r, JsonSerializerOptions.Web)).ToArray();
+            if (!allSources && a.Action is (CommandTypes.RevealCard or CommandTypes.HideCard)) continue;
             foreach (var row in sources)
+            foreach (var command in RowCommands(a.Action, row, sources, state, allSources ? prompt.PlayerId : null))
+                yield return command;
+        }
+    }
+
+    internal static IEnumerable<GameCommand> RowCommands(string action, JsonElement row, JsonElement[] sources,
+        MatchState state, string? walkPlayer = null)
+    {
+        if (action is CommandTypes.PlayCard or CommandTypes.RefusePlayPayment || walkPlayer != null && action == CommandTypes.RevealCard)
+        {
+            foreach (var play in Plays(row, sources, state, walkPlayer != null))
+                yield return action switch
+                {
+                    CommandTypes.RevealCard => new RevealCardCommand(play.SourceObjectId, play.CardNo,
+                        play.TargetObjectIds, play.Mode, play.OptionalCosts, play.Destination),
+                    CommandTypes.RefusePlayPayment => new RefusePlayPaymentCommand(play.SourceObjectId, play.CardNo,
+                        play.TargetObjectIds, play.Mode, play.OptionalCosts, play.Destination,
+                        play.RepeatChoices, play.MovementDestinations, play.ModeChoices),
+                    _ => play
+                };
+            yield break;
+        }
+        var source = row.GetProperty("sourceObjectId").ToString();
+        var ability = Value(row, "abilityId").ToString();
+        var destinations = Ids(Value(row,"destinationChoices"));
+        if (walkPlayer != null && action == CommandTypes.HideCard)
+        {
+            foreach (var destination in destinations)
+            foreach (var fee in Ids(Value(row, "optionalCostChoices")))
             {
-                if (a.Action is CommandTypes.PlayCard or CommandTypes.RevealCard or CommandTypes.RefusePlayPayment)
-                {
-                    foreach (var play in Plays(row, sources, state, allSources))
-                        yield return a.Action switch
-                        {
-                            CommandTypes.RevealCard => new RevealCardCommand(play.SourceObjectId, play.CardNo,
-                                play.TargetObjectIds, play.Mode, play.OptionalCosts, play.Destination),
-                            CommandTypes.RefusePlayPayment => new RefusePlayPaymentCommand(play.SourceObjectId, play.CardNo,
-                                play.TargetObjectIds, play.Mode, play.OptionalCosts, play.Destination,
-                                play.RepeatChoices, play.MovementDestinations, play.ModeChoices),
-                            _ => play
-                        };
-                    continue;
-                }
-                var source = row.GetProperty("sourceObjectId").ToString();
-                var ability = Value(row, "abilityId").ToString();
-                var destinations = Ids(Value(row,"destinationChoices"));
-                if (a.Action == CommandTypes.HideCard)
-                {
-                    foreach (var destination in destinations)
-                    foreach (var fee in Ids(Value(row, "optionalCostChoices")))
-                    {
-                        var cost = Value(Value(row, "costsByChoice"), fee);
-                        var pool = state.RunePools[prompt.PlayerId];
-                        var prefix = Number(cost, "power") > pool.TotalPower ? "RECYCLE_RUNE:"
-                            : Number(cost, "mana") > pool.Mana ? "TAP_RUNE:" : null;
-                        if (prefix is null)
-                            yield return new HideCardCommand(source, Value(row, "cardNo").ToString(), destination, [fee]);
-                        else
-                            foreach (var resource in Ids(Value(row, "paymentResourceChoices")).Where(id => id.StartsWith(prefix, StringComparison.Ordinal)))
-                                yield return new HideCardCommand(source, Value(row, "cardNo").ToString(), destination, [fee, resource]);
-                    }
-                    continue;
-                }
-                if (a.Action == CommandTypes.MoveUnit)
-                {
+                var cost = Value(Value(row, "costsByChoice"), fee);
+                var pool = state.RunePools[walkPlayer];
+                var prefix = Number(cost, "power") > pool.TotalPower ? "RECYCLE_RUNE:"
+                    : Number(cost, "mana") > pool.Mana ? "TAP_RUNE:" : null;
+                if (prefix is null)
+                    yield return new HideCardCommand(source, Value(row, "cardNo").ToString(), destination, [fee]);
+                else
+                    foreach (var resource in Ids(Value(row, "paymentResourceChoices")).Where(id => id.StartsWith(prefix, StringComparison.Ordinal)))
+                        yield return new HideCardCommand(source, Value(row, "cardNo").ToString(), destination, [fee, resource]);
+            }
+            yield break;
+        }
+        if (action == CommandTypes.MoveUnit)
+        {
+            foreach (var d in destinations)
+                yield return new MoveUnitCommand(source, row.GetProperty("origin").ToString(), d, Ids(Value(row,"requiredOptionalCosts")));
+            yield break;
+        }
+        var targets = action == CommandTypes.AssembleEquipment
+            ? Ids(Value(row,"targetChoices")).Select(t => new[] { t }) : Targets(row);
+        foreach (var selected in targets)
+        foreach (var costs in Costs(row, selected, walkPlayer != null))
+        {
+            switch (action)
+            {
+                case CommandTypes.RevealCard:
                     foreach (var d in destinations)
-                        yield return new MoveUnitCommand(source, row.GetProperty("origin").ToString(), d, Ids(Value(row,"requiredOptionalCosts")));
-                    continue;
-                }
-                var targets = a.Action == CommandTypes.AssembleEquipment
-                    ? Ids(Value(row,"targetChoices")).Select(t => new[] { t }) : Targets(row);
-                foreach (var selected in targets)
-                foreach (var costs in Costs(row, selected, allSources))
-                {
-                    switch (a.Action)
-                    {
-                        case CommandTypes.AssembleEquipment:
-                            yield return new AssembleEquipmentCommand(source, selected[0], costs);
-                            break;
-                        case CommandTypes.LegendAct:
-                            yield return new LegendActCommand(source, ability, selected, costs);
-                            break;
-                        case CommandTypes.ActivateAbility:
-                            yield return new ActivateAbilityCommand(source, ability, selected, costs)
-                                { AbilityInstanceId = Value(row,"abilityInstanceId") is { ValueKind: JsonValueKind.String } instance ? instance.GetString() : null };
-                            break;
-                    }
-                }
+                        yield return new RevealCardCommand(source, row.GetProperty("cardNo").ToString(), selected,
+                            Value(row, "mode").ToString(), costs, d);
+                    break;
+                case CommandTypes.HideCard:
+                    foreach (var d in destinations)
+                        yield return new HideCardCommand(source, row.GetProperty("cardNo").ToString(), d, costs);
+                    break;
+                case CommandTypes.AssembleEquipment:
+                    yield return new AssembleEquipmentCommand(source, selected[0], costs);
+                    break;
+                case CommandTypes.LegendAct:
+                    yield return new LegendActCommand(source, ability, selected, costs);
+                    break;
+                case CommandTypes.ActivateAbility:
+                    yield return new ActivateAbilityCommand(source, ability, selected, costs)
+                        { AbilityInstanceId = Value(row,"abilityInstanceId") is { ValueKind: JsonValueKind.String } instance ? instance.GetString() : null };
+                    break;
             }
         }
     }
 
-    private static IEnumerable<GameCommand> Answers(ActionPromptDto prompt, MatchState state)
+    internal static IEnumerable<GameCommand> Answers(ActionPromptDto prompt, MatchState state)
     {
         foreach (var a in (prompt.Candidates ?? []).Where(a => a.Enabled && a.Action is
             CommandTypes.ChooseCards or CommandTypes.ChooseHandCards or CommandTypes.PayCost or CommandTypes.OrderTriggers))
@@ -274,9 +309,10 @@ public sealed partial class PromptCommandAuditTests
             {
                 foreach (var choice in Ids(Value(m,"paymentChoices")))
                 {
-                    // PAY is conditional. Use the prompt's ordered runes for the shortfall, not an unfunded PAY.
+                    // A named payment can also need runes. Respect the same price and ordering as PAY.
                     var payment = new List<string> { choice };
-                    if (choice == "PAY")
+                    if (choice == "PAY" || choice.StartsWith("SPEND_MANA:", StringComparison.Ordinal)
+                        || choice.StartsWith("RETURN_UNIT:", StringComparison.Ordinal))
                     {
                         if (Value(m, "payable").ValueKind == JsonValueKind.False) continue;
                         var resources = Ids(Value(m, "paymentResourceChoices"));

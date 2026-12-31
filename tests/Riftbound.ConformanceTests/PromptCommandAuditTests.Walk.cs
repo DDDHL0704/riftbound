@@ -14,13 +14,14 @@ public sealed partial class PromptCommandAuditTests
         private readonly Random sample = new(seed);
         private readonly Dictionary<string, long> counts = [], failures = [];
         private readonly Dictionary<string, string> examples = [];
+        private readonly Dictionary<string, string> shortfalls = [];
         private readonly Dictionary<string, SubmitDeckCommand> decks = [];
         private readonly Dictionary<string, List<MatchState>> beforeDeck = [];
         private int games, steps;
         public bool Passed => failures.Count == 0;
         private string Format => (seed % 3) switch { 0 => "single", 1 => "series", _ => "sealed" };
         public Task Run() => new SeriesWalk(seed).ObserveGames(Format == "sealed" ? "sealed" : "standard", Format != "single", Step);
-        public string Report() => JsonSerializer.Serialize(new { seed, format = Format, games, steps, counts, failures, examples = examples.Values });
+        public string Report() => JsonSerializer.Serialize(new { seed, format = Format, games, steps, counts, failures, examples = examples.Values, shortfalls });
         private void Count(string name, int n = 1) => counts[name] = counts.GetValueOrDefault(name) + n;
 
         private static (string Source, int Targets) Shape(GameCommand c) => c switch
@@ -253,7 +254,8 @@ public sealed partial class PromptCommandAuditTests
                         else if (payment is PlayCardCommand play &&
                             engine.PreviewPlayCard(state, seat, new("probe", prompt.PromptId!, state.Tick, play)).CanPay)
                             Issue("quote", state, seat, payment, attempt.ErrorMessage ?? "");
-                        else Count("inlineIncomplete." + attempt.ErrorCode);
+                        else if (attempt.ErrorCode == ErrorCodes.InsufficientCost) Count("inlineIncomplete." + attempt.ErrorCode);
+                        else Issue("payment", state, seat, payment, attempt.ErrorCode + " " + attempt.ErrorMessage);
                     }
                     if (!trial.Accepted && trial.ErrorCode == ErrorCodes.InsufficientCost)
                     {
@@ -262,6 +264,8 @@ public sealed partial class PromptCommandAuditTests
                         if (funded == null)
                         {
                             Count("unfunded." + c.CmdType);
+                            var label = c.CmdType + " " + state.CardObjects.GetValueOrDefault(key.Source)?.CardNo;
+                            shortfalls.TryAdd(label, $"{games}/{steps} {quote?.Message ?? trial.ErrorMessage} {Wire(c)}");
                             continue;
                         }
                         trial = funded;
@@ -278,8 +282,21 @@ public sealed partial class PromptCommandAuditTests
                     else Follow(trial, c);
                 }
                 foreach (var pair in listed.Select(c => (c.CmdType, Shape(c).Source)).Distinct())
-                    if (!usable.Contains(pair) && pair.Source != "")
-                        Issue("unusable", state, seat, listed.First(c => (c.CmdType, Shape(c).Source) == pair), "");
+                {
+                    if (usable.Contains(pair) || pair.Source == "") continue;
+                    var first = listed.First(c => (c.CmdType, Shape(c).Source) == pair);
+                    // 445.2.a: an effect may ask for a declaration even when its fee
+                    // cannot be met. Count this separately only after the precise
+                    // declared refusal actually succeeded. It is not a paid play.
+                    if (state.PendingEffectPlay != null && first is PlayCardCommand play
+                        && listed.OfType<RefusePlayPaymentCommand>().Any(r => Wire(r.AsPlayCard()) == Wire(play)
+                            && tested.GetValueOrDefault(Wire(r))))
+                    {
+                        Count("refusalOnly");
+                        continue;
+                    }
+                    Issue("unusable", state, seat, first, "");
+                }
                 foreach (var c in Pick(Independent(state, seat).DistinctBy(Wire), "reverse", 3))
                 {
                     if (tested.TryGetValue(Wire(c), out var accepted))
@@ -303,12 +320,19 @@ public sealed partial class PromptCommandAuditTests
                             Issue("mutation", state, seat, c, live.ErrorCode ?? "");
                         continue;
                     }
-                    if (c is PlayCardCommand { TargetObjectIds.Count: > 0 } play
-                        && offered.Contains(Fingerprint(play with { TargetObjectIds = [] }))
-                        && OffersAtResolution(state, seat, play, trial))
+                    if (c is PlayCardCommand { TargetObjectIds.Count: > 0 } play)
                     {
-                        Count("deferred");
-                        continue;
+                        if (offered.Contains(Fingerprint(play with { TargetObjectIds = [] }))
+                            && OffersAtResolution(state, seat, play, trial))
+                        {
+                            Count("deferred");
+                            continue;
+                        }
+                        if (ListedTuple(state, prompt, play))
+                        {
+                            Count("outsideSample");
+                            continue;
+                        }
                     }
                     Issue("missing", state, seat, c, "");
                 }
@@ -332,6 +356,17 @@ public sealed partial class PromptCommandAuditTests
             }
         }
 
+        private static bool ListedTuple(MatchState s, ActionPromptDto prompt, PlayCardCommand play)
+        {
+            var action = prompt.Candidates?.FirstOrDefault(a => a.Enabled && a.Action == CommandTypes.PlayCard);
+            if (action?.Metadata?.GetValueOrDefault("sourceRequirements") is not IEnumerable<IReadOnlyDictionary<string, object?>> rows)
+                return false;
+            var sources = rows.Where(r => r.GetValueOrDefault("composable") is true && Equals(r["sourceObjectId"], play.SourceObjectId))
+                .Select(r => JsonSerializer.SerializeToElement(r, JsonSerializerOptions.Web)).ToArray();
+            return sources.SelectMany(row => Plays(row, sources, s, true, play.TargetObjectIds))
+                .Any(c => Fingerprint(c) == Fingerprint(play));
+        }
+
         // Unit entry skills can accept early targets. Prove that the ordinary
         // untargeted play reaches a prompt accepting exactly the same selection.
         private bool OffersAtResolution(MatchState s, string player, PlayCardCommand early, ResolutionResult submitted)
@@ -339,8 +374,18 @@ public sealed partial class PromptCommandAuditTests
             var trial = Try(s, player, early with { TargetObjectIds = [] });
             // An object spent as an additional cost can be gone before the
             // trigger asks. In that case verify that the early hint did nothing.
-            if (trial.Accepted && MatchStateHasher.HashValue(trial.Events) == MatchStateHasher.HashValue(submitted.Events)
-                && MatchStateHasher.Hash(trial.State) == MatchStateHasher.Hash(submitted.State)) return true;
+            if (trial.Accepted && MatchStateHasher.Hash(trial.State) == MatchStateHasher.Hash(submitted.State))
+            {
+                // 355.5.b: PERMANENT_CONFIRMED echoes the preselection even if the
+                // later trigger cannot use it. Compare every other event field.
+                string Effects(ResolutionResult r) => MatchStateHasher.HashValue(r.Events.Select(e => new
+                {
+                    e.Kind, e.Description, e.ObjectRefs,
+                    Payload = e.Payload.Where(kv => kv.Key != "targetObjectIds" || e.Kind != "PERMANENT_CONFIRMED"
+                        || !Equals(e.Payload.GetValueOrDefault("sourceObjectId"), early.SourceObjectId)).ToArray()
+                }).ToArray());
+                if (Effects(trial) == Effects(submitted)) return true;
+            }
             for (int n = 0; trial.Accepted && n < 24; n++)
             {
                 s = trial.State;
@@ -387,7 +432,7 @@ public sealed partial class PromptCommandAuditTests
 
         internal void Follow(ResolutionResult result, GameCommand origin)
         {
-            if (origin is TapRuneCommand or RecycleRuneCommand or SurrenderCommand or MulliganCommand) return;
+            if (origin is SurrenderCommand) return;
             // Explore sibling answers, then finish each selected path even if the branch budget is exhausted.
             var siblings = 48;
             Visit(result, 0, null);
@@ -395,6 +440,7 @@ public sealed partial class PromptCommandAuditTests
             {
                 var s = current.State;
                 if (s.Status != MatchStatuses.InProgress || !CoreRuleEngine.IsChainUnfinished(s)) return;
+                if (s.PendingRuleChoice is { } q) Count("pathChoice." + q.Request.Kind);
                 if (depth >= 64) { Issue("depth", s, s.ActivePlayerId, origin, "64"); return; }
                 var progressed = false;
                 foreach (var prompt in current.Prompts.Values.Where(p => p.Actionable))
