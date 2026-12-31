@@ -29,17 +29,19 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
 
     public string[] PrivateValues() => [key, hub.ConnectionId!, credential!];
 
-    public async Task Disconnect(string how)
+    public async Task<string?> Disconnect(string how)
     {
+        string? reason = null;
         if (how == "stop") await hub.StopAsync(ct);
         if (how == "abort")
         {
-            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            hub.Closed += _ => { closed.TrySetResult(); return Task.CompletedTask; };
+            var closed = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            hub.Closed += error => { closed.TrySetResult(error?.Message); return Task.CompletedTask; };
             socket!.Abort();
-            await closed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            reason = await closed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
         }
         await DisposeAsync();
+        return reason;
     }
 
     private volatile SnapshotDto? latest;

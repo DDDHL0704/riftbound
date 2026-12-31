@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text.Json;
+using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using static Page;
@@ -61,7 +63,7 @@ sealed partial class Walk
         await pair[1].Join(room, password);
         await Prepare(pair, room, "password", 1, 1, null);
         await Mulligan(pair, room);
-        await CheckDisconnects(pair[1], room, password);
+        await CheckDisconnects(pair, room, password);
         var target = (await pair[0].Read(room)).LastRewindTargetStep!.Value;
         foreach (var accept in new[] { false, true })
         {
@@ -112,32 +114,75 @@ sealed partial class Walk
         await Totals();
     }
 
-    private async Task CheckDisconnects(Page page, string room, string password)
+    private async Task CheckDisconnects(Page[] pair, string room, string password)
     {
-        api.Diagnostics.Clear();
-        var values = new List<string> { password };
-        foreach (var how in new[] { "stop", "dispose", "abort" })
+        // Only the owner sees the whole hand. Neither seat plays a card during these reconnects.
+        var catalog = await OfficialCardCatalog.LoadRuntimeAsync(ct);
+        var values = new HashSet<string>(StringComparer.Ordinal) { password };
+        foreach (var seat in pair)
         {
-            values.AddRange(page.PrivateValues());
-            await page.Disconnect(how);
+            values.UnionWith(seat.PrivateValues());
+            var view = await seat.Read(room);
+            var hand = view.Table!.Players.Single(p => p.IsViewer).Zones.Hand;
+            Check(hand.Count > 0, "empty hand in diagnostic check");
+            var objects = ((JsonElement)view.Players[seat.Name]!).GetProperty("objects");
+            foreach (var id in hand)
+            {
+                var number = objects.GetProperty(id).GetProperty("cardNo").GetString()!;
+                values.Add(id);
+                values.Add(number);
+                values.Add(catalog.Cards.First(c => c.CardNo == number).CardName);
+            }
+        }
+
+        api.Diagnostics.Clear();
+        foreach (var (page, how) in new[] { (pair[1], "stop"), (pair[0], "dispose"), (pair[1], "abort") })
+        {
+            var started = Stopwatch.GetTimestamp();
+            var reason = await page.Disconnect(how);
             await Until(() => api.Diagnostics.Any(line => line.Contains("SignalR disconnected ")));
             await page.Reconnect(room);
             await Until(() => api.Diagnostics.Any(line => line.Contains("SignalR seat resumed ")));
-            values.AddRange(page.PrivateValues());
-            var lines = api.Diagnostics.ToArray();
-            Check(values.All(value => !string.IsNullOrEmpty(value)) &&
-                !lines.Any(line => values.Any(value => line.Contains(value, StringComparison.Ordinal))),
-                "credential, password or raw connection ID in diagnostics");
-            JsonElement State(string name) => JsonSerializer.Deserialize<JsonElement>(
-                lines.Single(line => line.Contains("SignalR " + name + " "))).GetProperty("State");
+            if (how == "abort")
+            {
+                // This client stayed in the foreground and online. Only its socket was lost.
+                var duration = (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                await page.Send("ReportDisconnect", reason is { Length: > 256 } ? reason[..256] : reason,
+                    duration, false, false, 1);
+                await Until(() => api.Diagnostics.Any(line => line.Contains("SignalR client disconnect ")));
+            }
+
+            values.UnionWith(page.PrivateValues());
+            var entries = api.Diagnostics.Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
+            Check(values.All(value => !string.IsNullOrEmpty(value)) && !entries.Any(HasPrivateValue),
+                "credential, password, raw connection ID or hand card in diagnostics");
+            JsonElement State(string name)
+            {
+                var state = entries.Single(e => e.GetProperty("Message").GetString()!
+                    .StartsWith("SignalR " + name + " ", StringComparison.Ordinal)).GetProperty("State");
+                Check(state.GetProperty("RoomId").GetString() == room && state.GetProperty("PlayerId").GetString() == page.Name,
+                    "wrong room or player in connection diagnostics");
+                return state;
+            }
             var closed = State("disconnected");
             var resumed = State("seat resumed");
-            Check(closed.GetProperty("RoomId").GetString() == room
-                && closed.GetProperty("CorrelationId").GetString() == resumed.GetProperty("PreviousCorrelationId").GetString(),
+            Check(closed.GetProperty("CorrelationId").GetString() == resumed.GetProperty("PreviousCorrelationId").GetString(),
                 "unrelated close and resume");
-            var handleLogged = closed.TryGetProperty("PlayerId", out var player) && player.GetString() == page.Name;
-            Log($"connection {how} reason={closed.GetProperty("Reason").GetString()} single close and resume, PlayerId present={handleLogged}");
+            if (how == "abort")
+                Check(State("client disconnect").GetProperty("CorrelationId").GetString() == resumed.GetProperty("CorrelationId").GetString(),
+                    "unrelated client report");
+            Log($"connection {how} reason={closed.GetProperty("Reason").GetString()} single close and resume, player verified");
             api.Diagnostics.Clear();
         }
+
+        // Console JSON can escape card numbers and Chinese names. Inspect decoded values and keys.
+        bool ContainsPrivate(string text) => values.Any(value => text.Contains(value, StringComparison.Ordinal));
+        bool HasPrivateValue(JsonElement element) => element.ValueKind switch
+        {
+            JsonValueKind.String => ContainsPrivate(element.GetString()!),
+            JsonValueKind.Object => element.EnumerateObject().Any(p => ContainsPrivate(p.Name) || HasPrivateValue(p.Value)),
+            JsonValueKind.Array => element.EnumerateArray().Any(HasPrivateValue),
+            _ => false
+        };
     }
 }
