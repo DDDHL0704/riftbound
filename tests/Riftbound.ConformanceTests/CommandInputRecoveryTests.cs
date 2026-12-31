@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Npgsql;
@@ -177,6 +178,30 @@ public sealed class CommandInputRecoveryTests
         AssertRecovered(await run.Recovery("corrected-type"));
     }
 
+    [Fact]
+    public async Task PostgresJournalSharesOnlyTheInvariantJsonAcrossCommands()
+    {
+        var run = await Run.Create("journal-utf8", "甲方", "乙方");
+        var bind = typeof(PostgresMatchJournal).GetMethod("AddCommandLogParameters",
+            BindingFlags.NonPublic | BindingFlags.Static)!;
+        using var first = new NpgsqlCommand();
+        using var second = new NpgsqlCommand();
+        bind.Invoke(null, [first, run.Entries[^2]]);
+        bind.Invoke(null, [second, run.Entries[^1]]);
+
+        foreach (var name in new[] { "rule_inputs", "rules_evidence" })
+            Assert.Same(first.Parameters[name].Value, second.Parameters[name].Value);
+        var identity = Assert.IsType<byte[]>(first.Parameters["rule_inputs"].Value);
+        Assert.Equal(RuleInputIdentity.Current, JsonSerializer.Deserialize<RuleInputIdentity>(identity, Web));
+        foreach (var (command, entry) in new[] { (first, run.Entries[^2]), (second, run.Entries[^1]) })
+        {
+            var bytes = Assert.IsType<byte[]>(command.Parameters["payload"].Value);
+            using var payload = JsonDocument.Parse(bytes);
+            Assert.Equal(entry.PlayerId, payload.RootElement.GetProperty("playerId").GetString());
+            Assert.Equal(entry.ClientIntentId, payload.RootElement.GetProperty("clientIntentId").GetString());
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -210,7 +235,7 @@ public sealed class CommandInputRecoveryTests
         using var command = new NpgsqlCommand();
         typeof(PostgresMatchJournal).GetMethod("AddCommandPayload", BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, [command, entry]);
-        var payload = Assert.IsType<string>(command.Parameters["payload"].Value);
+        var payload = Encoding.UTF8.GetString(Assert.IsType<byte[]>(command.Parameters["payload"].Value));
         run.Save("actual-postgres-payload", new { rawPresent, entry, payload, noDatabaseExecutionClaimed = true });
         using var document = JsonDocument.Parse(payload);
         var hasTyped = document.RootElement.TryGetProperty("typedCommand", out var typed);
@@ -286,7 +311,7 @@ public sealed class CommandInputRecoveryTests
         using var command = new NpgsqlCommand();
         typeof(PostgresMatchJournal).GetMethod("AddCommandPayload", BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, [command, run.Entries[^1]]);
-        var payload = Assert.IsType<string>(command.Parameters["payload"].Value);
+        var payload = Encoding.UTF8.GetString(Assert.IsType<byte[]>(command.Parameters["payload"].Value));
         Assert.Contains("1.230e-5", payload, StringComparison.Ordinal);
         // PostgreSQL 16 documents this exact jsonb output form. This is an explicit
         // stored-form fixture using the real codec, not execution against SQL.
@@ -373,7 +398,7 @@ public sealed class CommandInputRecoveryTests
         using var command = new NpgsqlCommand();
         typeof(PostgresMatchJournal).GetMethod("AddCommandPayload", BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, [command, run.Entries[^1]]);
-        var payload = Assert.IsType<string>(command.Parameters["payload"].Value);
+        var payload = Encoding.UTF8.GetString(Assert.IsType<byte[]>(command.Parameters["payload"].Value));
         Assert.Contains("1.230e-5", payload, StringComparison.Ordinal);
         var stored = jsonbOutputForm ? payload.Replace("1.230e-5", "0.00001230", StringComparison.Ordinal) : payload;
         var decoded = JsonSerializer.Deserialize<RecoveredCommand>(stored, Web)!;
@@ -454,7 +479,7 @@ public sealed class CommandInputRecoveryTests
         using var command = new NpgsqlCommand();
         typeof(PostgresMatchJournal).GetMethod("AddCommandPayload", BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, [command, run.Entries[^1]]);
-        var payload = Assert.IsType<string>(command.Parameters["payload"].Value);
+        var payload = Encoding.UTF8.GetString(Assert.IsType<byte[]>(command.Parameters["payload"].Value));
         Assert.Contains(duplicateObject, payload, StringComparison.Ordinal);
         // PostgreSQL documents that jsonb keeps only the last duplicate object key.
         // This exact stored-form fixture uses the real writer/reader without a database run.
