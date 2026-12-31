@@ -1,6 +1,33 @@
 using Riftbound.ConformanceTests;
 using Riftbound.CardCatalog;
 
+// Residues 0/1/2 select standard single, standard series and sealed series.
+if (args.FirstOrDefault() == "prompts")
+{
+    if (args is not ["prompts", var first, var count] || !int.TryParse(first, out var start)
+        || !int.TryParse(count, out var size) || start < 0 || size < 1 || (long)start + size > int.MaxValue)
+        return 2;
+    var errors = 0;
+    await Parallel.ForEachAsync(Enumerable.Range(start, size),
+        new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (seed, _) =>
+    {
+        var audit = new PromptCommandAuditTests.Walk(seed);
+        try
+        {
+            await audit.Run();
+            Console.WriteLine($"DONE {audit.Report()}");
+            if (!audit.Passed) Interlocked.Increment(ref errors);
+        }
+        catch (Exception error)
+        {
+            Interlocked.Increment(ref errors);
+            var frame = error.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("ConformanceTests"));
+            Console.WriteLine($"STOP {audit.Report()} {error.GetType().Name} {frame?.Trim()}");
+        }
+    });
+    return errors == 0 ? 0 : 1;
+}
+
 // rules single|series|sealed|draft firstSeed count [preferredCardNosFile]
 if (args.FirstOrDefault() == "rules")
 {

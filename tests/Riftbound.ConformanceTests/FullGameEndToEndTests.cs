@@ -986,8 +986,10 @@ public sealed partial class FullGameEndToEndTests
         AssertScoreVictory(result);
     }
 
-    [Fact]
-    public async Task OfficialDeckMidgameResolvesFrostHoldTurnStartDamageAndScoreVictoryActionLogReplaysToFinalStateHash()
+    [Theory]
+    [InlineData("P1")]
+    [InlineData("P2")]
+    public async Task OfficialDeckMidgameResolvesFrostHoldTurnStartDamageAndScoreVictoryActionLogReplaysToFinalStateHash(string holder)
     {
         var catalog = await OfficialCardCatalog.LoadDefaultAsync(CancellationToken.None);
         var p1Deck = BuildBattlefieldTurnStartDamageOfficialDeck(catalog);
@@ -996,7 +998,7 @@ public sealed partial class FullGameEndToEndTests
             "b0-full-game-frost-hold-turn-start-damage-replay-room",
             p1Deck,
             p2Deck);
-        var initialState = BuildBattlefieldTurnStartDamageMidgameInitialState(openingResult.State);
+        var initialState = BuildBattlefieldTurnStartDamageMidgameInitialState(openingResult.State, holder);
         var journal = new RecordingMatchJournal();
         var session = new MatchSession(initialState, new CoreRuleEngine(), journal);
         var current = AcceptedCurrentResult(initialState);
@@ -1007,7 +1009,7 @@ public sealed partial class FullGameEndToEndTests
             session,
             "P1",
             "b0-frost-hold-turn-start-damage");
-        AssertBattlefieldTurnStartDamageResolved(current, damaged);
+        AssertBattlefieldTurnStartDamageResolved(current, damaged, holder);
 
         var result = await DriveBattleCloseToScoreVictoryAsync(
             session,
@@ -1042,7 +1044,7 @@ public sealed partial class FullGameEndToEndTests
         var sacrifice = FindBattlefieldUnitByCardNo(opened.State, "P2", WildclawBeastmasterCardNo, field)!;
         var choice = opened.State.PendingCardChoice!;
         Assert.NotNull(choice);
-        Assert.Contains(sacrifice, choice.LegalObjectIds);
+        Assert.Equal(sacrifice, Assert.Single(choice.LegalObjectIds));
         var pay = new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [sacrifice]);
         var paid = await session.SubmitAsync("P2", "b0-lab-pay", pay, RawCommand(pay), default);
         AssertAccepted(paid);
@@ -2417,13 +2419,15 @@ public sealed partial class FullGameEndToEndTests
         var current = AcceptedCurrentResult(initialState);
         Assert.Contains(CommandTypes.PlayCard, current.Prompts["P1"].EnabledActions());
 
-        var targetObjectId = BattlefieldHighCostSpellInsightTargetObjectId(current.State);
+        var targetObjectId = BattlefieldHighCostSpellInsightTargetObjectId(current.State,
+            BattlefieldObjectIdForPlayer(current.State, "P2"));
         var spellPlayed = await SubmitBattlefieldHighCostSpellInsightSpellAsync(
             session,
             current,
             "P1",
+            targetObjectId,
             "b0-lost-library-high-cost-spell-insight");
-        AssertBattlefieldHighCostSpellInsightResolved(current, spellPlayed);
+        AssertBattlefieldHighCostSpellInsightResolved(current, spellPlayed, targetObjectId);
 
         var spellResolved = await ResolveStackPassPassAsync(
             session,
@@ -2499,14 +2503,16 @@ public sealed partial class FullGameEndToEndTests
         var current = AcceptedCurrentResult(initialState);
         Assert.Contains(CommandTypes.PlayCard, current.Prompts["P1"].EnabledActions());
 
-        var targetObjectId = BattlefieldHighCostSpellInsightTargetObjectId(current.State);
+        var targetObjectId = BattlefieldHighCostSpellInsightTargetObjectId(current.State,
+            BattlefieldObjectIdForCardNo(current.State, "P1", LostLibraryBattlefieldHighCostSpellInsightCardNo));
         var leblancObjectId = FlowingTimeMirrorLeblancSuppressionSourceObjectId(current.State);
         var spellPlayed = await SubmitBattlefieldHighCostSpellInsightSpellAsync(
             session,
             current,
             "P1",
+            targetObjectId,
             "b0-flowing-time-mirror-leblanc-suppressed-ephemeral");
-        AssertBattlefieldHighCostSpellInsightResolved(current, spellPlayed);
+        AssertBattlefieldHighCostSpellInsightResolved(current, spellPlayed, targetObjectId);
 
         var spellResolved = await ResolveStackPassPassAsync(
             session,
@@ -6759,34 +6765,30 @@ public sealed partial class FullGameEndToEndTests
 
     private static void AssertBattlefieldTurnStartDamageResolved(
         ResolutionResult beforeTurnStart,
-        ResolutionResult result)
+        ResolutionResult result,
+        string holder)
     {
         Assert.Equal("P2", result.State.TurnPlayerId);
         var battlefieldObjectId = BattlefieldObjectIdForCardNo(
             result.State,
             "P1",
             FrostHoldBattlefieldTurnStartDamageCardNo);
-        Assert.Equal("P1", beforeTurnStart.State.CardObjects[battlefieldObjectId].ControllerId);
-        var p1TargetObjectId = FindBattlefieldUnitByCardNo(
-            beforeTurnStart.State,
-            "P1",
-            WildclawBeastmasterCardNo,
-            battlefieldObjectId)
-            ?? throw new InvalidOperationException("B0 Frost Hold assertion could not locate the P1 Wildclaw Beastmaster target.");
-        var p2TargetObjectId = FindBattlefieldUnitByCardNo(
-            beforeTurnStart.State,
-            "P2",
-            WildclawBeastmasterCardNo,
-            battlefieldObjectId)
-            ?? throw new InvalidOperationException("B0 Frost Hold assertion could not locate the P2 Wildclaw Beastmaster target.");
-        var expectedTargetObjectIds = new[] { p1TargetObjectId, p2TargetObjectId }
+        Assert.Equal(holder, beforeTurnStart.State.CardObjects[battlefieldObjectId].ControllerId);
+        var expectedTargetObjectIds = beforeTurnStart.State.PlayerZones[holder].Battlefields
+            .Where(id => beforeTurnStart.State.CardObjects[id].CardNo == WildclawBeastmasterCardNo
+                && beforeTurnStart.State.ObjectLocations[id].BattlefieldObjectId == battlefieldObjectId)
             .Order(StringComparer.Ordinal)
             .ToArray();
+        Assert.Equal(2, expectedTargetObjectIds.Length);
+        var otherField = BattlefieldObjectIdForPlayer(beforeTurnStart.State, "P2");
+        var offsite = beforeTurnStart.State.BattlefieldStates[otherField].OccupantObjectIds;
+        Assert.Equal(2, offsite.Count);
+        Assert.All(offsite, id => Assert.Equal(0, result.State.CardObjects[id].Damage));
 
         var triggerEvent = Assert.Single(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, TriggerKinds.BattlefieldTurnStartDamageAllUnits, StringComparison.Ordinal));
-        Assert.Equal("P1", triggerEvent.Payload["playerId"]);
+        Assert.Equal(holder, triggerEvent.Payload["playerId"]);
         Assert.Equal([battlefieldObjectId], Assert.IsAssignableFrom<IReadOnlyList<string>>(triggerEvent.Payload["sourceObjectIds"]));
         Assert.Equal(expectedTargetObjectIds, Assert.IsAssignableFrom<IReadOnlyList<string>>(triggerEvent.Payload["targetObjectIds"]));
         Assert.Equal(1, triggerEvent.Payload["damage"]);
@@ -8698,7 +8700,8 @@ public sealed partial class FullGameEndToEndTests
 
     private static void AssertBattlefieldHighCostSpellInsightResolved(
         ResolutionResult beforeSpell,
-        ResolutionResult result)
+        ResolutionResult result,
+        string targetObjectId)
     {
         var battlefieldObjectId = BattlefieldObjectIdForCardNo(
             result.State,
@@ -8717,7 +8720,6 @@ public sealed partial class FullGameEndToEndTests
         Assert.DoesNotContain(result.Events, e => e.Payload.ContainsKey("cardIds") || e.Payload.ContainsKey("recycledCardIds"));
         Assert.Equal(recycledObjectId, result.State.PlayerZones["P1"].MainDeck.Last());
 
-        var targetObjectId = BattlefieldHighCostSpellInsightTargetObjectId(beforeSpell.State);
         Assert.Contains(result.Events, gameEvent =>
             string.Equals(gameEvent.Kind, "STACK_ITEM_ADDED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["cardNo"] as string, FlowingTimeMirrorSpellCardNo, StringComparison.Ordinal)
@@ -18446,6 +18448,7 @@ public sealed partial class FullGameEndToEndTests
         MatchSession session,
         ResolutionResult current,
         string playerId,
+        string targetObjectId,
         string intentId)
     {
         Assert.Equal(playerId, current.State.ActivePlayerId);
@@ -18456,7 +18459,6 @@ public sealed partial class FullGameEndToEndTests
             playerId,
             FlowingTimeMirrorSpellCardNo)
             ?? throw new InvalidOperationException("B0 Lost Library driver could not find Flowing Time Mirror in P1 hand.");
-        var targetObjectId = BattlefieldHighCostSpellInsightTargetObjectId(current.State);
 
         var legalSourceIds = candidate.Sources?.Select(choice => choice.Id).ToHashSet(StringComparer.Ordinal)
             ?? [];
@@ -18615,18 +18617,14 @@ public sealed partial class FullGameEndToEndTests
         AssertNoHiddenZoneLeak(result);
     }
 
-    private static string BattlefieldHighCostSpellInsightTargetObjectId(MatchState state)
+    private static string BattlefieldHighCostSpellInsightTargetObjectId(MatchState state, string battlefieldId)
     {
-        var battlefieldId = BattlefieldObjectIdForCardNo(
-            state,
-            "P1",
-            LostLibraryBattlefieldHighCostSpellInsightCardNo);
         return FindBattlefieldUnitByCardNo(
             state,
             "P2",
             WatchfulSentinelCardNo,
             battlefieldId)
-            ?? throw new InvalidOperationException("B0 Lost Library driver could not find a Watchful Sentinel target at Lost Library.");
+            ?? throw new InvalidOperationException("B0 Lost Library driver could not find a Watchful Sentinel target on the expected battlefield.");
     }
 
     private static async ValueTask<ResolutionResult> ConfirmBattlefieldUnitPlayAndResolveAsync(
@@ -23493,7 +23491,7 @@ public sealed partial class FullGameEndToEndTests
             VexLegendCardNo,
             VexChampionCardNo,
             [
-                WildclawBeastmasterCardNo
+                WildclawBeastmasterCardNo, WildclawBeastmasterCardNo
             ]);
         var selectedBattlefields = new List<string>
         {
@@ -23518,7 +23516,7 @@ public sealed partial class FullGameEndToEndTests
                 VexLegendCardNo,
                 VexChampionCardNo,
                 [
-                    WildclawBeastmasterCardNo
+                    WildclawBeastmasterCardNo, WildclawBeastmasterCardNo
                 ]));
     }
 
@@ -28015,90 +28013,27 @@ public sealed partial class FullGameEndToEndTests
         };
     }
 
-    private static MatchState BuildBattlefieldTurnStartDamageMidgameInitialState(MatchState state)
+    private static MatchState BuildBattlefieldTurnStartDamageMidgameInitialState(MatchState state, string holder)
     {
         var midgameState = BuildSpecificCardsForPlayersMidgameInitialState(
             state,
             new Dictionary<string, (IReadOnlyList<string> CardNos, RunePool RunePool)>(StringComparer.Ordinal)
             {
                 ["P1"] = (
-                    [WildclawBeastmasterCardNo],
+                    [WildclawBeastmasterCardNo, WildclawBeastmasterCardNo],
                     new RunePool(mana: 10, power: 0, new Dictionary<string, int>(StringComparer.Ordinal))),
                 ["P2"] = (
-                    [WildclawBeastmasterCardNo],
+                    [WildclawBeastmasterCardNo, WildclawBeastmasterCardNo],
                     new RunePool(mana: 10, power: 0, new Dictionary<string, int>(StringComparer.Ordinal)))
             });
         var battlefieldId = BattlefieldObjectIdForCardNo(
             midgameState,
             "P1",
             FrostHoldBattlefieldTurnStartDamageCardNo);
-        midgameState = ClearFixtureBattlefieldUnitsToBase(midgameState, battlefieldId);
-        var p1UnitObjectId = FindHandCardObjectByCardNo(
-            midgameState,
-            "P1",
-            WildclawBeastmasterCardNo)
-            ?? throw new InvalidOperationException("B0 Frost Hold setup could not find Wildclaw Beastmaster in P1 hand.");
-        var p2UnitObjectId = FindHandCardObjectByCardNo(
-            midgameState,
-            "P2",
-            WildclawBeastmasterCardNo)
-            ?? throw new InvalidOperationException("B0 Frost Hold setup could not find Wildclaw Beastmaster in P2 hand.");
-
-        var playerZones = midgameState.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        var p1Zones = playerZones["P1"];
-        var p2Zones = playerZones["P2"];
-        playerZones["P1"] = p1Zones with
-        {
-            Hand = p1Zones.Hand.Where(objectId => !string.Equals(objectId, p1UnitObjectId, StringComparison.Ordinal)).ToArray(),
-            Battlefields = p1Zones.Battlefields.Concat([p1UnitObjectId]).ToArray()
-        };
-        playerZones["P2"] = p2Zones with
-        {
-            Hand = p2Zones.Hand.Where(objectId => !string.Equals(objectId, p2UnitObjectId, StringComparison.Ordinal)).ToArray(),
-            Battlefields = p2Zones.Battlefields.Concat([p2UnitObjectId]).ToArray()
-        };
-
-        var objectLocations = midgameState.ObjectLocations.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        objectLocations[p1UnitObjectId] = new ObjectLocationState("P1", "BATTLEFIELD", battlefieldId);
-        objectLocations[p2UnitObjectId] = new ObjectLocationState("P2", "BATTLEFIELD", battlefieldId);
-
-        var cardObjects = midgameState.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        cardObjects[battlefieldId] = cardObjects[battlefieldId] with { ControllerId = "P1" };
-        cardObjects[p1UnitObjectId] = cardObjects[p1UnitObjectId] with
-        {
-            Damage = 0,
-            IsExhausted = false,
-            IsFaceDown = false,
-            IsAttacking = false,
-            IsDefending = false,
-            Tags = ApplyRegisteredSourceUnitTags(cardObjects[p1UnitObjectId]),
-            OwnerId = "P1",
-            ControllerId = "P1"
-        };
-        cardObjects[p2UnitObjectId] = cardObjects[p2UnitObjectId] with
-        {
-            Damage = 0,
-            IsExhausted = false,
-            IsFaceDown = false,
-            IsAttacking = false,
-            IsDefending = false,
-            Tags = ApplyRegisteredSourceUnitTags(cardObjects[p2UnitObjectId]),
-            OwnerId = "P2",
-            ControllerId = "P2"
-        };
-
-        return midgameState with
-        {
-            ActivePlayerId = "P1",
-            TurnPlayerId = "P1",
-            PlayerZones = playerZones,
-            ObjectLocations = objectLocations,
-            CardObjects = cardObjects,
-            UntilEndOfTurnEffects = midgameState.UntilEndOfTurnEffects
-                .Append(BattlefieldTaskMarkers.BattleSkipped(battlefieldId))
-                .Distinct(StringComparer.Ordinal)
-                .ToArray()
-        };
+        // CN 323.7–12: test both controllers separately. Opposing units together would fight before the start trigger.
+        midgameState = HoldFixtureBattlefield(midgameState, battlefieldId, holder, WildclawBeastmasterCardNo, 2);
+        return HoldFixtureBattlefield(midgameState, BattlefieldObjectIdForPlayer(midgameState, "P2"),
+            OpponentOf(midgameState, holder), WildclawBeastmasterCardNo, 2);
     }
 
     private static MatchState BuildBattlefieldTurnStartDestroyDrawMidgameInitialState(MatchState state)
@@ -28118,61 +28053,8 @@ public sealed partial class FullGameEndToEndTests
             midgameState,
             "P2",
             DuskpetalLabBattlefieldTurnStartDestroyDrawCardNo);
-        midgameState = ClearFixtureBattlefieldUnitsToBase(midgameState, battlefieldId);
-        var offsiteBattlefieldId = BattlefieldObjectIdForPlayer(midgameState, "P1");
-        var p2UnitObjectIds = midgameState.PlayerZones["P2"].Hand
-            .Where(objectId => midgameState.CardObjects.TryGetValue(objectId, out var cardObject)
-                && string.Equals(cardObject.CardNo, WildclawBeastmasterCardNo, StringComparison.Ordinal))
-            .TakeLast(2)
-            .ToArray();
-        Assert.Equal(2, p2UnitObjectIds.Length);
-        var targetObjectId = p2UnitObjectIds[0];
-        var offsiteObjectId = p2UnitObjectIds[1];
-
-        var playerZones = midgameState.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        var p2Zones = playerZones["P2"];
-        playerZones["P2"] = p2Zones with
-        {
-            Hand = p2Zones.Hand
-                .Where(objectId => !p2UnitObjectIds.Contains(objectId, StringComparer.Ordinal))
-                .ToArray(),
-            Battlefields = p2Zones.Battlefields.Concat([targetObjectId, offsiteObjectId]).ToArray()
-        };
-
-        var objectLocations = midgameState.ObjectLocations.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        objectLocations[targetObjectId] = new ObjectLocationState("P2", "BATTLEFIELD", battlefieldId);
-        objectLocations[offsiteObjectId] = new ObjectLocationState("P2", "BATTLEFIELD", offsiteBattlefieldId);
-
-        var cardObjects = midgameState.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        cardObjects[battlefieldId] = cardObjects[battlefieldId] with { ControllerId = "P2" };
-        foreach (var objectId in p2UnitObjectIds)
-        {
-            cardObjects[objectId] = cardObjects[objectId] with
-            {
-                Damage = 0,
-                IsExhausted = false,
-                IsFaceDown = false,
-                IsAttacking = false,
-                IsDefending = false,
-                Tags = ApplyRegisteredSourceUnitTags(cardObjects[objectId]),
-                OwnerId = "P2",
-                ControllerId = "P2"
-            };
-        }
-
-        return midgameState with
-        {
-            ActivePlayerId = "P1",
-            TurnPlayerId = "P1",
-            PlayerZones = playerZones,
-            ObjectLocations = objectLocations,
-            CardObjects = cardObjects,
-            UntilEndOfTurnEffects = midgameState.UntilEndOfTurnEffects
-                .Append(BattlefieldTaskMarkers.BattleSkipped(battlefieldId))
-                .Append(BattlefieldTaskMarkers.BattleSkipped(offsiteBattlefieldId))
-                .Distinct(StringComparer.Ordinal)
-                .ToArray()
-        };
+        midgameState = HoldFixtureBattlefield(midgameState, battlefieldId, "P2", WildclawBeastmasterCardNo);
+        return HoldFixtureBattlefield(midgameState, BattlefieldObjectIdForPlayer(midgameState, "P1"), "P2", WildclawBeastmasterCardNo);
     }
 
     internal static MatchState BuildBattlefieldFirstTurnReplayInitialState(MatchState state, string sourceBattlefieldCardNo,
@@ -29847,73 +29729,8 @@ public sealed partial class FullGameEndToEndTests
             midgameState,
             "P1",
             LostLibraryBattlefieldHighCostSpellInsightCardNo);
-        midgameState = ClearFixtureBattlefieldUnitsToBase(midgameState, battlefieldId);
-        var attackerObjectId = FindHandCardObjectByCardNo(
-            midgameState,
-            "P1",
-            WildclawBeastmasterCardNo)
-            ?? throw new InvalidOperationException("B0 Lost Library setup could not find Wildclaw Beastmaster in P1 hand.");
-        var defenderObjectId = FindHandCardObjectByCardNo(
-            midgameState,
-            "P2",
-            WatchfulSentinelCardNo)
-            ?? throw new InvalidOperationException("B0 Lost Library setup could not find Watchful Sentinel in P2 hand.");
-
-        var playerZones = midgameState.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        var p1Zones = playerZones["P1"];
-        var p2Zones = playerZones["P2"];
-        playerZones["P1"] = p1Zones with
-        {
-            Hand = p1Zones.Hand.Where(objectId => !string.Equals(objectId, attackerObjectId, StringComparison.Ordinal)).ToArray(),
-            Battlefields = p1Zones.Battlefields.Concat([attackerObjectId]).ToArray()
-        };
-        playerZones["P2"] = p2Zones with
-        {
-            Hand = p2Zones.Hand.Where(objectId => !string.Equals(objectId, defenderObjectId, StringComparison.Ordinal)).ToArray(),
-            Battlefields = p2Zones.Battlefields.Concat([defenderObjectId]).ToArray()
-        };
-
-        var objectLocations = midgameState.ObjectLocations.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        objectLocations[attackerObjectId] = new ObjectLocationState("P1", "BATTLEFIELD", battlefieldId);
-        objectLocations[defenderObjectId] = new ObjectLocationState("P2", "BATTLEFIELD", battlefieldId);
-
-        var cardObjects = midgameState.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
-        cardObjects[battlefieldId] = cardObjects[battlefieldId] with { ControllerId = "P1" };
-        cardObjects[attackerObjectId] = cardObjects[attackerObjectId] with
-        {
-            Damage = 0,
-            IsExhausted = false,
-            IsFaceDown = false,
-            IsAttacking = false,
-            IsDefending = false,
-            Tags = ApplyRegisteredSourceUnitTags(cardObjects[attackerObjectId]),
-            OwnerId = "P1",
-            ControllerId = "P1"
-        };
-        cardObjects[defenderObjectId] = cardObjects[defenderObjectId] with
-        {
-            Damage = 0,
-            IsExhausted = false,
-            IsFaceDown = false,
-            IsAttacking = false,
-            IsDefending = false,
-            Tags = ApplyRegisteredSourceUnitTags(cardObjects[defenderObjectId]),
-            OwnerId = "P2",
-            ControllerId = "P2"
-        };
-
-        return midgameState with
-        {
-            ActivePlayerId = "P1",
-            TurnPlayerId = "P1",
-            PlayerZones = playerZones,
-            ObjectLocations = objectLocations,
-            CardObjects = cardObjects,
-            UntilEndOfTurnEffects = midgameState.UntilEndOfTurnEffects
-                .Append(BattlefieldTaskMarkers.BattleSkipped(battlefieldId))
-                .Distinct(StringComparer.Ordinal)
-                .ToArray()
-        };
+        midgameState = HoldFixtureBattlefield(midgameState, battlefieldId, "P1", WildclawBeastmasterCardNo);
+        return HoldFixtureBattlefield(midgameState, BattlefieldObjectIdForPlayer(midgameState, "P2"), "P2", WatchfulSentinelCardNo);
     }
 
     private static MatchState BuildFlowingTimeMirrorEquipmentCleanupMidgameInitialState(MatchState state)
@@ -33176,6 +32993,43 @@ public sealed partial class FullGameEndToEndTests
         var cards = state.CardObjects.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
         cards[battlefieldId] = cards[battlefieldId] with { ControllerId = null };
         return state with { PlayerZones = zones, ObjectLocations = locations, CardObjects = cards };
+    }
+
+    private static MatchState HoldFixtureBattlefield(
+        MatchState state, string battlefieldId, string controller, string cardNo, int count = 1)
+    {
+        // Use the submitted deck's units and finish the position with one controller before handing off the turn.
+        state = ClearFixtureBattlefieldUnitsToBase(state, battlefieldId);
+        var zones = state.PlayerZones.ToDictionary();
+        var cards = state.CardObjects.ToDictionary();
+        var locations = state.ObjectLocations.ToDictionary();
+        var own = zones[controller];
+        var guards = own.Hand.Where(id => cards[id].CardNo == cardNo).TakeLast(count).ToArray();
+        Assert.Equal(count, guards.Length);
+        zones[controller] = own with
+        {
+            Hand = own.Hand.Except(guards).ToArray(),
+            Battlefields = [.. own.Battlefields, .. guards]
+        };
+        cards[battlefieldId] = cards[battlefieldId] with { ControllerId = controller };
+        foreach (var id in guards)
+        {
+            locations[id] = new ObjectLocationState(controller, "BATTLEFIELD", battlefieldId);
+            cards[id] = cards[id] with
+            {
+                Damage = 0,
+                IsExhausted = false,
+                IsFaceDown = false,
+                IsAttacking = false,
+                IsDefending = false,
+                Tags = ApplyRegisteredSourceUnitTags(cards[id]),
+                ControllerId = controller
+            };
+        }
+
+        var held = state with { PlayerZones = zones, CardObjects = cards, ObjectLocations = locations };
+        Assert.False(held.BattlefieldStates[battlefieldId].Contested);
+        return held;
     }
 
     private static MatchState WithEstablishedBattlefield(MatchState state, string battlefieldId, string playerId)
