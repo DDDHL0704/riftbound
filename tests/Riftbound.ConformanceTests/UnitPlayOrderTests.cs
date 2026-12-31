@@ -9,109 +9,66 @@ namespace Riftbound.ConformanceTests;
 public sealed class UnitPlayOrderTests
 {
     [Fact]
-    public async Task DiscardReplacementEntersBeforeZedAndOnlyZedsTriggersCanTradePlaces()
+    public async Task BrightFutureKeepsTheFirstUnitSkillBelowTheSecondUnitsSkill()
     {
-        var state = Put(Put(Put(Create(), "CAPTAIN", "VEN·121", "P1", "BASE"),
-            "ZED", "VEN·023", "P1", "HAND"), "CHOMPERS", "OGN·006/298", "P1", "HAND");
-        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state,
-            new(4, 0, new Dictionary<string, int> { [RuneTrait.Red] = 2 })));
-        await PlayZedDiscardingChompers(game);
-        var queue = game.State.TriggerQueue;
-        var first = Assert.Single(queue, t => t.UnitEvent?.Other?.Binding.ObjectId == "CHOMPERS");
-        var second = Assert.Single(queue, t => t.UnitEvent?.Other?.Binding.ObjectId == "ZED");
-        var clone = Assert.Single(queue, t => t.SourceObjectId == "ZED");
-        var groups = CoreRuleEngine.TriggerOrderGroups(game.State);
-        Assert.Equal(2, groups.Length);
-        Assert.Equal(first.TriggerId, Assert.Single(groups[1]));
-        await Reject(game.State, "P1", new OrderTriggersCommand(OrderedTriggerIds:
-            [first.TriggerId, clone.TriggerId, second.TriggerId]));
-        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds:
-            [second.TriggerId, clone.TriggerId, first.TriggerId]));
-        Assert.Equal("CHOMPERS", game.State.StackItems[0].UnitEvent!.Other!.Binding.ObjectId);
+        var state = DeckPlaySequenceTests.TopCard(Create(), "P1-D0", "OGN·116/298");
+        state = DeckPlaySequenceTests.TopCard(state, "P2-D0", "OGN·087/298");
+        state = Put(Put(state, "CAPTAIN", "VEN·121", "P2", "BASE"),
+            "FUTURE", DeckPlaySequenceTests.BrightFuture, "P1", "HAND");
+        var game = new Driver(state);
+        await game.Act("P1", new PlayCardCommand("FUTURE", DeckPlaySequenceTests.BrightFuture, []));
+        await game.Top();
+        foreach (var id in new[] { "P1-D0", "P2-D0" })
+        {
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [id]));
+        }
+        await game.Act("P2", new PlayCardCommand("P2-D0", "OGN·087/298", []));
+        await game.ColdCheckpoint();
+        await game.Act("P1", new PlayCardCommand("P1-D0", "OGN·116/298", []));
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.Equal(["P2-D0", "P1-D0", "CAPTAIN"], game.State.StackItems.Select(i => i.SourceObjectId));
         await game.Top();
         Assert.Equal(5, game.State.CardObjects["CAPTAIN"].Power);
         await game.Top();
-        await game.PlaceTokensInBase();
-        Assert.Contains(game.State.CardObjects.Values, card => card.TokenFactoryCardNo == "VEN·T05");
+        Assert.Equal(2, game.State.CardObjects["CAPTAIN"].Power);
+        Assert.Empty(game.State.PlayerZones["P2"].Hand);
         await game.Top();
-        await game.Top();
-        Assert.Equal(9, game.State.CardObjects["CAPTAIN"].Power);
+        Assert.Single(game.State.PlayerZones["P2"].Hand);
         await game.Replay();
     }
 
-    private static async Task PlayZedDiscardingChompers(Driver game)
+    [Fact]
+    public async Task DiscardReplacementKeepsBothEnemyStunsAboveZedsClone()
     {
+        var state = Put(Put(Put(Create(), "CAPTAIN", "VEN·121", "P1", "BASE"),
+            "ZED", "VEN·023", "P1", "HAND"), "CHOMPERS", "OGN·006/298", "P1", "HAND");
+        state = Put(state, "VEX", "UNL-150/219", "P2", "BATTLEFIELD", "OTHER");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state,
+            new(4, 0, new Dictionary<string, int> { [RuneTrait.Red] = 2 })));
         await game.Act("P1", new PlayCardCommand("ZED", "VEN·023", [], OptionalCosts: ["DISCARD_HAND_CARD:CHOMPERS"]));
         var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
         await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["PAY_RED"]));
         await game.PlaceTokensInBase();
         await game.ColdCheckpoint();
-    }
-
-    [Fact]
-    public async Task ZedEntersAboveTheSecondCardTriggerEvenWithoutAnObserverOfHisOwn()
-    {
-        var state = Put(Put(Put(Create(), "DARIUS", "OGN·027/298", "P1", "HAND"),
-            "ZED", "VEN·023", "P1", "HAND"), "CHOMPERS", "OGN·006/298", "P1", "HAND");
-        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state,
-            new(15, 0, new Dictionary<string, int> { [RuneTrait.Red] = 4 })));
-        await game.PlayQuoted("P1", new("DARIUS", "OGN·027/298", []));
-        await PlayZedDiscardingChompers(game);
-        Assert.Empty(game.State.TriggerQueue);
-        Assert.Equal(["DARIUS", "ZED"], game.State.StackItems.Select(i => i.SourceObjectId));
+        Assert.Equal("ZED", Assert.Single(game.State.StackItems).SourceObjectId);
+        foreach (var player in new[] { "P1", "P2" })
+        {
+            var order = Assert.Single(game.PromptFor(player).Candidates!, c => c.Action == CommandTypes.OrderTriggers);
+            var ids = System.Text.Json.JsonSerializer.SerializeToElement(order.Metadata).GetProperty("orderedTriggerIds");
+            await game.Act(player, new OrderTriggersCommand(OrderedTriggerIds: ids.EnumerateArray().Select(id => id.GetString()!).ToArray()));
+        }
+        Assert.Equal(["ZED", "CAPTAIN", "CAPTAIN", "VEX", "VEX"], game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.Top();
+        await game.Top();
+        foreach (var id in new[] { "ZED", "CHOMPERS" })
+            Assert.Contains("STUNNED", game.State.CardObjects[id].UntilEndOfTurnEffects);
+        Assert.DoesNotContain(game.State.CardObjects.Values, card => card.TokenFactoryCardNo == "VEN·T05");
+        await game.Top();
+        await game.Top();
         await game.Top();
         await game.PlaceTokensInBase();
         Assert.Contains(game.State.CardObjects.Values, card => card.TokenFactoryCardNo == "VEN·T05");
-        Assert.True(game.State.CardObjects["DARIUS"].IsExhausted);
-        await game.Top();
-        Assert.False(game.State.CardObjects["DARIUS"].IsExhausted);
-        await game.Replay();
-    }
-
-    [Fact]
-    public async Task ASecondDrawMixedWithTwoDiscardPlaysLeavesTheWholeBatchToThePlayer()
-    {
-        var state = Put(Put(Create(), "GEM", "UNL-074/219", "P1", "BASE"), "GUIDE", "RAD·057/167", "P1", "BASE");
-        state = Put(Put(state, "FIRST", "SFD·222/221", "P1", "HAND"), "BULLY", "OGN·020/298", "P1", "HAND");
-        foreach (var id in new[] { "A", "B" }) state = Put(state, id, "OGN·006/298", "P1", "HAND");
-        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state,
-            new(20, 0, new Dictionary<string, int> { [RuneTrait.Red] = 6 })));
-
-        async Task DeclineGuide()
-        {
-            var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
-            await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["DECLINE"]));
-        }
-
-        await game.PlayQuoted("P1", new("FIRST", "SFD·222/221", []));
-        await DeclineGuide();
-        await game.PlayQuoted("P1", new("BULLY", "OGN·020/298", []));
-        var bully = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "BULLY");
-        var guide = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "GUIDE");
-        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: [bully.TriggerId, guide.TriggerId]));
-        await DeclineGuide();
-        await game.Top();
-        await PlayDiscardEffectTests.ChooseDiscards(game);
-        foreach (var answer in new[] { "A", "PAY_RED", "PAY_RED" })
-        {
-            var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
-            await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [answer]));
-            await game.PlaceTokensInBase();
-        }
-
-        await game.ColdCheckpoint();
-        var gem = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "GEM");
-        var guides = game.State.TriggerQueue.Where(t => t.SourceObjectId == "GUIDE").ToArray();
-        Assert.Equal(2, guides.Length);
-        Assert.Equal(3, Assert.Single(CoreRuleEngine.TriggerOrderGroups(game.State)).Length);
-        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: [guides[1].TriggerId, guides[0].TriggerId, gem.TriggerId]));
-        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
-        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ALLY"]));
-        await DeclineGuide();
-        await DeclineGuide();
-        var power = game.State.CardObjects["ALLY"].Power;
-        await game.Top();
-        Assert.Equal(power + 2, game.State.CardObjects["ALLY"].Power);
         await game.Replay();
     }
 
@@ -171,7 +128,6 @@ public sealed class UnitPlayOrderTests
         await game.PlayQuoted("P1", new("DRAGON", dragon, []));
         var observed = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "OBSERVER");
         var own = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "DRAGON");
-        Assert.Equal("DRAGON", observed.ObservedPermanent!.ObjectId);
         await game.ColdCheckpoint();
         await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: [own.TriggerId, observed.TriggerId]));
         await game.Top();

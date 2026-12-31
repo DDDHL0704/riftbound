@@ -46,7 +46,6 @@ public sealed partial class CoreRuleEngine
             if (result.State.Status != MatchStatuses.InProgress || FirstPermanentInsightSpec(source?.CardNo) is not { } spec) continue;
             var trigger = new TriggerQueueItemState($"first-permanent-insight-{result.State.Tick}-{index}", player,
                 source!.ObjectId, InsightTriggerEffect, ev.Kind) { SourceCardNo = source.CardNo,
-                ObservedPermanent = PlayedPermanent(result.State, ev),
                 InsightContext = new(source.CardNo!, player, spec.RevealCount!.Value, source.ObjectGeneration,
                     "FIRST_PERMANENT", source.ObjectId) };
             queue.Add(trigger);

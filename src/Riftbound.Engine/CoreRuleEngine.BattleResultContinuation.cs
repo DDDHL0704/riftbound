@@ -86,6 +86,7 @@ public sealed partial class CoreRuleEngine
             collected = QueueTurnUnitPlayBoons(state, collected);
             collected = QueueBattlefieldUnitPlays(state, collected);
             collected = QueueBattlefieldUnitReturns(state, collected);
+            collected = DeferCompanionPermanentPlayOrdering(state, collected);
             collected = QueueStandbyPlayedObservers(collected);
             collected = ResolveBattlefieldStartResourceTriggers(state, RecordBattleDuelRoles(state, collected, roleEventOffset));
             collected = RecordMightyTransitions(state, collected);
@@ -93,8 +94,9 @@ public sealed partial class CoreRuleEngine
             // A physical play has completed before its earned skills confirm,
             // including a checked target intent supplied in the same command.
             collected = RecordCardPlayHistory(state, collected);
-            // CN 420.4.a：按费用或出牌次数触发的技能到这里才齐，不能提前决定打出技能的顺序。
-            collected = DeferCompanionPermanentPlayOrdering(state, collected);
+            // 420.4.a：待命、费用和出牌次数的观察技能到这里才收齐。
+            if (SingleObservedPlay(state, collected) is { } play)
+                collected = DeferCompanionPermanentPlayOrdering(state, collected, play);
             collected = StampNewTriggerQueueTimes(state, collected);
             collected = BindDeckConfirmationOrder(state, collected);
             // CN 317.2.f: retire the resolved skill before expiry clears its grant and consumption.

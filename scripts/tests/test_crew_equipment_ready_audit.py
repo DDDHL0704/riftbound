@@ -134,12 +134,12 @@ class CrewEquipmentReadyAuditTests(unittest.TestCase):
 
     def test_a_simultaneous_printed_skill_must_reach_the_live_companion_coordinator(self):
         sources = self.change('CoreRuleEngine.UnitPlayMight.cs', 'CompanionPlayedUnit',
-            'play.Other?.Binding', decoy=True)
+            'equipment.Other?.Binding', decoy=True)
         self.assertEqual('missing', self.answer(sources=sources)['status'])
 
     def test_companion_recovery_binds_the_original_equipment_capture_and_card_play(self):
         sources = self.change('CoreRuleEngine.UnitPlayMight.cs', 'ValidPermanentPlayCompanion',
-            'play.CapturedTick == capturedTick', decoy=True)
+            'equipment.CapturedTick == capturedTick', decoy=True)
         self.assertEqual('missing', self.answer(sources=sources)['status'])
 
     def test_an_unused_ordering_helper_does_not_certify_the_actual_resolution(self):
