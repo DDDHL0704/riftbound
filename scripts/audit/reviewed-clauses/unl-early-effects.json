@@ -894,9 +894,16 @@
           ]
         },
         {
+          "path": "src/Riftbound.Engine/CoreRuleEngine.TurnSequence.cs",
+          "contains": [
+            "IsOwnBeginningPhase(MatchState state, string controller)",
+            "state.TurnStartStep is \"SCORE\" or \"CHANNEL\""
+          ]
+        },
+        {
           "path": "src/Riftbound.Engine/CoreRuleEngine.DeathObservers.cs",
           "contains": [
-            "state.Phase == MatchPhases.TurnStart && controller == state.TurnPlayerId",
+            "StartPhaseTurnPlayerId = IsOwnBeginningPhase(state, controller)",
             "StartPhaseUnitControllers = startPhaseUnitControllers.Length == 0 ? null : startPhaseUnitControllers",
             "[\"startPhaseUnitDestroyedForPlayerId\"] = startPlayer"
           ]

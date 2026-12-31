@@ -298,16 +298,12 @@ public sealed partial class CoreRuleEngine
             ["survivingAttackerObjectIds"] = c.SurvivingAttackerObjectIds.ToArray(),
             ["survivingDefenderObjectIds"] = c.SurvivingDefenderObjectIds.ToArray(), ["reason"] = BattleResultReason(c) });
 
-    private static bool BattleSettlementHasPendingItems(MatchState state) => state.StackItems.Count > 0
-        || state.TriggerQueue.Any(IsImmediateTrigger) || state.PendingPayment is not null
-        || state.PendingCardChoice is not null || state.PendingHandChoice is not null || state.PendingEffectPlay is not null;
-
     private static ResolutionResult AdvanceBattleResultContinuation(ResolutionResult result)
     {
         var state = result.State;
         if (!result.Accepted || state.PendingBattleResult is not { } continuation) return result;
         if (state.Status != MatchStatuses.InProgress) return result;
-        if (BattleSettlementHasPendingItems(state)) return result;
+        if (IsChainUnfinished(state)) return result;
         var events = result.Events.ToList();
         if (continuation.Stage == "CLEANUP_TRIGGERS")
             return Rebuild(DetermineBattleResultAfterCleanup(state, continuation, events), events);

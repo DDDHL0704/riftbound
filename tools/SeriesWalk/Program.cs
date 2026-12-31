@@ -36,10 +36,10 @@ if (args.FirstOrDefault() == "rules")
 }
 
 // Supply a range, or --seeds followed by just the series to reproduce.
-if (args is ["battlefields", var startSeed, var battlefieldCount])
+if (args is ["battlefields", var startSeed, var seedCount])
 {
     var failures = 0;
-    await Parallel.ForEachAsync(Enumerable.Range(int.Parse(startSeed), int.Parse(battlefieldCount)),
+    await Parallel.ForEachAsync(Enumerable.Range(int.Parse(startSeed), int.Parse(seedCount)),
         new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (seed, _) =>
     {
         var checks = new BattlefieldWalkChecks();

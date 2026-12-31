@@ -422,7 +422,7 @@ public sealed class SeriesWalk(int seed)
             }
             if (actions.Contains(CommandTypes.PlayCard))
             {
-                var response = TokenRecoveryWalkTests.Choose(prompt, random);
+                var response = TokenRecoveryWalkTests.Choose(State, prompt, random);
                 if (response is PlayCardCommand && (await new CoreRuleEngine().ResolveAsync(State,
                     new("walk", prompt.PlayerId, response.CmdType), response, default)).Accepted) return response;
             }
@@ -459,7 +459,7 @@ public sealed class SeriesWalk(int seed)
                 var engine = new CoreRuleEngine();
                 for (var i = 0; i < 5; i++)
                 {
-                    var candidate = TokenRecoveryWalkTests.Choose(prompt, random);
+                    var candidate = TokenRecoveryWalkTests.Choose(State, prompt, random);
                     if (candidate is not PlayCardCommand) continue;
                     var legal = await engine.ResolveAsync(State, new("walk", prompt.PlayerId, candidate.CmdType), candidate, default);
                     if (legal.Accepted) return candidate;

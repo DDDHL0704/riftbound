@@ -264,8 +264,8 @@ internal sealed partial class RuleAudit
                     // This event removes one item but intentionally omits its private ID.
                     unconfirmed++;
                     break;
-                case "STACK_ITEM_COUNTERED":
-                    chain.Remove(Text(e,"targetStackItemId")!);
+                case "STACK_ITEM_COUNTERED" when item != null:
+                    chain.Remove(item);
                     break;
                 case "BATTLE_ROLES_ESTABLISHED" or "SPELL_DUEL_STARTED" or "BATTLE_DECLARED" or "BATTLEFIELD_CONTROL_LOST":
                     if (e.Kind == "SPELL_DUEL_STARTED") duel = Text(e,"battlefieldObjectId");

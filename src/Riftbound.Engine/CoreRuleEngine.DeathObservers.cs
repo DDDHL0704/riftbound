@@ -235,7 +235,7 @@ public sealed partial class CoreRuleEngine
         return new(deathId, choiceId, frame.CurrentDestructionBatch ?? frame.DestructionBatchSequence++, state.TurnNumber, fact, observers) {
             InCleanup = frame.InCleanup, InactiveBattlefieldDeathMarker = inactiveMarker,
             StartPhaseUnitEvents = CaptureStartPhaseDeathUnitEvents(state, zones, cards, fact, deathId),
-            StartPhaseTurnPlayerId = state.Phase == MatchPhases.TurnStart && controller == state.TurnPlayerId
+            StartPhaseTurnPlayerId = IsOwnBeginningPhase(state, controller)
                 ? state.TurnPlayerId : null,
             UnitCreations = CaptureLastBreathUnitCreations(state, zones, cards, unit, deathId),
             RuneCalls = CaptureLastBreathRuneCalls(state, zones, cards, unit, deathId),

@@ -20,7 +20,7 @@ public sealed partial class CoreRuleEngine
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
         DestroyedUnitFact unit, string deathId)
     {
-        if (state.Phase != MatchPhases.TurnStart || unit.ControllerId != state.TurnPlayerId) return [];
+        if (!IsOwnBeginningPhase(state, unit.ControllerId)) return [];
         var origin = new StartPhaseUnitDeathOrigin(state.TurnNumber, state.TurnPlayerId,
             MatchStateHasher.HashValue(new { deathId, state.TurnNumber, state.TurnPlayerId }));
         // Only surviving observers see another object's departure (CN383.2.c).

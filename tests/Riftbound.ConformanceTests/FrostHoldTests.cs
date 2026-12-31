@@ -21,7 +21,8 @@ public sealed class FrostHoldTests
     [Fact]
     public async Task BattlefieldStartDamageRespondsBeforeScoreChannelAndDraw()
     {
-        var opened = await Start(Position());
+        // A surviving opposing guard would contest F before the score step (CN 323.7–12).
+        var opened = await Start(At(Position(), "TARGET", "P1", "BATTLEFIELD", "F"));
         var item = Assert.Single(opened.State.StackItems);
         Assert.Equal("SCORE", opened.State.TurnStartStep);
         Assert.Equal("P1", item.ControllerId);
