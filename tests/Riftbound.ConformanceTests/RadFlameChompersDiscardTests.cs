@@ -522,7 +522,14 @@ public sealed class RadFlameChompersDiscardTests
         // The log masks the id of a rune that went to the deck, and CONQUERED contains the letters RED.
         state = Put(state, "SCARLET", RedRune, "P1", "BASE");
         state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = RunePool.Empty } };
-        var game = new Driver(state);
+        // CN 323.5: actually vacate BF before the conquest instead of importing
+        // a controlled field where nobody was stationed in the first place.
+        state = CommonTriggerTimingTests.Change(state, "OTHER", field => field with { ControllerId = null });
+        var game = new Driver(Put(state, "GUARD", "OGN·219/298", "P1", "BATTLEFIELD", "BF"));
+        await game.Act("P1", new MoveUnitCommand("GUARD", "BATTLEFIELD", "BASE"));
+        Assert.Null(game.State.BattlefieldStates["BF"].ControllerId);
+        Assert.Single(game.Events(), e => e.Event.Kind == "BATTLEFIELD_CONTROL_LOST"
+            && e.Event.Payload["battlefieldObjectId"] is "BF");
         await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
         await game.Act("P1", new PassFocusCommand());
         await game.Act("P2", new PassFocusCommand());

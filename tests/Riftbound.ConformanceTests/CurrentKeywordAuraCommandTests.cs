@@ -26,6 +26,12 @@ public sealed class CurrentKeywordAuraCommandTests(Xunit.Abstractions.ITestOutpu
         {
             await run.Act("P1", new PlayCardCommand("SOURCE", "UNL-058/219", [], Destination: "BASE"));
             await run.Act("P1", new PlayCardCommand("TOKEN-SPELL", "OGN·094/298", []));
+            await run.Top();
+            // CN 309, 323.5: while the spell is resolving F is still controlled.
+            var location = Assert.IsType<RuleChoiceContinuation>(run.State.PendingRuleChoice).Request;
+            Assert.Equal("TOKEN_PLAY_LOCATION", location.Kind);
+            Assert.Equal(["BASE", "BATTLEFIELD:F"], location.Options.Select(o => o.Id));
+            await run.PlaceTokensInBase();
             await Drain(run);
             target = Assert.Single(run.State.CardObjects.Values, c => P6TokenFactoryCatalog.IsTokenFactory(c.TokenFactoryCardNo ?? c.CardNo ?? "")
                 && c.Tags.Contains(CardObjectTags.UnitCard)).ObjectId;

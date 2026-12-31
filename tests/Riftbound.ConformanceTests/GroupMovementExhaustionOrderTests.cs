@@ -6,8 +6,8 @@ using Driver = Riftbound.ConformanceTests.VenBasicFlowSpellTests.Driver;
 
 namespace Riftbound.ConformanceTests;
 
-// CN 144.2, 383.3.d: units of one standard move pay their exhaustion together and before they move. A skill earned by that
-// payment waits below the attack skills, and the player still puts the attack skills in the order they like.
+// CN 144.2–3, 309, 323.7–13, 340.2: exhaustion is paid together. Its chain must finish before the duel.
+// CN 466.2.c, 383.3.d: the two simultaneous attack skills can still be ordered either way.
 public sealed class GroupMovementExhaustionOrderTests
 {
     private const string Healer = "RAD·065/167";
@@ -30,17 +30,24 @@ public sealed class GroupMovementExhaustionOrderTests
     private static MoveUnitCommand Attack(params string[] units)
         => new(units[0], "BASE", "BATTLEFIELD:OTHER", SourceObjectIds: units);
 
-    private static string Timing(TriggerQueueItemState trigger)
-        => trigger.TriggeredByEventKind == CoreRuleEngine.StandardMovementExhaustionCostEvent ? "PAYMENT" : "ATTACK";
-
-    // The attack skills in the order given or the other way round, above the skill the payment earned.
     private static async Task Order(Driver game, bool reversed)
     {
+        var payment = Assert.Single(game.State.StackItems);
+        var queued = Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGER_QUEUED");
+        Assert.Equal(payment.SourceObjectId, queued.Event.Payload["sourceObjectId"]);
+        Assert.Equal(CoreRuleEngine.StandardMovementExhaustionCostEvent, queued.Event.Payload["triggeredByEventKind"]);
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.False(game.State.SpellDuelState.IsActive);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "BATTLE_ROLES_ESTABLISHED");
+        await ResolveAll(game);
+
+        Assert.True(game.State.SpellDuelState.IsActive);
+        Assert.Single(game.Events(), e => e.Event.Kind == "BATTLE_ROLES_ESTABLISHED");
+        Assert.All(game.State.TriggerQueue, trigger => Assert.Equal("BATTLE_ROLES_ESTABLISHED", trigger.TriggeredByEventKind));
         var offered = CoreRuleEngine.TriggerResolutionOrderIds(game.State);
-        var timing = game.State.TriggerQueue.ToDictionary(trigger => trigger.TriggerId, Timing);
         var skill = game.State.TriggerQueue.ToDictionary(trigger => trigger.TriggerId, trigger => (trigger.SourceObjectId, trigger.EffectKind));
-        Assert.Equal(["ATTACK", "ATTACK", "PAYMENT"], offered.Select(id => timing[id]));
-        string[] order = reversed ? [offered[1], offered[0], offered[2]] : offered.ToArray();
+        Assert.Equal(2, offered.Count);
+        string[] order = reversed ? [offered[1], offered[0]] : offered.ToArray();
         await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: order));
         Assert.Empty(game.State.TriggerQueue);
         Assert.Equal(order.Reverse().Select(id => skill[id]), game.State.StackItems.Select(item => (item.SourceObjectId, item.EffectKind)));
@@ -124,7 +131,9 @@ public sealed class GroupMovementExhaustionOrderTests
         var game = new Driver(Position(Healer));
         await game.Act("P1", Attack("UNIT", "GUARD", "ALLY"));
         Assert.Empty(MatchRecoveryValidator.ValidateComponentStateAndViews(game.State));
-        var changed = game.State with { TriggerQueue = game.State.TriggerQueue.Select(trigger => trigger.UnitEvent?.ExhaustedUnits is not { } units
+        // The payment skill is already on the chain while attack skills have yet to trigger.
+        Assert.Equal(3, Assert.Single(game.State.StackItems).UnitEvent!.ExhaustedUnits!.Count);
+        var changed = game.State with { StackItems = game.State.StackItems.Select(trigger => trigger.UnitEvent?.ExhaustedUnits is not { } units
             ? trigger : trigger with { UnitEvent = trigger.UnitEvent with { ExhaustedUnits = change switch {
                 "TOO_FEW" => [units[0], units[1]],
                 "SAME_UNIT" => [units[0], units[1], units[1]],

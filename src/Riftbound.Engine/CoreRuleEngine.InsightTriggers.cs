@@ -176,7 +176,7 @@ public sealed partial class CoreRuleEngine
 
     // Destruction captures this context before resetting the card outside play.
     // This single handoff covers damage, explicit destruction and destruction costs.
-    private static ResolutionResult QueueInsightEventTriggers(ResolutionResult result)
+    private static ResolutionResult QueueInsightEventTriggers(ResolutionResult result, int eventOffset)
     {
         if (!result.Accepted || result.State.Status != MatchStatuses.InProgress) return result;
         var queue = result.State.TriggerQueue.ToList();
@@ -194,7 +194,9 @@ public sealed partial class CoreRuleEngine
                     var instances = AttachedRuleTextRules.Instances(result.State, card).Where(i => IsInsightSource(i.CardNo, "DUEL"));
                     foreach (var (instance, ordinal) in instances.Select((value, ordinal) => (value, ordinal)))
                     {
-                        var duelTrigger = new TriggerQueueItemState(StackObjectRules.TriggerId("insight-duel", result.State.Tick, new { index, source = id, ordinal }), controller,
+                        // The duel may start in a later batch. Keep the event's order within the whole command.
+                        var duelTrigger = new TriggerQueueItemState(StackObjectRules.TriggerId("insight-duel", result.State.Tick,
+                            new { index = eventOffset + index, source = id, ordinal }), controller,
                             id, InsightTriggerEffect, "SPELL_DUEL_STARTED", TimingStates.SpellDuelOpen) {
                             InsightContext = new(instance.CardNo, controller, 1, card.ObjectGeneration, "DUEL", field, focus,
                                 Origin: instance.Origin, SourceTokenFactoryCardNo: card.TokenFactoryCardNo), SourceCardNo = instance.CardNo };

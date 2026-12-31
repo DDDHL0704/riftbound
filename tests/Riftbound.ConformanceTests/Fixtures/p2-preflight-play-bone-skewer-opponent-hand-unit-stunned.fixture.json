@@ -18,6 +18,11 @@
       "source": "data/official/upstream/2026-10-08/rules-manifest.json",
       "locator": "中国区核心388–389、359.3.e.14.c、420.3.b.2",
       "note": "若其如此做先赚取独立内嵌式技能；真实打出完成后双方响应，再眩晕固定指示的原代际单位。"
+    },
+    {
+      "source": "data/official/upstream/2026-10-08/rules-manifest.json",
+      "locator": "中国区核心 309、323.5、323.7–12、340.2、344、389",
+      "note": "透骨尖钉的内嵌触发先入链。双方让过并结算眩晕后，回合恢复开环，原控制者失去战场，随后开始法术对决。"
     }
   ],
   "roomId": "p2-preflight-bone-skewer-room",
@@ -238,15 +243,15 @@
       "COST_PAID",
       "PERMANENT_CONFIRMED",
       "UNIT_PLAYED_TO_BATTLEFIELD",
-      "BATTLEFIELD_CONTROL_LOST",
-      "BATTLEFIELD_CONTESTED",
-      "SPELL_DUEL_STARTED",
       "TRIGGER_QUEUED",
       "TRIGGERS_MOVED_TO_STACK",
       "PRIORITY_PASSED",
       "PRIORITY_PASSED",
       "STACK_ITEM_RESOLVED",
-      "STATUS_EFFECT_APPLIED"
+      "STATUS_EFFECT_APPLIED",
+      "BATTLEFIELD_CONTROL_LOST",
+      "BATTLEFIELD_CONTESTED",
+      "SPELL_DUEL_STARTED"
     ],
     "events": [
       {
@@ -320,19 +325,6 @@
         }
       },
       {
-        "kind": "BATTLEFIELD_CONTROL_LOST",
-        "payload": {
-          "battlefieldObjectId": "BF",
-          "previousControllerId": "P1"
-        }
-      },
-      {
-        "kind": "BATTLEFIELD_CONTESTED"
-      },
-      {
-        "kind": "SPELL_DUEL_STARTED"
-      },
-      {
         "kind": "TRIGGER_QUEUED"
       },
       {
@@ -353,6 +345,23 @@
           "sourceObjectId": "P1-SPELL-BONE-SKEWER",
           "targetObjectId": "P2-BONE-SKEWER-HAND-UNIT",
           "effectId": "STUNNED"
+        }
+      },
+      {
+        "kind": "BATTLEFIELD_CONTROL_LOST",
+        "payload": {
+          "battlefieldObjectId": "BF",
+          "previousControllerId": "P1"
+        }
+      },
+      {
+        "kind": "BATTLEFIELD_CONTESTED"
+      },
+      {
+        "kind": "SPELL_DUEL_STARTED",
+        "payload": {
+          "battlefieldObjectId": "BF",
+          "focusPlayerId": "P2"
         }
       }
     ],

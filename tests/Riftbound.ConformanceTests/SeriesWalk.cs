@@ -12,7 +12,7 @@ public sealed class SeriesWalk(int seed)
 {
     private static readonly string[] Players = ["alice", "bob"];
     private readonly Random random = new(seed);
-    private readonly string format = (seed % 3) switch { 0 => "standard", 1 => "sealed", _ => "draft" };
+    private string format = (seed % 3) switch { 0 => "standard", 1 => "sealed", _ => "draft" };
     private readonly HashSet<string> records = [];
     private readonly List<string> stops = [];
     private readonly Dictionary<string, int> commands = [];
@@ -28,10 +28,25 @@ public sealed class SeriesWalk(int seed)
     public string Summary() => JsonSerializer.Serialize(new { format, game, step, last, checks, swaps, fields, picks, mulligans,
         records = records.Order(), stops, stopRecords, orders, commands });
 
+    // The external rule walk observes accepted transitions, never exploratory choices.
+    private Action<int, MatchState, string, GameCommand, ResolutionResult>? observe;
+    private bool single;
+    private readonly HashSet<string> cheapReactions = [];
+
+    public Task PlayStandard(bool bestOfThree,
+        Action<int, MatchState, string, GameCommand, ResolutionResult> onStep)
+    {
+        format = "standard";
+        single = !bestOfThree;
+        observe = onStep;
+        return Play();
+    }
+
     public async Task Play()
     {
         var set = new[] { "OGN", "SFD", "RAD" }[seed / 3 % 3];
-        run = new(options: format == "standard" ? MatchSessionOptions.ForConstructedSeries()
+        run = new(options: single ? MatchSessionOptions.ForOpeningRule(OpeningRules.Standard)
+            : format == "standard" ? MatchSessionOptions.ForConstructedSeries()
             : MatchSessionOptions.ForSealed(set, null, 3, format == "draft"), seed: seed);
         foreach (var player in Players) await run.Join(player);
         var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
@@ -69,14 +84,16 @@ public sealed class SeriesWalk(int seed)
             if (State.Status == MatchStatuses.Finished) break;
         }
         Assert.Equal(MatchStatuses.Finished, State.Status);
-        Assert.Equal(2, State.SeriesState!.Games.Count(g => g.WinnerPlayerId == State.WinnerPlayerId));
+        if (!single) Assert.Equal(2, State.SeriesState!.Games.Count(g => g.WinnerPlayerId == State.WinnerPlayerId));
     }
 
     private async Task Act(string player, GameCommand command, bool cold = true)
     {
         last = $"{game}/{step} {player} {command.CmdType}";
         commands[command.CmdType] = commands.GetValueOrDefault(command.CmdType) + 1;
+        var before = State;
         var result = await run.Act(player, command);
+        observe?.Invoke(game, before, player, command, result);
         // A public battle record can name an older incarnation. The shared check proves its generation before scanning private IDs.
         FullGameEndToEndTests.AssertNoHiddenZoneLeak(result);
         if (command is SurrenderCommand && State.Status != MatchStatuses.Finished)
@@ -86,7 +103,9 @@ public sealed class SeriesWalk(int seed)
                 Assert.Null(history.Error);
                 Assert.Empty(history.Batches);
             }
-        if (cold) await Check();
+        // Full-length games verify the whole journal in Check at each game boundary.
+        // Keep the short surrender walk's original checkpoints unchanged.
+        if (cold && observe is null) await Check();
     }
 
     private async Task Check()
@@ -140,6 +159,17 @@ public sealed class SeriesWalk(int seed)
         // Annie supplies a real end-step response window even when no other triggered skill is on the chain.
         var legend = annie ? "OGS·017/024" : "UNL-181/219";
         var champion = annie ? "OGS·001/024" : "UNL-022/219";
+        if (observe is not null)
+        {
+            var roles = catalog.Cards.Where(c => c.CardCategoryName == "传奇" && c.CardColorList.Count == 2
+                && c.Hero.Length > 0 && ChinaStandardBanList.IsAllowed(c, OfficialDeckFormat.ChinaStandard20260724))
+                .DistinctBy(c => c.Hero).OrderBy(c => c.CardNo, StringComparer.Ordinal).ToArray();
+            var selected = roles[(seed % roles.Length + (annie ? 0 : roles.Length / 2)) % roles.Length];
+            legend = selected.CardNo;
+            champion = catalog.Cards.First(c => c.CardCategoryName == "英雄单位" && c.Hero == selected.Hero
+                && ChinaStandardBanList.IsAllowed(c, OfficialDeckFormat.ChinaStandard20260724)
+                && c.CardColorList.All(t => RuneTrait.IsNeutral(t) || selected.CardColorList.Contains(t))).CardNo;
+        }
         var source = catalog.Cards.Single(c => c.CardNo == legend);
         var championName = catalog.Cards.Single(c => c.CardNo == champion).CardName;
         var legal = catalog.Cards.Where(c => ChinaStandardBanList.IsAllowed(c, OfficialDeckFormat.ChinaStandard20260724)
@@ -148,13 +178,18 @@ public sealed class SeriesWalk(int seed)
                 && c.CardName != championName && c.CardGroupLimit != 1 && !c.CardEffect.Contains("{{唯我}}"))
             .DistinctBy(c => c.CardName).OrderBy(_ => random.Next()).ToArray();
         var cheap = shuffled.Where(c => c.CardCategoryName == "单位" && c.Energy <= 3 && (c.ReturnEnergy ?? 0) == 0);
-        var names = cheap.Take(7).Concat(shuffled).Select(c => c.CardNo).Distinct().Take(17).ToArray();
-        var runes = legal.First(c => SealedDeckRules.IsBasicRune(c) && c.CardColorList.Contains("red"));
+        var preferred = observe is null ? [] : shuffled.Where(c => c.CardCategoryName == "法术"
+            && c.CardEffect.Contains("反应") && c.Energy <= 2 && (c.ReturnEnergy ?? 0) == 0).Take(2);
+        if (!single) cheapReactions.UnionWith(preferred.Select(c => c.CardNo));
+        var names = cheap.Take(7).Concat(preferred).Concat(shuffled).Select(c => c.CardNo).Distinct().Take(17).ToArray();
+        var colors = observe is null ? ["red"] : source.CardColorList;
+        var runes = colors.Select(color => legal.First(c => SealedDeckRules.IsBasicRune(c)
+            && c.CardColorList.Contains(color)).CardNo).ToArray();
         var fields = legal.Where(c => c.CardCategoryName == "战场").DistinctBy(c => c.CardName)
             .OrderBy(_ => random.Next()).OrderByDescending(c => annie && c.CardNo == "RAD·162/167")
             .Take(3).Select(c => c.CardNo).ToArray();
         var deck = new OfficialDecklist(legend, champion, [champion, .. names.Take(13).SelectMany(no => Enumerable.Repeat(no, 3))],
-            Enumerable.Repeat(runes.CardNo, 12).ToArray(), fields);
+            Enumerable.Range(0, 12).Select(i => runes[i % runes.Length]).ToArray(), fields);
         return (deck, names[13..]);
     }
 
@@ -204,20 +239,47 @@ public sealed class SeriesWalk(int seed)
         var viewer = Players.Single(p => p != player);
         var before = run.Live.SnapshotFor(viewer);
         await Act(player, new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck,
-            deck.RuneDeck, deck.Battlefields, Sideboard: format == "standard" ? sideboards[player] : null));
+            deck.RuneDeck, deck.Battlefields, Sideboard: !single && format == "standard" ? sideboards[player] : null));
         var after = run.Live.SnapshotFor(viewer);
         Assert.Equal(before.OpeningSetup?.Sideboard, after.OpeningSetup?.Sideboard);
         Assert.Equal(before.OpeningSetup?.OwnDeck?.MainDeck, after.OpeningSetup?.OwnDeck?.MainDeck);
         Assert.Equal(before.OpeningSetup?.OwnDeck?.Sideboard, after.OpeningSetup?.OwnDeck?.Sideboard);
         Assert.Equal(before.SealedPool?.Pool, after.SealedPool?.Pool);
+        var submitted = run.Journal.Entries[^1].Events;
+        if (single)
+        {
+            // CN 108.3.e. Standard singles publicly identify the selected champion
+            // (also in the submitted main deck) and legend, never the remaining cards.
+            var entry = Assert.Single(submitted);
+            Assert.Equal("DECK_SUBMITTED", entry.Kind);
+            Assert.Equal(deck.ChampionCardNo, entry.Payload["championCardNo"]);
+            Assert.Equal(deck.LegendCardNo, entry.Payload["legendCardNo"]);
+            Assert.Equal(player, entry.Payload["playerId"]);
+            Assert.Equal(deck.MainDeck.Count, entry.Payload["mainDeckCount"]);
+            Assert.Equal(deck.RuneDeck.Count, entry.Payload["runeDeckCount"]);
+            Assert.Equal(deck.Battlefields.Count, entry.Payload["battlefieldCount"]);
+            Assert.Equal(6, entry.Payload.Count);
+        }
         var exposed = JsonSerializer.Serialize(new { snapshot = after with { OpeningSetup = null, SealedPool = null },
-            prompt = run.Live.PromptFor(viewer), events = run.Journal.Entries[^1].Events });
+            prompt = run.Live.PromptFor(viewer) });
+        var eventText = JsonSerializer.Serialize(submitted);
         foreach (var no in deck.MainDeck.Concat(sideboards[player]).Distinct())
+        {
             Assert.DoesNotContain(JsonSerializer.Serialize(no), exposed);
+            if (!single || no != deck.ChampionCardNo)
+                Assert.DoesNotContain(JsonSerializer.Serialize(no), eventText);
+        }
     }
 
     private async Task Open(OfficialCardCatalog catalog)
     {
+        if (single)
+        {
+            foreach (var player in Players) await Submit(player);
+            foreach (var player in Players) await Act(player, new ReadyCommand());
+            await Mulligan(State.ActivePlayerId);
+            return;
+        }
         var chooser = run.Live.SnapshotFor("alice").Series!.PlayOrderChooserPlayerId!;
         if (game > 1) Assert.NotEqual(State.SeriesState!.Games[game - 2].WinnerPlayerId, chooser);
         var goFirst = random.Next(2) == 1;
@@ -251,6 +313,11 @@ public sealed class SeriesWalk(int seed)
         foreach (var player in Players) await Act(player, new ReadyCommand());
         var first = State.SeriesState!.Games[^1].FirstPlayerId!;
         Assert.Equal(goFirst, chooser == first);
+        await Mulligan(first);
+    }
+
+    private async Task Mulligan(string first)
+    {
         Assert.Empty(State.MulliganCompletedPlayerIds);
         Assert.Empty(State.CardPlays.Finalized);
         Assert.Empty(State.CardPlays.Resolved);
@@ -297,11 +364,13 @@ public sealed class SeriesWalk(int seed)
     private async Task PlayGame()
     {
         // Split the first two games so both transitions are exercised.
-        var loser = game == 1 ? Players[random.Next(2)] : game == 2 ? State.SeriesState!.Games[0].WinnerPlayerId! : Players[random.Next(2)];
+        var loser = observe is not null ? null
+            : game == 2 ? State.SeriesState!.Games[0].WinnerPlayerId! : Players[random.Next(2)];
         var target = new[] { "stack", "choice", "duel", "battle", "end", "opponent" }[(seed / 3 + game * 2) % 6];
         var minimum = random.Next(5, 12);
-        while (State.Status == MatchStatuses.InProgress && State.SeriesState!.Games.Count == game)
+        while (State.Status == MatchStatuses.InProgress && (single || State.SeriesState!.Games.Count == game))
         {
+            if (step >= 1200) throw new InvalidOperationException("Game exceeded 1200 actions");
             Observe();
             var windows = new List<string>();
             if (State.StackItems.Count > 0) windows.Add("stack");
@@ -312,8 +381,8 @@ public sealed class SeriesWalk(int seed)
             if (State.TurnPlayerId != loser) windows.Add("opponent");
             var expiring = ExpiringRecords().ToArray();
             records.UnionWith(expiring);
-            if (game < 3 && expiring.Length > 0
-                || step >= minimum && (windows.Contains(target) || step >= (target == "battle" ? 48 : 32)))
+            if (loser is not null && (game < 3 && expiring.Length > 0
+                || step >= minimum && (windows.Contains(target) || step >= (target == "battle" ? 48 : 32))))
             {
                 stops.Add(windows.Count == 0 ? "main" : string.Join("+", windows));
                 stopRecords.Add(string.Join("+", State.UntilEndOfTurnEffects.Select(MarkerName).Union(expiring).Order()));
@@ -339,8 +408,34 @@ public sealed class SeriesWalk(int seed)
             return new ChooseHandCardsCommand(hand.ChoiceId, hand.ChoiceWindow,
                 hand.LegalObjectIds.OrderBy(_ => random.Next()).Take(hand.RequiredCount).ToArray());
         var moves = TokenRecoveryWalkTests.Moves(prompt).Where(m => m.Destination != "BASE").ToArray();
+        // Singles spend their runes aggressively. Series also exercise off-turn
+        // reactions by leaving up to two ready runes when holding one.
+        bool reserve = cheapReactions.Count != 0 && State.PlayerZones[prompt.PlayerId].Hand
+            .Any(id => cheapReactions.Contains(State.CardObjects[id].CardNo!));
+        if (observe is not null && (actions.Contains(CommandTypes.PassFocus) || actions.Contains(CommandTypes.PassPriority)))
+        {
+            if (reserve && prompt.PlayerId != State.TurnPlayerId && actions.Contains(CommandTypes.TapRune)
+                && State.RunePools[prompt.PlayerId].Mana < 2)
+            {
+                var runes = prompt.Candidates!.First(c => c.Enabled && c.Action == CommandTypes.TapRune).Sources!;
+                if (runes.Count > 0) return new TapRuneCommand(runes[random.Next(runes.Count)].Id);
+            }
+            if (actions.Contains(CommandTypes.PlayCard))
+            {
+                var response = TokenRecoveryWalkTests.Choose(prompt, random);
+                if (response is PlayCardCommand && (await new CoreRuleEngine().ResolveAsync(State,
+                    new("walk", prompt.PlayerId, response.CmdType), response, default)).Accepted) return response;
+            }
+        }
         if (actions.Contains(CommandTypes.EndTurn))
         {
+            // Leave an occasional single on home defence through its first
+            // deck cycle. Ordinary races almost never reach burnout (CN 432).
+            if (single && seed % 64 == 0 && State.TurnNumber <= 72)
+            {
+                moves = [];
+                if (State.TurnNumber > 4 && random.Next(10) != 0) return new EndTurnCommand();
+            }
             if (moves.Length > 0 && random.Next(4) != 0)
             {
                 var attacks = moves.Where(m => State.BattlefieldStates.TryGetValue(m.Destination, out var field)
@@ -351,7 +446,13 @@ public sealed class SeriesWalk(int seed)
             if (actions.Contains(CommandTypes.TapRune))
             {
                 var runes = prompt.Candidates!.First(c => c.Action == CommandTypes.TapRune && c.Enabled).Sources!;
-                if (runes.Count != 0) return new TapRuneCommand(runes[random.Next(runes.Count)].Id);
+                if (runes.Count > (reserve && State.TurnNumber > 4 ? 2 : 0)) return new TapRuneCommand(runes[random.Next(runes.Count)].Id);
+            }
+            if (observe is not null && actions.Contains(CommandTypes.RecycleRune)
+                && State.RunePools[prompt.PlayerId].TotalPower == 0 && random.Next(4) == 0)
+            {
+                var choices = prompt.Candidates!.First(c => c.Enabled && c.Action == CommandTypes.RecycleRune).Sources!;
+                if (choices.Count != 0) return new RecycleRuneCommand(choices[random.Next(choices.Count)].Id);
             }
             if (actions.Contains(CommandTypes.PlayCard))
             {
