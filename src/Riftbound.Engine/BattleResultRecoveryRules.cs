@@ -73,6 +73,7 @@ internal static class BattleResultRecoveryRules
             Experience => khazix is not null && number is "UNL-201/219" or "UNL-236/219" or "UNL-236*/219",
             FirstWinScore => score is not null && CoreRuleEngine.HasValidDravenBattleWinScoreShape(score)
                 && score.TurnNumber == state.TurnNumber
+                && AttachedRuleTextRules.ValidCaptured(state, score.Origin, source, binding.Generation, number)
                 && state.UntilEndOfTurnEffects.Contains(CoreRuleEngine.DravenBattleWinScoreUsedMarker(score), StringComparer.Ordinal)
                 && (role == "ATTACKER" ? c.SurvivingAttackerObjectIds : c.SurvivingDefenderObjectIds).Contains(source),
             _ => false

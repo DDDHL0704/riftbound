@@ -136,6 +136,36 @@ public sealed class MatchRewindTests
         Assert.Equal(repeat.ServerTick, session.SnapshotFor(actor).Tick);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetryRebuildsBothSeatViewsFromTheOriginalStep(bool rewind)
+    {
+        var session = new MatchSession("retry-views", new CoreRuleEngine(), NoopMatchJournal.Instance,
+            NoopMatchPlayerStore.Instance, Room with { RewindAllowed = rewind }, TimeProvider.System);
+        var actor = (await OpenConstructed(session)).State.ActivePlayerId;
+        Accepted(await Send(session, actor, "stop", new SetStopAtEveryWindowCommand(true)));
+        var keep = new MulliganCommand([]);
+        var first = Accepted(await Send(session, actor, "keep", keep));
+        Assert.Equal(first with { IsDuplicate = true }, await Send(session, actor, "keep", keep));
+        Assert.True(first.Prompts[actor].StopAtEveryWindow);
+        Assert.NotNull(first.Snapshots[actor].Clock);
+        Accepted(await Send(session, actor, "resume", new SetStopAtEveryWindowCommand(false)));
+        var next = Accepted(await Send(session, Other(actor), "other-keep", keep));
+
+        var retry = Accepted(await Send(session, actor, "keep", keep));
+        Assert.True(retry.IsDuplicate);
+        Assert.Equal(first.ServerTick, retry.ServerTick);
+        Assert.Equal(next.ServerTick, session.SnapshotFor(actor).Tick);
+        Assert.Equal(first.Snapshots.Count, retry.Snapshots.Count);
+        Assert.Equal(first.Prompts.Count, retry.Prompts.Count);
+        Assert.NotSame(first.Snapshots[actor], retry.Snapshots[actor]);
+        Assert.NotSame(first.Prompts[actor], retry.Prompts[actor]);
+        Assert.Equal(MatchStateHasher.HashValue(first.Snapshots), MatchStateHasher.HashValue(retry.Snapshots));
+        Assert.Equal(MatchStateHasher.HashValue(first.Prompts), MatchStateHasher.HashValue(retry.Prompts));
+        Assert.Equal(MatchStateHasher.HashValue(first.EventMessages), MatchStateHasher.HashValue(retry.EventMessages));
+    }
+
     [Fact]
     public async Task OrdinarySettlementReusesPromptsBeforeApplyingTheRewindProjection()
     {

@@ -241,6 +241,28 @@ public sealed partial class MatchSession
         };
     }
 
+    // Keep the original state and receipt but not two fully projected boards per intent.
+    // Capture only immutable inputs. Reading a retry later must not consult the live session.
+    private static ResolutionResult DeferRetryViews(ResolutionResult result, RewindFrame? frame,
+        ImmutableHashSet<string> stops)
+    {
+        var position = result.State;
+        var clock = result.Snapshots.Values.FirstOrDefault()?.Clock;
+        return result with
+        {
+            Snapshots = DeferredResolutionViews.ForRetry(result.Snapshots.Count, () =>
+                ResolutionResult.BuildSnapshots(position).ToDictionary(pair => pair.Key,
+                    pair => ProjectRewindSnapshot(pair.Value with { Clock = clock }, frame, includeSummary: true),
+                    StringComparer.Ordinal)),
+            Prompts = DeferredResolutionViews.ForRetry(result.Prompts.Count, () =>
+                ResolutionResult.BuildPrompts(position).ToDictionary(pair => pair.Key,
+                    pair => ProjectRewindPrompt(pair.Value, frame) with
+                    {
+                        StopAtEveryWindow = stops.Contains(position.Seats[pair.Key])
+                    }, StringComparer.Ordinal))
+        };
+    }
+
     private ResolutionResult Rejected(MatchState frame, string error, string errorCode)
         => ProjectRewindResult(ResolutionResult.Rejected(frame, error, errorCode), rewindFrame, includeSummary: true);
 

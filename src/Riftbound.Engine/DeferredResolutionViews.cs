@@ -26,6 +26,10 @@ internal static class DeferredResolutionViews
         return views is DeferredView<T> ? new DeferredView<T>(Apply, views.Count) : Apply();
     }
 
+    // A retry receipt only needs the counts, even when the original views were large.
+    internal static IReadOnlyDictionary<string, T> ForRetry<T>(int count, Func<IReadOnlyDictionary<string, T>> build)
+        => new DeferredView<T>(build, count);
+
     internal static ResolutionResult Materialize(ResolutionResult result)
     {
         // Verification compares commands, events and final state. Only a later retry may need these views.
