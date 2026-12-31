@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { client } from "../net/client";
 import { smallArt } from "../game/art";
 import { cardInfo } from "../game/cards";
@@ -53,6 +53,7 @@ export function chosenDeckId() {
     return "";
   }
 }
+const choosing = new Set<() => void>();
 export function rememberDeck(id: string) {
   try {
     localStorage.setItem(CHOSEN_KEY, id);
@@ -60,7 +61,13 @@ export function rememberDeck(id: string) {
   } catch {
     unkeptId = id;
   }
+  choosing.forEach((fn) => fn());
 }
+const onChoice = (fn: () => void) => {
+  choosing.add(fn);
+  return () => void choosing.delete(fn);
+};
+export const useChosenDeckId = () => useSyncExternalStore(onChoice, chosenDeckId);
 
 /** Why a deck cannot be brought yet, or null. Only the player's own decks can be incomplete. */
 export function deckProblem(deck: PreconstructedDeck | undefined) {

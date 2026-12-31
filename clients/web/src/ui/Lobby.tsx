@@ -399,7 +399,7 @@ export function LobbyScreen({ state }: { state: ClientState }) {
       </header>
       <div className="lobby">
         {state.tournamentMatch && <TournamentCall target={state.tournamentMatch} disabled={matching} className="tcall--lobby" onLost={() => openTournament(state.tournamentMatch!.tournamentId)} />}
-        <Unfinished handle={state.handle} entering={state.entering?.roomId} disabled={cannotCreate} />
+        <Unfinished handle={state.handle} entering={state.entering?.roomId} closed={state.closed} disabled={cannotCreate} />
         {newcomer && <FirstSteps disabled={matching || blocked} onDismiss={() => setStepsDone(true)} />}
         <div className="modebar" role="tablist" aria-label="玩法">
           {modes.map((m) => {
@@ -644,7 +644,7 @@ const RESUME_ERRORS: Record<string, string> = { SNAPSHOT_MISSING: "没有可用�
  * can take many seconds, so a read that lasts over a second says so instead of looking like an empty list. So can the
  * way back into a long game (`entering`), which ends when the player calls it off or turns to another page.
  */
-export function Unfinished({ handle, entering, disabled }: { handle: string; entering?: string; disabled: boolean }) {
+export function Unfinished({ handle, entering, closed, disabled }: { handle: string; entering?: string; closed?: string | null; disabled: boolean }) {
   const nameOf = useNameOf();
   const [list, setList] = useState<UnfinishedMatch[]>([]);
   const [read, setRead] = useState<"slow" | "failed" | null>(null);
@@ -667,7 +667,7 @@ export function Unfinished({ handle, entering, disabled }: { handle: string; ent
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [handle, tries]);
+  }, [handle, tries, closed]);
   // A retry says it is reading at once: its row is already there, so nothing flashes in.
   const retry = () => {
     setRead("slow");
@@ -1114,7 +1114,9 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
     });
   });
 
-  const cup = state.tournamentMatch;
+  // Not ready by then, the server decides: a pairing is called off, a tournament's game is lost.
+  const cup = state.tournamentMatch?.roomId === state.roomId ? state.tournamentMatch : null;
+  const pairedBy = snapshot?.matchmakingReadyDeadlineUtc;
 
   // Loaded again in the middle of a game, whose board takes a while when it is a long one: no room is being set up here.
   const awaited = !snapshot && !state.session;
@@ -1155,7 +1157,7 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
             />
           </div>
         )}
-        {!awaited && cup?.roomId === state.roomId && <Countdown until={cup.preparationDeadline} />}
+        {!awaited && <Countdown until={pairedBy ?? cup?.preparationDeadline} late={pairedBy ? 60 : undefined} />}
         <button className="btn btn--ghost" onClick={() => client.leaveRoom()}>
           返回大厅
         </button>

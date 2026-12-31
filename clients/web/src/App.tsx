@@ -9,6 +9,7 @@ import { SealedScreen, sealedSetupOpen } from "./ui/Sealed";
 import { DraftScreen } from "./ui/sealed/DraftScreen";
 import { Table } from "./ui/Table";
 import { Ambient } from "./ui/Ambient";
+import { SearchAgain, useToastEnds } from "./ui/SearchAgain";
 import { InviteNotice } from "./ui/Social";
 import { Watch } from "./ui/Watch";
 
@@ -29,11 +30,8 @@ export function App() {
     else if (client.hasAccount()) void client.resumeAccount();
   }, []);
 
-  useEffect(() => {
-    if (!state.toast) return;
-    const t = setTimeout(() => client.dismissToast(), 4200);
-    return () => clearTimeout(t);
-  }, [state.toast]);
+  const again = state.phase === "lobby" && !state.watching ? state.toast?.again : undefined;
+  useToastEnds(state.toast, Boolean(again));
 
   let screen;
   if (state.phase === "offline" || state.phase === "connecting") screen = <LoginScreen state={state} />;
@@ -71,7 +69,8 @@ export function App() {
       )}
       {state.toast && (
         <div className={`toast toast--${state.toast.tone}`} role="alert" onClick={() => client.dismissToast()}>
-          {state.toast.text}
+          <span>{state.toast.text}</span>
+          {again && <SearchAgain again={again} server={state.server} />}
         </div>
       )}
     </>

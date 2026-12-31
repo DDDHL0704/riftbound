@@ -19,7 +19,7 @@ Object.assign(globalThis, {
   removeEventListener() {},
   fetch: () => Promise.reject(new Error("no server")),
 });
-const { GameClient } = (await runnerImport("./src/net/client.ts", { configFile: false })).module;
+const { GameClient, isQuickRoom } = (await runnerImport("./src/net/client.ts", { configFile: false })).module;
 
 const SERVER = "http://127.0.0.1:5088", ROOM = "RB-1";
 const CUT = () => Promise.reject(new Error("Invocation canceled due to the underlying connection being closed."));
@@ -55,7 +55,10 @@ class Hub {
   asked = (...methods) => this.calls.map(([method]) => method).filter((m) => methods.includes(m));
 }
 let hub;
-signalR.HubConnectionBuilder.prototype.build = () => hub;
+signalR.HubConnectionBuilder.prototype.build = function () {
+  hub.retry = this.reconnectPolicy;
+  return hub;
+};
 
 const PLAYERS = { ann: { id: "ann" }, bob: { id: "bob" } };
 const board = (roomStatus, more = {}) => ({ tick: 7, turnNumber: 3, timing: { roomStatus }, players: PLAYERS, stack: [], ...more });
@@ -440,4 +443,168 @@ test("a tournament's table says whether this player has been there, and the time
   ready = "game 2";
   await heard();
   assert.deepEqual(table(), [true, "game 2"]);
+});
+
+test("a drop is told to the server once, when the seat is back, and the way in for the first time is not one", async (t) => {
+  t.after(() => (delete document.hidden, delete navigator.onLine));
+  const told = () => hub.calls.filter(([method]) => method === "ReportDisconnect").map(([, ...said]) => said);
+  /** Dropped for this reason, and back with this many tries. */
+  const drops = async (error, tries = 1) => {
+    hub.calls = [];
+    hub.drop(error);
+    for (let before = 0; before < tries; before++) hub.retry.nextRetryDelayInMilliseconds({ previousRetryCount: before });
+    await new Promise((r) => setTimeout(r, 20));
+    Object.assign(document, { hidden: false });
+    await hub.back();
+    await settle();
+  };
+  hub.answers.ReportDisconnect = no("RATE_LIMITED:3");
+  await atTable(board("IN_PROGRESS"));
+  assert.deepEqual(told(), []);
+  const client = await page();
+  assert.deepEqual(told(), [], "nor is a reload");
+
+  document.hidden = true;
+  Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+  await drops(new Error("WebSocket closed with status code: 1006 (no reason given)."), 3);
+  const [[reason, ms, ...rest], ...again] = told();
+  assert.deepEqual([reason, rest, again], ["WebSocket closed with status code: 1006 (no reason given).", [true, true, 3], []], "as it was when it was lost");
+  assert.ok(ms >= 20 && ms < 5000 && Number.isInteger(ms), `${ms}`);
+  assert.deepEqual(hub.asked("Reconnect", "ReportDisconnect"), ["Reconnect", "ReportDisconnect"]);
+  assert.deepEqual([client.state.phase, client.state.roomId, client.state.toast, client.state.restoring], ["room", ROOM, null, false], "turned down, it is no matter");
+
+  delete navigator.onLine;
+  await drops(undefined);
+  assert.deepEqual(told().map(([why, , ...how]) => [why, ...how]), [[null, false, false, 1]]);
+  await drops(new Error("x".repeat(300)));
+  assert.equal(told()[0][0].length, 256);
+
+  // The seat does not come back, or there was none.
+  hub.answers.Reconnect = CUT;
+  await drops(new Error("cut"));
+  assert.deepEqual(told(), []);
+  hub.answers.Reconnect = (roomId) => hub.tell("Error", { code: "MATCH_NOT_FOUND", message: "" }, roomId);
+  await drops(new Error("cut"));
+  assert.deepEqual([told(), client.state.phase], [[], "lobby"]);
+  await drops(new Error("cut"));
+  assert.deepEqual(told(), []);
+});
+
+/** The server calls a pairing off, or closes a room for another `reasonCode`. */
+const WHY = "准备时间已到，仍有玩家未准备。";
+const closes = (more = {}) => hub.heard.get("RoomClosed")({ roomId: ROOM, reason: WHY, reasonCode: "MATCHMAKING_READY_TIMEOUT", ...more });
+const said = ({ state }) => [state.phase, state.toast?.text, state.toast?.again];
+const DECK = { id: "d", name: "", description: "", legendCardNo: "L", championCardNo: "C", mainDeck: ["M"], runeDeck: ["R"], battlefields: ["B"], sideboard: ["S"] };
+/** The lobby of a server whose queues take this player, and which seats them where they are paired. */
+async function byQueues() {
+  // A server gives no room number twice.
+  sessionStorage.removeItem("riftbound.web.paired");
+  const client = await atTable(board("FINISHED"));
+  client.leaveRoom();
+  hub.answers.JoinRoom = hub.answers.Reconnect = seat(board("WAITING"));
+  hub.answers.EnqueueMatchmaking = hub.answers.EnqueueRankedMatchmaking = () => ({ state: "QUEUED" });
+  hub.answers.CancelMatchmaking = hub.answers.CancelRankedMatchmaking = () => ({ state: "CANCELLED" });
+  return client;
+}
+const pairs = async (client, roomId = ROOM) => {
+  hub.tell("Matchmaking", { state: "MATCHED", roomId });
+  await settle();
+  assert.equal(client.state.roomId, roomId);
+};
+/** Paired by this search, the player sits in the new room. */
+const pairedBy = async (queue) => {
+  const client = await byQueues();
+  await client[`${queue}Match`](DECK);
+  await pairs(client);
+  return client;
+};
+
+test("a pairing called off for not getting ready is said once, at its table or in the lobby, with the same search to make again", async () => {
+  for (const queue of ["quick", "ranked"]) {
+    const offer = ["lobby", WHY, { queue, deckId: "d" }];
+    const client = await pairedBy(queue);
+    closes();
+    assert.deepEqual(said(client), offer);
+    // Searching again, the old pairing is no longer news.
+    const { id } = client.state.toast;
+    await client.quickMatch(DECK);
+    closes();
+    assert.deepEqual([client.state.phase, client.state.toast.id], ["matchmaking", id]);
+
+    // Back in the lobby before that, and at the table again after a reload, whose sign-in may bring the pairing once more.
+    const gone = await pairedBy(queue);
+    gone.leaveRoom();
+    closes();
+    assert.deepEqual([...said(gone), gone.state.closed], [...offer, ROOM]);
+    await pairedBy(queue);
+    const loaded = await page();
+    await pairs(loaded);
+    closes();
+    assert.deepEqual(said(loaded), offer);
+  }
+
+  // A room closed for another reason says so only at its table, and offers nothing.
+  const other = await pairedBy("quick");
+  other.leaveRoom();
+  closes({ reasonCode: "OPPONENT_UNAVAILABLE" });
+  assert.deepEqual([other.state.toast, other.state.closed], [null, ROOM]);
+  const table = await pairedBy("quick");
+  closes({ reasonCode: "OPPONENT_UNAVAILABLE" });
+  assert.deepEqual(said(table), ["lobby", WHY, undefined]);
+});
+
+test("a pairing that no search of this page found offers none", async () => {
+  // Called off here, the account's other page was paired and lost its connection before it sat down.
+  for (const meanwhile of [
+    async (client) => (await client.cancelMatch(), client),
+    async (client) => (await client.cancelMatch(), page()),
+    async () => page(),
+    async (client) => (await cutAndBack(), client),
+  ]) {
+    const client = await byQueues();
+    await client.rankedMatch(DECK);
+    const now = await meanwhile(client);
+    assert.equal(now.state.phase, "lobby");
+    await pairs(now, "RB-2");
+    // Its setup still readies by itself.
+    assert.equal(isQuickRoom("RB-2"), true);
+    closes({ roomId: "RB-2" });
+    assert.deepEqual(said(now), ["lobby", WHY, undefined]);
+  }
+});
+
+test("a search that is turned down leaves the pairing before it as it was", async () => {
+  const client = await pairedBy("quick");
+  client.leaveRoom();
+  hub.answers.EnqueueRankedMatchmaking = () => ({ state: "REJECTED" });
+  await client.rankedMatch({ ...DECK, id: "e" });
+  assert.deepEqual([client.state.phase, isQuickRoom(ROOM)], ["lobby", true]);
+  closes();
+  assert.deepEqual(said(client), ["lobby", WHY, { queue: "quick", deckId: "d" }]);
+  // The next pairing takes its place.
+  await client.quickMatch({ ...DECK, id: "e" });
+  await pairs(client, "RB-2");
+  assert.deepEqual([isQuickRoom(ROOM), isQuickRoom("RB-2")], [false, true]);
+});
+
+test("the search to make again is gone at any table", async () => {
+  const client = await pairedBy("quick");
+  closes();
+  assert.ok(client.state.toast.again);
+  await client.joinRoom("RB-3");
+  assert.deepEqual([client.state.roomId, client.state.toast], ["RB-3", null]);
+});
+
+test("dropped again as the seat came back, it is the next return that is told, with its own reason", async () => {
+  await atTable(board("IN_PROGRESS"));
+  const told = () => hub.calls.filter(([method]) => method === "ReportDisconnect").map(([, why]) => why);
+  hub.answers.Reconnect = (roomId) => (seat(board("IN_PROGRESS"))(roomId), hub.drop(new Error("second")));
+  hub.drop(new Error("first"));
+  await hub.back();
+  await settle();
+  assert.deepEqual(told(), []);
+  hub.answers.Reconnect = seat(board("IN_PROGRESS"));
+  await hub.back();
+  await settle();
+  assert.deepEqual(told(), ["second"]);
 });
