@@ -107,12 +107,22 @@ public sealed class PrintedPredictEntryTests
     [Fact]
     public async Task ActualResponseReturningSourceToHandKeepsItsCapturedPredict()
     {
-        var initial = GrantedPredictTests.Hand("OGN·171/298");
+        var initial = AttackDamageDistributionTests.Spell(GrantedPredictTests.Hand("OGN·171/298"), "BOUNCE", "OGN·104/298", "P1");
         var played = await Act(initial, "P1", new PlayCardCommand("MECH", "OGN·171/298", []));
-        var response = AttackDamageDistributionTests.Spell(played.State, "BOUNCE", "OGN·104/298", "P1");
-        var cast = await Act(response, "P1", new PlayCardCommand("BOUNCE", "OGN·104/298", ["MECH"]));
+        var cast = await Act(played.State, "P1", new PlayCardCommand("BOUNCE", "OGN·104/298", ["MECH"]));
         var left = await Top(cast.State);
         Assert.Contains("MECH", left.State.PlayerZones["P1"].Hand); Assert.Single(left.State.StackItems); Restore(left.State);
+        var views = ResolutionResult.BuildSnapshots(left.State);
+        var owner = Assert.Single(JsonSerializer.SerializeToElement(views["P1"].Stack).EnumerateArray());
+        Assert.Equal("MECH", owner.GetProperty("sourceObjectId").GetString());
+        foreach (var view in new[] { views["P2"], ResolutionResult.BuildSpectatorSnapshot(left.State) })
+        {
+            var skill = Assert.Single(JsonSerializer.SerializeToElement(view.Stack).EnumerateArray());
+            Assert.Equal("HIDDEN", skill.GetProperty("sourceObjectId").GetString());
+            Assert.Equal("HIDDEN", skill.GetProperty("sourceVisibility").GetString());
+            Assert.Equal("INSIGHT_TRIGGER", skill.GetProperty("effectKind").GetString());
+            Assert.Equal("OGN·171/298", skill.GetProperty("cardNo").GetString());
+        }
         var opened = await Top(left.State); var choice = opened.State.PendingCardChoice!;
         Assert.Equal([initial.PlayerZones["P1"].MainDeck[0]], choice.LegalObjectIds);
         var done = await Act(opened.State, "P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));

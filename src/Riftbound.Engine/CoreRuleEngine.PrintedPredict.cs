@@ -22,6 +22,10 @@ public sealed partial class CoreRuleEngine
         => HasPrintedPredict(cardNo) && origin is { FaceRevision: >= 0, CapturedTick: >= 0 }
             && (origin.TokenFactoryCardNo is null || P6TokenFactoryCatalog.IsTokenFactory(origin.TokenFactoryCardNo));
 
+    // Both printed and granted Predict retain a public trigger after the source changes zones.
+    internal static bool IsPredictEntry(InsightTriggerContext? context)
+        => context?.Kind is "PRINTED_PREDICT" or "GRANTED_PREDICT";
+
     internal static bool ValidPredictEntryBindings(MatchState state, InsightTriggerContext context, string source)
         => context.Kind == "PRINTED_PREDICT"
             ? ValidPrintedPredict(context.CardNo, context.PrintedPredict) && context.PrintedPredict is { } origin
