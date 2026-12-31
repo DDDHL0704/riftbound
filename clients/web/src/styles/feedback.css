@@ -60,6 +60,13 @@
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   cursor: pointer;
 }
+/* Held by its middle, it would take only half of an upright phone. */
+@media (max-width: 760px) {
+  .toast {
+    width: max-content;
+    max-width: min(520px, calc(100vw - 32px));
+  }
+}
 /* The gap is the words' own, so that a button on the next line starts where they do. */
 .toast > span:not(:last-child) {
   margin-right: 12px;
