@@ -29,25 +29,34 @@ export function remains(scene: Scene | null, el: HTMLElement | null, at?: Box | 
   return { box: at ?? still(scene, box), image, round: parseFloat(getComputedStyle(image).borderTopLeftRadius) * k, marks };
 }
 
+/** Puts it up as it was: the card and its numbers. */
+export function putUp({ cards }: Scene, card: Remains): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "gpufx__card is-standing";
+  el.style.width = `${card.box.w}px`;
+  const picture = document.createElement("img");
+  picture.src = card.image.currentSrc;
+  el.append(picture);
+  cards.append(el, ...(card.marks ? [card.marks] : []));
+  putAt(el, card, card.box);
+  return el;
+}
+export function putAt(el: HTMLElement, { marks }: Remains, box: Box) {
+  place(el, box);
+  if (marks) place(marks, { ...box, turn: 0 });
+}
+
 /** A card that is no longer on the board stands where it lay until it is hit; one without a picture only keeps its place. */
 export class Stand implements Effect {
-  private el = document.createElement("div");
+  private el: HTMLElement | null;
   private struck = false;
 
   constructor(
-    { cards }: Scene,
+    scene: Scene,
     private card: Remains | null,
     private over: () => void,
   ) {
-    if (!card) return;
-    this.el.className = "gpufx__card is-standing";
-    this.el.style.width = `${card.box.w}px`;
-    const picture = document.createElement("img");
-    picture.src = card.image.currentSrc;
-    this.el.append(picture);
-    cards.append(this.el, ...(card.marks ? [card.marks] : []));
-    place(this.el, card.box);
-    if (card.marks) place(card.marks, { ...card.box, turn: 0 });
+    this.el = card && putUp(scene, card);
   }
 
   hit() {
@@ -59,7 +68,7 @@ export class Stand implements Effect {
   }
 
   end() {
-    this.el.remove();
+    this.el?.remove();
     this.card?.marks?.remove();
     this.over();
   }

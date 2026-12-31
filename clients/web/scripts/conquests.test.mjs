@@ -94,6 +94,19 @@ test("the stamp comes as the pillar is at the card, the point as its light is at
   assert.equal(layer.effects.length, 0);
 });
 
+test("a battlefield taken in battle: its light waits until the two sides have met, the point comes no later for that", () => {
+  const draw = layer.draw;
+  let since = 0;
+  layer.draw = (look) => look === "pillar" && (since ||= layer.now);
+  start("对手打赢后征服");
+  const begun = layer.now;
+  run(2);
+  layer.draw = draw;
+  assert.ok(since - begun > 0.17, `after ${since - begun}`);
+  const [stamp, point] = ["BATTLEFIELD_CONQUERED", "SCORE_GAINED"].map((kind) => told.find(([k]) => k === kind));
+  assert.ok(point[1] <= LANDS + 0.03 && stamp[1] < 0.5, String(told));
+});
+
 test("the light stays on the battlefield as that moves, and where it was if that is gone", () => {
   const field = page["B-FIELD"];
   const crossed = (then) => {
@@ -216,9 +229,9 @@ test("a battle won and its battlefield conquered in one go: one stamp, and the p
 test("deaths and a conquest in one go: whatever a spell, a battle and the conquest bring is told by one of them", () => {
   const spells = JSON.parse(readFileSync(new URL("./gpuFxEvents.json", import.meta.url), "utf8"));
   const kindsOf = (set) => [...set].map((e) => e.kind);
-  // A battle won and its battlefield taken come as one batch: the page tells the first two at once, the layer the others.
+  // A battle won and its battlefield taken come as one batch: the page tells the blows and the death at once, the layer the others.
   const [won] = plansOf("对手打赢后征服");
-  assert.deepEqual(kindsOf(won.broken), ["DAMAGE_APPLIED", "UNIT_DESTROYED"]);
+  assert.deepEqual(kindsOf(won.broken), ["DAMAGE_APPLIED", "DAMAGE_APPLIED", "UNIT_DESTROYED"]);
   assert.deepEqual(kindsOf(won.told), ["BATTLEFIELD_CONQUERED", "SCORE_GAINED"]);
   // And of everything recorded, nothing is left to two of them.
   const batches = [...Object.values(plays), ...Object.values(spells.plays)].flat().concat(Object.values(PLAYS).flatMap(({ steps }) => steps.map((s) => s.events)));

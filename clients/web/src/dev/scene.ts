@@ -41,6 +41,8 @@ export const PLAYS: Record<string, { name: string; steps: Step[] }> = {
   purple: { name: "紫", steps: play("purple") },
   yellow: { name: "黄", steps: play("yellow") },
   battle: { name: "战斗", steps: play("battle") },
+  clash: { name: "交锋", steps: play("clash") },
+  stopped: { name: "没打动", steps: play("stopped") },
   conquer: { name: "征服", steps: play("conquer") },
   legend: { name: "传奇", steps: play("legend") },
   gear: { name: "装备", steps: play("gear") },
