@@ -35,6 +35,8 @@ if (args.FirstOrDefault() == "rules")
     return errors == 0 ? 0 : 1;
 }
 
+if (args.FirstOrDefault() == "pairs") return await PairedWalk.Run(args);
+
 // Supply a range, or --seeds followed by just the series to reproduce.
 if (args is ["battlefields", var startSeed, var seedCount])
 {
