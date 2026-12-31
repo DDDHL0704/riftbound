@@ -72,6 +72,7 @@ export class Dissolve implements Effect {
 
   hit(dx: number, dy: number) {
     this.blow = [dx, dy];
+    this.begun = Math.min(this.begun, this.scene.layer.now);
   }
 
   frame(now: number, layer: Layer) {

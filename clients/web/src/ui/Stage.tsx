@@ -107,11 +107,13 @@ export function Stage({ meId }: { meId: string }) {
       const nextMarks: Mark[] = [];
       // A spell gathers where it was cast and flies when it resolves (fx/spell).
       const fires = fresh.flatMap((b) => claim(b, meId).cast);
+      // As one of an ability does (fx/skill).
+      const aimed = (e: GameEvent) => fresh.some((b) => claim(b, meId).aimed.has(e));
       for (const e of fresh.flatMap((b) => b.events.filter((e) => !claim(b, meId).told.has(e)))) {
         const p = e.payload ?? {};
         if (e.kind === "STACK_ITEM_ADDED") {
           const targets = (Array.isArray(p.targetObjectIds) ? p.targetObjectIds : p.targetObjectId ? [p.targetObjectId] : []) as string[];
-          if (!targets.length || fires.some((c) => c.id === p.sourceObjectId)) continue;
+          if (!targets.length || fires.some((c) => c.id === p.sourceObjectId) || aimed(e)) continue;
           const mine = p.controllerId === meId;
           // A spell from the opponent's hidden hand starts from their side of the table.
           const from = centre(byOid(p.sourceObjectId)) ?? centre(document.querySelector(mine ? ".hand" : ".opp-hand"));

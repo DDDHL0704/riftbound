@@ -230,7 +230,7 @@ export function EventFx({ meId }: { meId: string }) {
         fresh.flatMap((b, i) => b.events.filter((e) => !shown[i].hitBy.has(e) && !shown[i].told.has(e))),
         shown.flatMap((s) => [...s.entered, ...s.arrived, ...s.cast, ...s.forged]),
         points,
-        (e) => shown.some((s) => s.broken.has(e)),
+        (e) => shown.some((s) => s.broken.has(e) || s.lit.has(e)),
       );
     });
     const tell = ({ at, unit, damage, killed, color, burnt }: Blow) => {
@@ -262,7 +262,7 @@ export function EventFx({ meId }: { meId: string }) {
       const done = new Set(booms.map((b) => b.id));
       setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
     };
-    /** `breaks`: the unit's card is seen to break. `lit`: the layer has its own light there. `from`: see tellEvent. */
+    /** `breaks`: the unit's card is seen to break, or something is seen to hit it. `lit`: the layer has its own light there. `from`: see tellEvent. */
     const show = (events: GameEvent[], casts: { id: string }[], points: Map<GameEvent, Point>, breaks: (e: GameEvent) => boolean, lit = false, from: { x: number; y: number } | null = null) => {
       const at = (...ids: unknown[]) => {
         for (const id of ids) {

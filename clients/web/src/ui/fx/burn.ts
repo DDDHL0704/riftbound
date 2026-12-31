@@ -197,6 +197,7 @@ export class Burn implements Effect {
   /** The way of the blow that lit it: the card gives way. */
   hit(dx: number, dy: number) {
     this.blow = [dx, dy];
+    this.begun = Math.min(this.begun, this.scene.layer.now);
   }
 
   frame(now: number, layer: Layer) {

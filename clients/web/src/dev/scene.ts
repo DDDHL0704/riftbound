@@ -46,6 +46,9 @@ export const PLAYS: Record<string, { name: string; steps: Step[] }> = {
   gear: { name: "装备", steps: play("gear") },
   small: { name: "登场", steps: play("small") },
   theirs: { name: "对手登场", steps: play("theirs") },
+  enter: { name: "登场技能", steps: play("enter") },
+  use: { name: "发动技能", steps: play("use") },
+  last: { name: "绝念", steps: play("last") },
 };
 /** How long the whole of one takes to be seen. */
 export const lengthOf = (steps: Step[]) => steps[steps.length - 1].at + 4700;

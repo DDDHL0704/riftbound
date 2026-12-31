@@ -17,6 +17,7 @@ import { Legends } from "./legend/start";
 import { Layer } from "./layer";
 import { Neighbours } from "./neighbours";
 import { Pace, usualGap } from "./pace";
+import { Skills } from "./skill/start";
 import { Spells } from "./spell/start";
 
 type Props = {
@@ -57,7 +58,7 @@ export class GpuFx extends Component<Props> {
   private neighbours = new Neighbours();
   private spells = new Spells(this.neighbours);
   /** In this order they start, and are drawn. */
-  private kinds: Kind[] = [new Entrances(), new Arrivals(), this.spells, new Fallen(this.neighbours), new Gear(this.neighbours, this.spells), new Conquests(), new Legends()];
+  private kinds: Kind[] = [new Entrances(), new Arrivals(), this.spells, new Skills(this.neighbours), new Fallen(this.neighbours), new Gear(this.neighbours, this.spells), new Conquests(), new Legends()];
 
   componentDidMount() {
     document.addEventListener("visibilitychange", this.hidden);
