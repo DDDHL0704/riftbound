@@ -87,6 +87,13 @@ public sealed partial class CoreRuleEngine
     private static bool CompanionPlayControllerMatches(TriggerQueueItemState companion, StackItemState item)
         => companion.ControllerId == item.ControllerId || companion.UnitEvent?.SpellInstruction?.PlayedUnit is not null;
 
+    // CN 337.1.b：同一命令里另一张常驻牌有观察触发时，这张的打出技能也不能留在链底。
+    private static bool ObservesSiblingPlay(MatchState state, TriggerQueueItemState companion, CardPlayHistoryEntry play)
+        => (play.Types & 3) != 0 && companion.ControllerId == play.PlayerId
+            && CompanionPlayedUnit(companion) is { } observed && observed.ObjectId != play.Source.ObjectId
+            && state.CardPlays.Resolved.Any(other => other.Tick == play.Tick && other.PlayerId == play.PlayerId
+                && (other.Types & 3) != 0 && other.Source == observed);
+
     private static ResolutionResult DeferCompanionPermanentPlayOrdering(MatchState before, ResolutionResult result)
     {
         if (!result.Accepted) return result;
@@ -99,7 +106,8 @@ public sealed partial class CoreRuleEngine
             var play = state.CardPlays.Resolved.FirstOrDefault(p => p.PlayId == item.StackItemId);
             if (play is null) continue;
             var companion = companions.FirstOrDefault(t => CompanionPlayControllerMatches(t, item)
-                && CompanionPlayedUnit(t) == play.Source);
+                && CompanionPlayedUnit(t) == play.Source)
+                ?? companions.FirstOrDefault(t => ObservesSiblingPlay(state, t, play));
             if (companion is null || queue.Any(t => t.PermanentPlayStackItemId == item.StackItemId)) continue;
             // CN383.3.d / 388–389: independent play skills, delayed grants and
             // embedded skills earned from the same actual play share an ordering
@@ -121,8 +129,12 @@ public sealed partial class CoreRuleEngine
     {
         if (enqueuedAtTick is not { } capturedTick) return false;
         if (!CompanionPlayControllerMatches(companion, item) || companion.EnqueuedAtTick != capturedTick
-            || CompanionPlayedUnit(companion) is not { } unit || unit.ObjectId != item.SourceObjectId
-            || !state.CardPlays.Resolved.Any(play => play.PlayId == item.StackItemId && play.Source == unit
+            || CompanionPlayedUnit(companion) is not { } unit) return false;
+        if (unit.ObjectId != item.SourceObjectId)
+            return state.CardPlays.Resolved.Any(play => play.PlayId == item.StackItemId && play.Source.ObjectId == item.SourceObjectId
+                && play.CardNo == item.CardNo && play.PlayerId == item.ControllerId && play.Tick == capturedTick
+                && ObservesSiblingPlay(state, companion, play));
+        if (!state.CardPlays.Resolved.Any(play => play.PlayId == item.StackItemId && play.Source == unit
                 && play.CardNo == item.CardNo && play.PlayerId == item.ControllerId && play.Tick == capturedTick)) return false;
         if (companion.HighCostPlayObserver is { CardPlay: { } card })
             return card.PlayId == item.StackItemId && ValidHighCostTrigger(state, companion);

@@ -90,28 +90,30 @@ public sealed partial class CoreRuleEngine
     // simultaneous. Within either instruction the ordinary APNAP rule applies.
     internal static int TriggerInstructionOrder(MatchState state, TriggerQueueItemState trigger)
     {
-        if (trigger.InstructionOrder is { } order) return order;
-        if (trigger.TriggeredByEventKind == StandardMovementExhaustionCostEvent) return -1;
-        if (trigger.TriggeredByEventKind == "BATTLE_RESULT_DETERMINED") return 1;
+        static int? Instruction(TriggerQueueItemState item)
+            => item.InstructionOrder ?? (item.TriggeredByEventKind switch
+            {
+                StandardMovementExhaustionCostEvent => -1,
+                "BATTLE_RESULT_DETERMINED" => 1,
+                _ => (int?)null
+            });
 
-        // CN 337.1.b：一次命令可先打出费用中的牌，再打出原牌。按实际完成次序分组，末组沿用 0。
-        var plays = state.CardPlays.Resolved;
-        var unit = CompanionPlayedUnit(trigger);
-        if (trigger.EnqueuedAtTick is not { } tick) return 0;
+        if (trigger.EnqueuedAtTick is not { } tick || state.CardPlays.Resolved.Count < 2) return Instruction(trigger) ?? 0;
+        var plays = state.CardPlays.Resolved.Where(p => p.Tick == tick && (p.Types & 3) != 0).ToArray();
+        if (plays.Length < 2) return Instruction(trigger) ?? 0;
+
+        // CN 337.1.b、383.3.d：只有整批都能对应到具体一次打出时才分组。其他指令的编号不能和打出次序混用。
         var position = 0;
-        for (var i = plays.Count - 1; i >= 0; i--)
+        foreach (var candidate in state.TriggerQueue)
         {
-            var play = plays[i];
-            if (play.Tick < tick) break;
-            if (play.Tick > tick) continue;
-            if ((play.Types & 3) == 0) continue;
-            if (trigger.PermanentPlayStackItemId == play.PlayId || unit == play.Source
-                || unit is null && trigger.TriggeredByEventKind is ("UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD"
-                    or "EQUIPMENT_PLAYED_TO_BASE" or "EQUIPMENT_PLAYED_TO_BATTLEFIELD") && trigger.SourceObjectId == play.Source.ObjectId)
-                return position;
-            position--;
+            if (candidate.EnqueuedAtTick != tick || candidate.ControllerId != trigger.ControllerId) continue;
+            if (Instruction(candidate) is not null) return 0;
+            var observed = CompanionPlayedUnit(candidate);
+            var index = Array.FindIndex(plays, p => p.PlayId == candidate.PermanentPlayStackItemId || p.Source == observed);
+            if (index < 0) return 0;
+            if (candidate.TriggerId == trigger.TriggerId) position = index;
         }
-        return 0;
+        return position;
     }
 
     internal const int SpellPlayedMoment = 1, SpellCleanupMoment = 2;

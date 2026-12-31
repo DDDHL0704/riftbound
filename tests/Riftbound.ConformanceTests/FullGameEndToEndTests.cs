@@ -13734,6 +13734,7 @@ public sealed partial class FullGameEndToEndTests
                 AssertAccepted(play);
                 AssertNoHiddenZoneLeak(play);
                 Assert.NotNull(FindBaseUnitByCardNo(play.State, playerId, cardNo));
+                play = await ResolveStackPassPassAsync(session, play, $"{intentPrefix}-before-target-{turnIndex}");
                 var choice = Assert.IsType<PendingCardChoiceState>(play.State.PendingCardChoice);
                 Assert.Equal("TRIGGER_CONFIRMATION", choice.ChoiceWindow);
                 Assert.Equal(playerId, choice.PlayerId);
@@ -22085,6 +22086,20 @@ public sealed partial class FullGameEndToEndTests
             if (result.State.StackItems.Count == 0 && string.IsNullOrWhiteSpace(result.State.PriorityPlayerId))
             {
                 return includesPlayAbility || includesCompletionTriggers ? result with { Events = events } : result;
+            }
+
+            // CN 383.3.d：常驻牌自己的打出技能和观察技能先排序，随后才有响应优先权。
+            if (result.State.TriggerQueue.Any(t => t.PermanentPlayStackItemId is not null)
+                && PlayerWithEnabledCandidate(result, CommandTypes.OrderTriggers) is { } controller)
+            {
+                var candidate = EnabledCandidate(result.Prompts[controller], CommandTypes.OrderTriggers)!;
+                var ids = JsonSerializer.SerializeToElement(candidate.Metadata).GetProperty("orderedTriggerIds");
+                var order = new OrderTriggersCommand(OrderedTriggerIds: ids.EnumerateArray().Select(id => id.GetString()!).ToArray());
+                result = await session.SubmitAsync(controller, $"{intentPrefix}-order-play-{index}",
+                    order, RawCommand(order), CancellationToken.None);
+                AssertAccepted(result); AssertNoHiddenZoneLeak(result);
+                events.AddRange(result.Events); includesCompletionTriggers = true;
+                continue;
             }
 
             // These general play/move scenarios do not opt into Weaponmaster.

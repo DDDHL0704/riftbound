@@ -405,12 +405,15 @@ public sealed class RadSpellBatchTests
         await game.Replay();
     }
 
-    // 千尾监视者 OGN·116 costs exactly seven, and its own skill still waits below the spell.
-    [Fact]
-    public async Task ForbiddenTechniqueFromTheGraveyardRunsTwiceWithEchoAndIsBanishedOnce()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ForbiddenTechniqueFromTheGraveyardRunsTwiceWithEchoAndIsBanishedOnce(bool unitFirst)
     {
-        var game = await ForbiddenTechniqueFromTheGraveyard(high: "OGN·116/298", echo: true);
-        Assert.Equal(["HIGH", "SPELL"], game.State.StackItems.Select(item => item.SourceObjectId));
+        var game = await ForbiddenTechniqueFromTheGraveyard(high: "OGN·116/298", echo: true, unitFirst: unitFirst);
+        string[] expected = unitFirst ? ["SPELL"] : ["HIGH", "SPELL"];
+        Assert.Equal(expected, game.State.StackItems.Select(item => item.SourceObjectId));
+        Assert.Equal(unitFirst ? 1 : 4, game.State.CardObjects["ENEMY"].Power);
         var onTheChain = game.State.CardObjects["SPELL"].ObjectGeneration;
         await game.Top();
         Assert.Equal(2, game.Events().Count(row => row.Event.Kind == "SPELL_EXECUTION_COMPLETED"));
@@ -418,7 +421,7 @@ public sealed class RadSpellBatchTests
         Assert.False(game.State.CardObjects["HIGH"].IsExhausted);
         Assert.Contains("SPELL", game.State.PlayerZones["P1"].Banished);
         Assert.Equal(onTheChain + 1, game.State.CardObjects["SPELL"].ObjectGeneration);
-        await game.Top();
+        if (!unitFirst) await game.Top();
         Assert.Empty(game.State.StackItems);
         Assert.Equal(1, game.State.CardObjects["ENEMY"].Power);
         await game.Replay();
@@ -426,7 +429,7 @@ public sealed class RadSpellBatchTests
 
     // P1 has just played it from the graveyard on ALLY, after a unit that costs seven or more. The echo readies that unit.
     private static async Task<Driver> ForbiddenTechniqueFromTheGraveyard(Func<MatchState, MatchState>? change = null,
-        string high = "OGN·041/298", bool echo = false)
+        string high = "OGN·041/298", bool echo = false, bool unitFirst = false)
     {
         var initial = SpellPosition("RAD·010/167");
         var zones = initial.PlayerZones.ToDictionary();
@@ -447,6 +450,14 @@ public sealed class RadSpellBatchTests
             await game.Top();
         }
         await game.Act("P1", new PlayCardCommand("HIGH", high, [], Destination: "BASE"));
+        // CN 383.3.d、420.4.a：同一次打出引发千尾监视者和废牌堆的禁忌秘术，由控制者决定顺序。
+        if (echo)
+        {
+            var unit = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "HIGH");
+            var spell = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "SPELL");
+            await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: unitFirst
+                ? [unit.TriggerId, spell.TriggerId] : [spell.TriggerId, unit.TriggerId]));
+        }
         if (game.State.PendingCardChoice is { } trigger)
             await game.Act("P1", new ChooseCardsCommand(trigger.ChoiceId, trigger.ChoiceWindow, []));
         var payment = Assert.IsType<PendingPaymentState>(game.State.PendingPayment);
@@ -458,6 +469,7 @@ public sealed class RadSpellBatchTests
         Assert.Empty(payment.PowerCostByTrait);
         var before = game.State.RunePools["P1"];
         await game.Act("P1", new PayCostCommand(payment.PaymentId, payment.PaymentWindow, ["PAY"]));
+        if (unitFirst) await game.Top();
         await game.Top();
         var effect = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
         Assert.Equal(["SPELL"], effect.Sources.Keys);
