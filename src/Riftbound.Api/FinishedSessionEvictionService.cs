@@ -17,7 +17,6 @@ internal sealed class FinishedSessionEvictionService(
             try
             {
                 await sessions.EvictExpiredFinishedSessionsAsync(stoppingToken).ConfigureAwait(false);
-                await sessions.ReleasePersistedRoomIdsAsync(stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -26,6 +25,19 @@ internal sealed class FinishedSessionEvictionService(
             catch (Exception exception)
             {
                 logger.LogWarning(exception, "Could not evict retained finished match sessions.");
+            }
+
+            try
+            {
+                await sessions.ReleasePersistedRoomIdsAsync(stoppingToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Could not release persisted closed room IDs.");
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
     }

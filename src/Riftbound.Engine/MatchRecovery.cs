@@ -1201,6 +1201,10 @@ public interface IMatchRecoveryStore
 
     ValueTask<bool> IsRemovedAsync(string roomId, CancellationToken cancellationToken) => ValueTask.FromResult(false);
 
+    // After a lost receipt the removing transaction may still be running.
+    ValueTask<bool> ConfirmRemovalAsync(string roomId, CancellationToken cancellationToken) =>
+        IsRemovedAsync(roomId, cancellationToken);
+
     ValueTask<IReadOnlyList<string>> ListRemovedRoomsAsync(string[] roomIds, CancellationToken cancellationToken) =>
         ValueTask.FromResult<IReadOnlyList<string>>([]);
 

@@ -6009,23 +6009,48 @@ public sealed partial class MatchSession : IMatchSession
     private MatchState state;
     private long lastEventSequence;
     private bool removed;
+    private Func<string, CancellationToken, ValueTask<bool>>? pendingRemoval;
 
     private async ValueTask EnterSessionAsync(CancellationToken cancellationToken)
     {
         await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (!removed) return;
-        serialGate.Release();
-        throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
+        try
+        {
+            if (pendingRemoval is not null) await ResolveRemovalAsync(cancellationToken).ConfigureAwait(false);
+            if (removed) throw new MatchSessionException(ErrorCodes.MatchNotFound, "找不到房间。");
+        }
+        catch
+        {
+            serialGate.Release();
+            throw;
+        }
+    }
+
+    private async ValueTask ResolveRemovalAsync(CancellationToken cancellationToken)
+    {
+        // Clear only after a definitive read. If storage is still unavailable even a
+        // writer holding an old session reference must retry the check before writing.
+        removed = await pendingRemoval!(RoomId, cancellationToken).ConfigureAwait(false);
+        pendingRemoval = null;
     }
 
     internal async ValueTask<bool> RemoveDevelopmentMatchAsync(Func<CancellationToken, ValueTask<bool>> delete,
-        CancellationToken cancellationToken)
+        Func<string, CancellationToken, ValueTask<bool>> confirmRemoval, CancellationToken cancellationToken)
     {
-        await serialGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             removed = await delete(cancellationToken).ConfigureAwait(false);
             return removed;
+        }
+        catch (Exception) when (state is { Status: MatchStatuses.Seating, Seats.Count: < 2 })
+        {
+            // A waiting room can be recreated by the next seat write. Keep the gate
+            // through confirmation, independent of the closing caller's connection.
+            pendingRemoval = confirmRemoval;
+            await ResolveRemovalAsync(CancellationToken.None).ConfigureAwait(false);
+            if (!removed) throw;
+            return true;
         }
         finally { serialGate.Release(); }
     }
@@ -6525,8 +6550,14 @@ public sealed partial class MatchSession : IMatchSession
             throw new MatchSessionException(ErrorCodes.InvalidReconnectToken, "重连令牌无效。");
         }
 
-        if (beforeRotation is not null) await beforeRotation(this, cancellationToken).ConfigureAwait(false);
-        return await RotateVerifiedReconnectTokenAsync(normalizedPlayerId, cancellationToken).ConfigureAwait(false);
+        // Rotating the host's token also writes the seat and can recreate a deleted room.
+        await EnterSessionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (beforeRotation is not null) await beforeRotation(this, cancellationToken).ConfigureAwait(false);
+            return await RotateVerifiedReconnectTokenAsync(normalizedPlayerId, cancellationToken).ConfigureAwait(false);
+        }
+        finally { serialGate.Release(); }
     }
 
     public SnapshotDto SnapshotFor(string playerId)
