@@ -4,7 +4,7 @@ using static Page;
 
 sealed partial class Walk
 {
-    private sealed record DueTable(Guid Id, string Room, Page Absent, Page Present, DateTimeOffset Due, bool Started);
+    private sealed record DueTable(Guid Id, string Room, Page Absent, Page Present, DateTimeOffset Due, bool Live, bool CanWatch);
 
     private async Task Claim(Page seat, Guid id, string room)
     {
@@ -40,8 +40,8 @@ sealed partial class Walk
                 var room = table.RoomId!;
                 foreach (var p in seats) await Claim(p, id, room);
                 var live = table.Table == 1;
-                var started = live || bestOf == 3;
-                if (started)
+                var canWatch = live || bestOf == 3; // Spectators may watch between games.
+                if (canWatch)
                 {
                     await Prepare(seats, room, "tournament", bestOf, 1, null);
                     await Mulligan(seats, room);
@@ -65,11 +65,11 @@ sealed partial class Walk
                 var mine = await Mine(absent);
                 var due = mine.DisconnectDeadline!.Value;
                 Check(due.Offset == TimeSpan.Zero && due >= before.AddMinutes(2) && due <= DateTimeOffset.UtcNow.AddMinutes(2)
-                    && due > grace && mine.HasStarted == started && (await Mine(present)).DisconnectDeadline is null,
+                    && due > grace && mine.HasStarted == live && (await Mine(present)).DisconnectDeadline is null,
                     "wrong grace period or game state");
                 if (!live) Check(due < mine.PreparationDeadline, "expected overlapping preparation and disconnect deadlines");
-                Log($"BO{bestOf} live={live} started={started} disconnect due={due:O}");
-                pending.Add(new(id, room, absent, present, due, started));
+                Log($"BO{bestOf} live={live} hasStarted={mine.HasStarted} disconnect due={due:O}");
+                pending.Add(new(id, room, absent, present, due, live, canWatch));
             }
         }
 
@@ -93,10 +93,10 @@ sealed partial class Walk
         {
             await Claim(t.Present, t.Id, t.Room);
             var mine = (await t.Absent.Call<TournamentDetailDto>("GetTournament", t.Id)).MyMatch!;
-            Check(mine.DisconnectDeadline == t.Due && mine.HasStarted == t.Started
+            Check(mine.DisconnectDeadline == t.Due && mine.HasStarted == t.Live
                 && (await t.Present.Call<TournamentDetailDto>("GetTournament", t.Id)).MyMatch!.DisconnectDeadline is null,
                 "deadline or visibility changed after API restart");
-            if (!t.Started) continue;
+            if (!t.CanWatch) continue;
             var viewer = pages[9 + watches.Count];
             viewer.Events.Clear();
             var watch = await viewer.Call<SpectatorResultDto<SpectatorFrameDto>>("JoinSpectator", t.Room, null);

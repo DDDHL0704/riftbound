@@ -166,8 +166,9 @@ public sealed class TournamentHubService(
                     room.ArrivalDeadline, room.PreparationDeadline)
                 {
                     DisconnectDeadline = disconnectDeadline?.ToUniversalTime(),
-                    // Do not load a saved match just to render the tournament page.
-                    HasStarted = sessions.FindLobbyRoom(room.RoomId)?.HasStartedGame
+                    // Between games the preparation deadline applies again. Leave unloaded rooms unknown.
+                    HasStarted = sessions.FindLobbyRoom(room.RoomId) is { } session
+                        ? session.Status == MatchStatuses.InProgress : null
                 };
             }
         }
