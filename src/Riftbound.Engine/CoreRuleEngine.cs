@@ -29422,6 +29422,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }
         }
 
+        // CN 315.2.b.2, 323.1: holding all controlled fields is one task. A point
+        // on the first field must not end it early. Burnout during a replacement
+        // draw can still end the game immediately (432.3.c).
+        if (winnerPlayerId is null && playerScores.GetValueOrDefault(playerId) > state.PlayerScores.GetValueOrDefault(playerId))
+            winnerPlayerId = RecordBattlefieldPointWin(playerScores, EffectiveWinningScore(playerZones, cardObjects), events);
+
         return new ScoreApplicationResult(
             playerScores,
             winnerPlayerId,
@@ -29499,7 +29505,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var mutablePlayerScores = ScoresAfterBattlefieldPoint(state.PlayerZones, playerScores, playerId);
-        winnerPlayerId = WinningPlayerId(mutablePlayerScores, winningScore);
         events.Add(new GameEvent(
             "SCORE_GAINED",
             $"{playerId} 获得 1 分",
@@ -29515,6 +29520,16 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 [SourceUnitTokenObservationKey] = CaptureScoringUnitTokens(state, playerZones, cardObjects, playerId, battlefieldObjectId)
             }));
         events[^1] = CaptureOpponentScoringAction(events[^1], state, playerZones, cardObjects, playerId, battlefieldObjectId, reason);
+        if (reason == "BATTLEFIELD_CONQUERED_SCORE")
+            winnerPlayerId = RecordBattlefieldPointWin(mutablePlayerScores, winningScore, events);
+        nextPlayerScores = mutablePlayerScores;
+        return true;
+    }
+
+    private static string? RecordBattlefieldPointWin(IReadOnlyDictionary<string, int> scores, int winningScore,
+        List<GameEvent> events)
+    {
+        var winnerPlayerId = WinningPlayerId(scores, winningScore);
         if (winnerPlayerId is not null)
         {
             events.Add(new GameEvent(
@@ -29527,8 +29542,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }));
         }
 
-        nextPlayerScores = mutablePlayerScores;
-        return true;
+        return winnerPlayerId;
     }
 
     private static bool BattlefieldScoredThisTurn(IReadOnlyList<string> untilEndOfTurnEffects, string battlefieldObjectId, string playerId)
