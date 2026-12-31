@@ -41,6 +41,13 @@ if (args.FirstOrDefault() == "rules")
         return 2;
     }
     var catalog = await OfficialCardCatalog.LoadRuntimeAsync();
+    if (!limited)
+    {
+        // Public catalog only. No decklists, hands or hidden placements in the log.
+        var pool = catalog.Cards.Where(c => !c.CardCategoryName.Contains("指示物")
+            && Riftbound.Engine.ChinaStandardBanList.IsAllowed(c, Riftbound.Engine.OfficialDeckFormat.ChinaStandard20260724));
+        Console.WriteLine("POOL " + System.Text.Json.JsonSerializer.Serialize(pool.Select(c => c.CardNo)));
+    }
     var errors = 0;
     var targets = args.Length == 5 ? File.ReadAllLines(args[4]).ToHashSet() : new HashSet<string>();
     if (limited) LimitedCoverage.Catalog(catalog);
