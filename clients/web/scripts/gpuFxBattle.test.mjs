@@ -99,6 +99,7 @@ function battle(name, nth = 0) {
     if (!plans[0].clashes.length || nth-- > 0) continue;
     start(scene);
     const kinds = playing.map((e) => e.constructor.name).sort();
+    const breaking = playing.filter((e) => e.constructor.name === "Shatter").map((e) => e.begun);
     const way = [];
     const hidden = () => [...units].filter(([, el]) => "entering" in el.dataset).map(([id]) => id);
     const atStart = hidden();
@@ -107,7 +108,7 @@ function battle(name, nth = 0) {
       way.push([now, Object.fromEntries([...units].map(([id, el]) => [id, el.getBoundingClientRect().y]))]);
       if (hidden().length) shownAt = now;
     });
-    return { clashes: plans[0].clashes, kinds, seen: Object.fromEntries(seen), way, jolts, before, hidden: atStart, shownAt, after: { playing: playing.length, cards: cards.size, hidden: hidden(), moved: [...units.values()].filter((el) => el.style.transform).length } };
+    return { clashes: plans[0].clashes, kinds, breaking, seen: Object.fromEntries(seen), way, jolts, before, hidden: atStart, shownAt, after: { playing: playing.length, cards: cards.size, hidden: hidden(), moved: [...units.values()].filter((el) => el.style.transform).length } };
   }
 }
 const nothingLeft = { playing: 0, cards: 0, hidden: [], moved: 0 };
@@ -186,4 +187,8 @@ test("as the server sends it: one that is run into by a unit without might is no
   assert.deepEqual(kinds, ["Blow", "Charge", "Meeting", "Shatter"]);
   assert.deepEqual([seen.scar, seen.guard], [undefined, undefined]);
   assert.ok(seen.shine >= MEET - 1e-6);
+});
+
+test("those that fall run at the others as well, and break as they meet, not before", () => {
+  for (const [nth, many] of [[0, 1], [1, 5]]) assert.deepEqual(battle("clash", nth).breaking, Array(many).fill(MEET));
 });
