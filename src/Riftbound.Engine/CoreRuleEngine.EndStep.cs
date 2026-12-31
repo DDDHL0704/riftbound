@@ -382,7 +382,7 @@ public sealed partial class CoreRuleEngine
             || !BattlefieldTriggerSpecRules.TryGetTrigger(card.CardNo, BattlefieldTriggerSpecRules.IsBattlefieldConquerReadyRunesAtEndTrigger, out var spec)) yield break;
         var context = new EndAbilityContext(card.CardNo!, "DELAYED_READY_RUNES", card with {ControllerId=controller},
             new(controller,"BATTLEFIELD",id),state.TurnNumber,spec.RuneReadyCount ?? 0,CreationTick:tick);
-        yield return new("conquest-end-"+tick+"-"+id,controller,id,CreateEndAbilityEffect,"BATTLEFIELD_CONQUERED") {EndAbility=context};
+        yield return new(StackObjectRules.TriggerId("conquest-end", tick, id),controller,id,CreateEndAbilityEffect,"BATTLEFIELD_CONQUERED") {EndAbility=context};
     }
 
     private static StackResolutionResult ResolveDelayedEndCreation(MatchState state, StackItemState item)

@@ -1742,8 +1742,10 @@ public sealed partial record ResolutionResult(
     internal static string OrderTriggerSummary(
         MatchState state,
         TriggerQueueItemState trigger,
-        string viewerPlayerId)
+        string viewerPlayerId,
+        SkillSourceView? projected = null)
     {
+        var projection = projected ?? SkillSourceForViewer(state, trigger.SourceObjectId, viewerPlayerId);
         if (TargetSelectionSummary(state, trigger.UnitEvent, viewerPlayerId) is { } targeted) return targeted;
         if (CoreRuleEngine.IsParsedUnitHeldContext(trigger.HeldContext)) return CoreRuleEngine.UnitHeldLabel(trigger.HeldContext!);
         if (trigger.UnitBattleWinDraw is { ExperienceCount: > 0 } experience) return $"赢得战斗：获得 {experience.ExperienceCount} 经验；双方响应后结算。";
@@ -1753,11 +1755,6 @@ public sealed partial record ResolutionResult(
         if (trigger.DrawHandThreshold is not null) return "抽牌且满足手牌阈值：弃置手牌、摧毁来源并令选定对手得分；双方响应后结算。";
         if (trigger.DravenBattleDeathScore is not null) return "战斗中被摧毁：选择一名对手获得1分；双方响应后结算。";
         if (trigger.DravenBattleWinScore is not null) return "本回合首次赢得战斗：获得1分；双方响应后结算。";
-        if (IsHiddenTriggerSourceForViewer(state, trigger, viewerPlayerId))
-        {
-            return "隐藏来源触发";
-        }
-
         if (trigger.SourceUnitTokens is { Timing: "HOLD" }) return "打出随从";
         if (trigger.HeldContext is { Kind: "EXPERIENCE", Amount: > 0 } heldExperience)
             return $"获得 {heldExperience.Amount} 经验";
@@ -1794,15 +1791,17 @@ public sealed partial record ResolutionResult(
         if (trigger.ReadyObjectTrigger is not null) return "活跃除来源之外的一个休眠物体。";
         if (trigger.DeathObserver is { } death) return CoreRuleEngine.DeathObserverLabel(death);
         var sourceCardNo = trigger.SourceCardNo ?? trigger.HeldContext?.CardNo
-            ?? (state.CardObjects.TryGetValue(trigger.SourceObjectId, out var source) ? source.CardNo : null);
+            ?? (state.CardObjects.TryGetValue(projection.ObjectId, out var source) ? source.CardNo : null);
         return OfficialCardSourceIdentityGroups.KnownDisplayName(sourceCardNo) ?? "未知卡牌";
     }
 
     internal static string OrderTriggerVisibleText(
         MatchState state,
         TriggerQueueItemState trigger,
-        string viewerPlayerId)
+        string viewerPlayerId,
+        SkillSourceView? projected = null)
     {
+        var projection = projected ?? SkillSourceForViewer(state, trigger.SourceObjectId, viewerPlayerId);
         if (TargetSelectionSummary(state, trigger.UnitEvent, viewerPlayerId) is { } targeted)
             return $"可横置来源并支付所示符能；双方响应后，{targeted}。";
         if (trigger.StandbyObserver?.Unit is not null) return trigger.EffectKind == CoreRuleEngine.StandbyHiddenReadyEffect
@@ -1821,11 +1820,6 @@ public sealed partial record ResolutionResult(
         if (trigger.DrawHandThreshold is not null) return "抽牌且满足手牌阈值：弃置手牌、摧毁来源并令选定对手得分；双方响应后结算。";
         if (trigger.DravenBattleDeathScore is not null) return "战斗中被摧毁：选择一名对手获得1分；双方响应后结算。";
         if (trigger.DravenBattleWinScore is not null) return "本回合首次赢得战斗：获得1分；双方响应后结算。";
-        if (IsHiddenTriggerSourceForViewer(state, trigger, viewerPlayerId))
-        {
-            return "对手隐藏来源的触发能力";
-        }
-
         if (trigger.UnitConquestReturn is not null) return trigger.UnitConquestReturn.OriginZone == "GRAVEYARD"
             ? "征服后可弃置一张手牌；双方响应后，将原废牌堆卡牌返回手牌。"
             : "征服后可支付费用；双方响应后返回手牌。";
@@ -1855,7 +1849,7 @@ public sealed partial record ResolutionResult(
         if (trigger.DeathObserver is { } death) return CoreRuleEngine.DeathObserverLabel(death) + "；记录死亡时的控制者，双方响应后结算。";
         if (trigger.SourceUnitTokens is not null) return "打出单位指示物，双方响应后结算。";
         if (trigger.UnitEvent is not null) return "已捕获的单位事件技能；双方响应后结算。";
-        var source = OrderTriggerSourceObjectIdForViewer(state, trigger, viewerPlayerId);
+        var source = projection.ObjectId;
         if (source == "HIDDEN" || string.IsNullOrWhiteSpace(source)) source = "未知来源";
         var eventKind = string.IsNullOrWhiteSpace(trigger.TriggeredByEventKind)
             ? "触发事件"
@@ -1863,52 +1857,19 @@ public sealed partial record ResolutionResult(
         return $"{source} 的触发能力，来源事件：{eventKind}";
     }
 
-    private static string OrderTriggerSourceObjectIdForViewer(
-        MatchState state,
-        TriggerQueueItemState trigger,
-        string viewerPlayerId)
+    internal readonly record struct SkillSourceView(string ObjectId)
     {
-        if (trigger.DamageDestruction is not null || trigger.GraveyardPlay is not null
-            || trigger.DelayedDestruction is not null || trigger.TurnUnitPlayBoon is not null || trigger.TurnUnitPlayDraw is not null
-            || trigger.ReflexiveCopy is not null || trigger.CreatedTokenReady is not null
-            || CoreRuleEngine.IsPredictEntry(trigger.InsightContext)
-            || trigger.UnitEntryContext is not null || trigger.LastBreathMight is not null || trigger.PermanentPlayStackItemId is not null
-            || trigger.UnitConquestReturn is not null || trigger.FieldContext is not null)
-            return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);
-        if (trigger.TimingAlias is not null || trigger.UnitEvent is not null || trigger.HeldContext?.Kind == CoreRuleEngine.LinkedExileHeldKind
-            || trigger.StandbyObserver is not null || CoreRuleEngine.IsParsedUnitHeldContext(trigger.HeldContext)
-            || trigger.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind)
-            return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);
-        if (trigger.BombRebuild is not null || trigger.EndAbility is not null || trigger.InsightContext is { Kind: "EXHAUSTED" } || trigger.UnitConquestReturn is not null || trigger.ConquestToken is not null || trigger.SourceUnitTokens is not null || trigger.ReadyObjectTrigger is not null || trigger.SourceReadied is not null || trigger.BeginningRune is not null || trigger.LastBreathUnitCreation is not null || trigger.LastBreathRuneCall is not null || trigger.LastBreathDraw is not null || trigger.LastBreathBattlefieldDamage is not null || trigger.DelayedControlLoss is not null || trigger.DelayedEmpower is not null || trigger.EmpowerOtherObserver is not null || trigger.OutsideHandPlayObserver is not null || trigger.HighCostPlayObserver is not null || trigger.ConquestSource is not null || trigger.DeathObserver is not null || trigger.MovementObserver is not null || trigger.Tempered is not null || trigger.HandDiscardObserver is not null || trigger.UnitBattleWinDraw is not null || trigger.LegendBattleWinDraw is not null || trigger.KhazixBattleWin is not null || trigger.DravenBattleWinScore is not null || trigger.DravenBattleDeathScore is not null || trigger.DrawHandThreshold is not null)
-            return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);
-        return IsHiddenTriggerSourceForViewer(state, trigger, viewerPlayerId)
-            ? "HIDDEN"
-            : trigger.SourceObjectId;
+        internal string Visibility => ObjectId == "HIDDEN" ? "HIDDEN" : "VISIBLE";
     }
 
-    private static string OrderTriggerEffectKindForViewer(
-        MatchState state,
-        TriggerQueueItemState trigger,
-        string viewerPlayerId)
-    {
-        return IsHiddenTriggerSourceForViewer(state, trigger, viewerPlayerId)
-            ? "HIDDEN"
-            : trigger.EffectKind;
-    }
+    // 124、128.2、383.2.c.3.b、393：上链时已公开的文字不随来源换区或重新盖下而改变。
+    internal static SkillSourceView SkillSourceForViewer(MatchState state, string objectId, string viewer)
+        => new(VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer));
 
-    private static bool IsHiddenTriggerSourceForViewer(
-        MatchState state,
-        TriggerQueueItemState trigger,
-        string viewerPlayerId)
-    {
-        if (trigger.TimingAlias is not null || trigger.StandbyObserver is not null) return false;
-        if (trigger.TurnUnitPlayBoon is not null || trigger.TurnUnitPlayDraw is not null) return false;
-        if (CoreRuleEngine.IsPredictEntry(trigger.InsightContext)) return false;
-        if (trigger.UnitEntryContext is not null || trigger.LastBreathMight is not null || trigger.PermanentPlayStackItemId is not null) return false;
-        if (trigger.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind) return false;
-        return !CoreRuleEngine.IsParsedUnitHeldContext(trigger.HeldContext) && trigger.EndAbility is null && trigger.BombRebuild is null && trigger.UnitEvent is null && trigger.UnitConquestReturn is null && trigger.ConquestToken is null && trigger.EmpowerInteraction is null && trigger.DamageDestruction is null && trigger.GraveyardPlay is null && trigger.LastBreathUnitCreation is null && trigger.LastBreathRuneCall is null && trigger.LastBreathDraw is null && trigger.LastBreathBattlefieldDamage is null && trigger.DelayedControlLoss is null && trigger.DelayedEmpower is null && trigger.EmpowerOtherObserver is null && trigger.OutsideHandPlayObserver is null && trigger.HighCostPlayObserver is null && trigger.ConquestSource is null && trigger.DelayedDestruction is null && trigger.ReflexiveDuel is null && trigger.UnitConquest is null && trigger.HandDiscardObserver is null && trigger.MovementObserver is null && trigger.DeathObserver is null && !string.IsNullOrWhiteSpace(trigger.SourceObjectId)
-            && IsHiddenBattlefieldStandbyForViewer(state, trigger.SourceObjectId, viewerPlayerId);
-    }
+    internal static SkillSourceView SkillSourceForViewer(MatchState state, StackItemState item, string viewer)
+        // 已校验的伤害分配记录指向旧代的公开伤害来源，不指向换区后的对象。
+        => CoreRuleEngine.HasHistoricalPublicDamageSource(state, item)
+            ? new(item.SourceObjectId) : SkillSourceForViewer(state, item.SourceObjectId, viewer);
 
     internal static bool HasOpenBattleDamageAssignmentWindow(MatchState state)
         => HasPendingBattleDamageAssignment(state)
@@ -1959,48 +1920,68 @@ public sealed partial record ResolutionResult(
         return CardControlRules.IsControlledByPlayerOrLegacyOwned(cardObject, playerId);
     }
 
+    private static ObjectBinding PublicBinding(MatchState state, ObjectBinding binding, string viewer)
+        => SkillSourceForViewer(state, binding.ObjectId, viewer).ObjectId == "HIDDEN" ? new("HIDDEN", -1) : binding;
+
+    private static RuleTextInstanceBinding? PublicOrigin(MatchState state, RuleTextInstanceBinding? origin, string viewer)
+        => origin is { Unit: { } unit, Equipment: { } gear }
+            ? origin with { Unit = PublicBinding(state, unit, viewer), Equipment = PublicBinding(state, gear, viewer) } : origin;
+
+    internal static BeginningRecycleContext? PublicBeginningRecycle(MatchState state, BeginningRecycleContext? context, string id, string viewer)
+        => context is null ? null : context with {
+            SourceGeneration = PublicBinding(state, new(id, context.SourceGeneration), viewer).Generation,
+            Origin = PublicOrigin(state, context.Origin, viewer) };
+
+    internal static BeginningDrawContext? PublicBeginningDraw(MatchState state, BeginningDrawContext? context, string id, string viewer)
+        => context is null ? null : context with {
+            SourceGeneration = PublicBinding(state, new(id, context.SourceGeneration), viewer).Generation,
+            Comparison = context.Comparison is { Source: { } source } capture
+                ? capture with { Source = PublicBinding(state, source, viewer) } : context.Comparison };
+
+    internal static EphemeralStartContext? PublicEphemeralStart(MatchState state, EphemeralStartContext? context, string id, string viewer)
+        => context is null ? null : context with {
+            SourceGeneration = PublicBinding(state, new(id, context.SourceGeneration), viewer).Generation };
+
+    internal static InsightTriggerContext? PublicInsightContext(MatchState state, InsightTriggerContext? context, string? id, string viewer)
+        => context is null || id is null || !CoreRuleEngine.IsCapturedInsightKind(context.Kind) ? null
+            : context with { Repetition = null,
+                SourceGeneration = PublicBinding(state, new(id, context.SourceGeneration), viewer).Generation,
+                Origin = PublicOrigin(state, context.Origin, viewer) };
+
+    private static void AddInsightView(Dictionary<string, object?> view, MatchState state, InsightTriggerContext? context, string? id, string viewer)
+    {
+        if (PublicInsightContext(state, context, id, viewer) is not { } insight) return;
+        var key = insight.Kind switch
+        {
+            "LAST_BREATH" => "lastBreathInsight", "DUEL" => "duelInsight", "EMPOWERED" => "empoweredInsight",
+            "HELD" => "heldInsight", "EXHAUSTED" => "exhaustedInsight", _ => throw new InvalidOperationException()
+        };
+        view[key] = insight;
+    }
+
     internal static Dictionary<string, object?> BuildStackItemSnapshotView(
         MatchState state,
         StackItemState item,
         string viewerPlayerId)
     {
-        var hiddenSource = IsHiddenStackSourceForViewer(state, item, viewerPlayerId);
-        // 场上触发的原技能和复制技能都保留牌面，但来源换区后的编号按当前视角显示（128.2）。
-        var sourceId = item.AzirMovement is not null || item.DamageDestruction is not null || item.GraveyardPlay is not null
-            || item.DelayedDestruction is not null || item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null
-            || item.ReflexiveCopy is not null || item.CreatedTokenReady is not null
-            || CoreRuleEngine.IsPredictEntry(item.InsightContext)
-            || item.UnitEntryContext is not null || item.LastBreathMight is not null
-            || item.UnitConquestReturn is not null || item.FieldContext is not null
-            ? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)
-            : hiddenSource ? "HIDDEN" : item.SimpleActivation is not null || item.TimingAlias is not null || item.UnitEvent is not null || item.StandbyObserver is not null || CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) || item.TargetedPowerAbility is not null || item.NativeUnitActivation is not null || item.BombRebuild is not null || item.EndAbility is not null || item.InsightContext is { Kind: "EXHAUSTED" } || item.UnitConquestReturn is not null || item.UnitBattleWinDraw is not null || item.LegendBattleWinDraw is not null || item.KhazixBattleWin is not null || item.DravenBattleWinScore is not null || item.DravenBattleDeathScore is not null || item.DrawHandThreshold is not null || item.Tempered is not null
-            || item.ConquestToken is not null || item.RecastContext is not null || item.SourceUnitTokens is not null || item.NamedUnitSwap is not null || item.ReadyObjectTrigger is not null || item.SourceReadied is not null || item.BeginningRune is not null || item.LastBreathUnitCreation is not null || item.LastBreathRuneCall is not null || item.LastBreathDraw is not null || item.LastBreathBattlefieldDamage is not null || item.DelayedControlLoss is not null || item.DelayedEmpower is not null || item.EmpowerOtherObserver is not null || item.OutsideHandPlayObserver is not null || item.HighCostPlayObserver is not null || item.SourceBoonMight is not null || item.ConquestSource is not null || item.TemporaryActivation is not null || item.BorrowedExhaust is not null || item.SelfMovement is not null || item.EmpowerActivation is not null || item.SelfMightActivation is not null || item.RecycleMightActivation is not null || item.MightySkill is not null || item.HandDiscardObserver is not null || item.DeathObserver is not null || item.MovementObserver is not null
-            || item.SourceConfirmed && !CoreRuleEngine.HasHistoricalPublicDamageSource(state, item)
-            ? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;
+        var source = SkillSourceForViewer(state, item, viewerPlayerId);
         var view = new Dictionary<string, object?>
         {
             ["stackItemId"] = item.StackItemId,
             ["controllerId"] = item.ControllerId,
-            ["sourceObjectId"] = sourceId,
-            ["sourceVisibility"] = sourceId == "HIDDEN" ? "HIDDEN" : "VISIBLE",
-            ["effectKind"] = hiddenSource ? "HIDDEN" : item.EffectKind,
-            ["cardNo"] = hiddenSource ? "HIDDEN" : item.CardNo,
+            ["sourceObjectId"] = source.ObjectId,
+            ["sourceVisibility"] = source.Visibility,
+            ["effectKind"] = item.EffectKind,
+            ["cardNo"] = item.CardNo,
             ["targetObjectIds"] = VisibleObjectIdsForViewer(state, item.TargetObjectIds, viewerPlayerId),
             ["targetValidity"] = CurrentTargetValidityForViewer(state, item, viewerPlayerId),
             ["damageAmount"] = item.DamageAmount
         };
-        if (item.HeldContext?.Kind == CoreRuleEngine.LinkedExileHeldKind) {
-            view["sourceObjectId"] = VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId);
-            view["sourceVisibility"] = Equals(view["sourceObjectId"], "HIDDEN") ? "HIDDEN" : "VISIBLE";
+        if (item.HeldContext?.Kind == CoreRuleEngine.LinkedExileHeldKind)
             view["abilityLabel"] = "据守：摧毁来源，打出关联放逐卡牌";
-        }
         if (item.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind)
-        {
-            view["sourceObjectId"] = VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId);
-            view["sourceVisibility"] = Equals(view["sourceObjectId"], "HIDDEN") ? "HIDDEN" : "VISIBLE";
             view["abilityLabel"] = "部署：对手据守时摧毁此牌";
-        }
-        if (item.ModeExecutions is { } modes && !hiddenSource)
+        if (item.ModeExecutions is { } modes)
         {
             view["completedModeExecutions"] = item.CompletedModeExecutions;
             view["modeExecutions"] = modes.Select((mode, index) => new Dictionary<string, object?> {
@@ -2016,7 +1997,7 @@ public sealed partial record ResolutionResult(
                 }, viewerPlayerId)
             }).ToArray();
         }
-        if (item.RepeatExecutions is { } executions && !hiddenSource)
+        if (item.RepeatExecutions is { } executions)
             view["repeatExecutions"] = executions.Select((execution, index) =>
             {
                 var row = new Dictionary<string, object?> {
@@ -2037,16 +2018,12 @@ public sealed partial record ResolutionResult(
             }).ToArray();
         if (item.UnitBattleWinDraw is { ExperienceCount: > 0 } experience)
             view["abilityLabel"] = $"赢得战斗：获得 {experience.ExperienceCount} 经验；双方响应后结算。";
-        if (!hiddenSource && item.HandDiscardObserver is { } discard) {
+        if (item.HandDiscardObserver is { } discard) {
             view["handDiscardObserver"] = CoreRuleEngine.PublicHandDiscardObserver(discard);
             view["abilityLabel"] = CoreRuleEngine.HandDiscardObserverLabel(discard);
         }
         if (item.LastBreathMight is not null) view["lastBreathMight"] = item.LastBreathMight.Might;
-        if (!hiddenSource && item.InsightContext is { Kind: "LAST_BREATH" } lastBreathInsight) view["lastBreathInsight"] = CoreRuleEngine.PublicInsightContext(lastBreathInsight);
-        if (!hiddenSource && item.InsightContext is { Kind: "DUEL" } duelInsight) view["duelInsight"] = duelInsight;
-        if (!hiddenSource && item.InsightContext is { Kind: "EMPOWERED" } empoweredInsight) view["empoweredInsight"] = empoweredInsight;
-        if (!hiddenSource && item.InsightContext is { Kind: "HELD" } heldInsight) view["heldInsight"] = heldInsight;
-        if (!hiddenSource && item.InsightContext is { Kind: "EXHAUSTED" } exhaustedInsight) view["exhaustedInsight"] = exhaustedInsight;
+        AddInsightView(view, state, item.InsightContext, item.SourceObjectId, viewerPlayerId);
         if (TargetSelectionSubjectObjects(state, item.UnitEvent, viewerPlayerId) is { } subjects)
         {
             view["referencedObjectIds"] = subjects;
@@ -2056,115 +2033,115 @@ public sealed partial record ResolutionResult(
             view["grantedAbilityId"] = CoreRuleEngine.TemporaryActivationId(temporary.Grant);
             view["abilityLabel"] = "本回合获得的活跃技能";
         }
-        if (!hiddenSource && item.DelayedDestruction is not null) view["delayedDestruction"] = PublicDelayedDestruction(state, item.DelayedDestruction, viewerPlayerId);
-        if (!hiddenSource && item.DamageDestruction is not null) view["damageDestruction"] = PublicDamageDestruction(state, item.DamageDestruction, viewerPlayerId);
-        if (!hiddenSource && item.GraveyardPlay is not null) view["graveyardPlay"] = PublicGraveyardPlay(state, item.GraveyardPlay, viewerPlayerId);
-        if (!hiddenSource && item.SourceReplay is not null) view["sourceReplay"] = item.SourceReplay;
-        if (!hiddenSource && item.ResolutionDamageChoice is not null) view["resolutionDamageChoice"] = item.ResolutionDamageChoice;
-        if (!hiddenSource && item.NextUnitPlayGrant is not null) view["nextUnitPlayGrant"] = item.NextUnitPlayGrant;
-        if (!hiddenSource && item.TurnUnitPlayBoon is not null)
+        if (item.DelayedDestruction is not null) view["delayedDestruction"] = PublicDelayedDestruction(state, item.DelayedDestruction, viewerPlayerId);
+        if (item.DamageDestruction is not null) view["damageDestruction"] = PublicDamageDestruction(state, item.DamageDestruction, viewerPlayerId);
+        if (item.GraveyardPlay is not null) view["graveyardPlay"] = PublicGraveyardPlay(state, item.GraveyardPlay, viewerPlayerId);
+        if (item.SourceReplay is not null) view["sourceReplay"] = item.SourceReplay;
+        if (item.ResolutionDamageChoice is not null) view["resolutionDamageChoice"] = item.ResolutionDamageChoice;
+        if (item.NextUnitPlayGrant is not null) view["nextUnitPlayGrant"] = item.NextUnitPlayGrant;
+        if (item.TurnUnitPlayBoon is not null)
             view["turnUnitPlayBoon"] = PublicTurnUnitPlayBoonContext(state, item.TurnUnitPlayBoon, viewerPlayerId);
-        if (!hiddenSource && item.TurnUnitPlayDraw is not null)
+        if (item.TurnUnitPlayDraw is not null)
             view["turnUnitPlayDraw"] = PublicTurnUnitPlayBoonContext(state, item.TurnUnitPlayDraw, viewerPlayerId);
-        if (!hiddenSource && item.FlowPlay is not null) view["playedWithFlow"] = true;
-        if (!hiddenSource && item.DeckPlayPendingCard is not null) view["deckPlayPendingCard"] = item.DeckPlayPendingCard;
+        if (item.FlowPlay is not null) view["playedWithFlow"] = true;
+        if (item.DeckPlayPendingCard is not null) view["deckPlayPendingCard"] = item.DeckPlayPendingCard;
         if (item.DeckPlayReflexive is { } deckReflexive) {
             // The captured card may since have entered a private zone. Keep the
             // binding in authoritative state, never in the public stack view.
             view["deckPlayReflexive"] = new DeckPlayReflexiveView(deckReflexive.ExecutionIndex, deckReflexive.Confirmed);
             view["abilityLabel"] = "内嵌强化";
         }
-        if (!hiddenSource && item.BattlefieldConquestMight is not null)
+        if (item.BattlefieldConquestMight is not null)
             view["battlefieldConquestMight"] = CoreRuleEngine.PublicBattlefieldConquestMight(item.BattlefieldConquestMight);
-        if (!hiddenSource && item.BattlefieldConquest is not null)
+        if (item.BattlefieldConquest is not null)
             view["abilityLabel"] = item.EffectKind switch
             {
                 TriggerKinds.BattlefieldConquerRecycleRune => "征服：回收一枚你的符文",
                 TriggerKinds.BattlefieldConquerPayReadyLegend => "征服时支付法力，让你的传奇变为活跃",
                 _ => "征服：按控制的其他战场抽牌"
             };
-        if (!hiddenSource && item.BattlefieldConquestMill is not null) view["battlefieldConquestMill"] = CoreRuleEngine.PublicBattlefieldConquestMill(item.BattlefieldConquestMill);
-        if (!hiddenSource && item.BattlefieldConquestDiscardDraw is not null) view["battlefieldConquestDiscardDraw"] = CoreRuleEngine.PublicBattlefieldConquestDiscardDraw(item.BattlefieldConquestDiscardDraw);
-        if (!hiddenSource && item.BattlefieldConquestReadyEquipment is not null) view["battlefieldConquestReadyEquipment"] = CoreRuleEngine.PublicBattlefieldConquestReadyEquipment(item.BattlefieldConquestReadyEquipment);
-        if (!hiddenSource && item.BattlefieldConquestConsumeBoon is not null) view["battlefieldConquestConsumeBoon"] = CoreRuleEngine.PublicBattlefieldConquestConsumeBoon(item.BattlefieldConquestConsumeBoon);
-        if (!hiddenSource && item.MightySkill is not null) view["mightySkill"] = CoreRuleEngine.PublicMightySkill(item.MightySkill);
-        if (!hiddenSource && item.MovementDestinations is { } moves)
+        if (item.BattlefieldConquestMill is not null) view["battlefieldConquestMill"] = CoreRuleEngine.PublicBattlefieldConquestMill(item.BattlefieldConquestMill);
+        if (item.BattlefieldConquestDiscardDraw is not null) view["battlefieldConquestDiscardDraw"] = CoreRuleEngine.PublicBattlefieldConquestDiscardDraw(item.BattlefieldConquestDiscardDraw);
+        if (item.BattlefieldConquestReadyEquipment is not null) view["battlefieldConquestReadyEquipment"] = CoreRuleEngine.PublicBattlefieldConquestReadyEquipment(item.BattlefieldConquestReadyEquipment);
+        if (item.BattlefieldConquestConsumeBoon is not null) view["battlefieldConquestConsumeBoon"] = CoreRuleEngine.PublicBattlefieldConquestConsumeBoon(item.BattlefieldConquestConsumeBoon);
+        if (item.MightySkill is not null) view["mightySkill"] = CoreRuleEngine.PublicMightySkill(item.MightySkill);
+        if (item.MovementDestinations is { } moves)
             view["movementDestinations"] = moves.ToArray();
-        if (!hiddenSource && item.HeldContext is { } held && (held.Kind switch {
+        if (item.HeldContext is { } held && (held.Kind switch {
             "LEBLANC_DISCARD" => "映像创建", "VEX" => "据守抽牌", "RENATA" => "据守创建金币",
             "PAY_POWER_SCORE" => "据守额外得分", "BOON" => "据守增益", "MOVE_BASE" => "据守移回基地", "RETURN_PERMANENT" => "据守返回手牌", "RETURN_HERO" => "据守返回选定英雄", "CHANNEL_OPTIONAL" => "据守召出符文", "IVERN" => "替换为草丛", "BRUSH_RETURN" => "换回原战场", _ => null }) is { } heldLabel) view["abilityLabel"] = heldLabel;
-        if (!hiddenSource && item.ReflexiveDuel is not null) view["abilityLabel"] = "移动終点的单位互斗";
-        if (!hiddenSource && item.ConquestFlow is not null) view["abilityLabel"] = "征服：本回合给予废牌堆法术流转";
-        if (!hiddenSource && item.UnitConquest is not null) view["abilityLabel"] = "征服未受控制战场：战力伤害";
-        if (!hiddenSource && item.UnitConquestReturn is not null) view["abilityLabel"] = item.UnitConquestReturn.OriginZone == "GRAVEYARD"
+        if (item.ReflexiveDuel is not null) view["abilityLabel"] = "移动終点的单位互斗";
+        if (item.ConquestFlow is not null) view["abilityLabel"] = "征服：本回合给予废牌堆法术流转";
+        if (item.UnitConquest is not null) view["abilityLabel"] = "征服未受控制战场：战力伤害";
+        if (item.UnitConquestReturn is not null) view["abilityLabel"] = item.UnitConquestReturn.OriginZone == "GRAVEYARD"
             ? "征服：弃置手牌后取回废牌堆卡牌" : "征服：支付费用后返回手牌";
-        if (!hiddenSource && item.BattlefieldConquestDiscardDraw is not null)
+        if (item.BattlefieldConquestDiscardDraw is not null)
             view["abilityLabel"] = item.EffectKind == TriggerKinds.BattlefieldConquerDiscardCallRune
                 ? "征服：弃一张手牌，召出一枚休眠符文"
                 : "征服：弃一张牌，然后抽一张牌";
-        if (!hiddenSource && item.BattlefieldConquestReadyEquipment is not null) view["abilityLabel"] = "征服：活跃友方装备";
-        if (!hiddenSource && item.BattlefieldConquestConsumeBoon is not null) view["abilityLabel"] = "征服：消耗增益后抽牌";
-        if (!hiddenSource && item.LegendConquest is { } conquest) view["abilityLabel"] = conquest.Kind == "EXHAUST_DECK_PLAY" ? "征服展示并打出" : conquest.Kind == "EXHAUST_READY_UNIT" ? "征服活跃单位" : conquest.Kind == CoreRuleEngine.LegendConquestDrawKind ? "征服条件抽牌" : "征服活跃传奇";
-        if (!hiddenSource && item.MovementObserver is { } movement) view["abilityLabel"] = CoreRuleEngine.MovementObserverLabel(movement);
-        if (!hiddenSource && item.DelayedDestruction is { } delayed) view["abilityLabel"] = "延迟摧毁：" + CoreRuleEngine.DelayedDestructionRewardLabel(delayed);
-        if (!hiddenSource && item.DamageDestruction is not null) view["abilityLabel"] = "受伤后摧毁原单位";
-        if (!hiddenSource && item.GraveyardPlay is not null) view["abilityLabel"] = "支付费用，从废牌堆打出原卡牌";
-        if (!hiddenSource && item.DeathObserver is { } death) view["abilityLabel"] = CoreRuleEngine.DeathObserverLabel(death);
-        if (!hiddenSource && item.CreatedTokenReady is not null) view["abilityLabel"] = "内嵌活跃";
-        if (!hiddenSource && item.ReflexiveCopy is not null) view["abilityLabel"] = "内嵌复制";
-        if (!hiddenSource && item.UnitEntryContext is not null) view["abilityLabel"] = "进场眩晕与移动限制";
-        if (!hiddenSource && item.UnitPlayMight is not null) view["abilityLabel"] = "打出单位：本回合战力 +1";
-        if (!hiddenSource && state.TriggerQueue.Any(t => t.PermanentPlayStackItemId == item.StackItemId)) view["awaitingTriggerOrder"] = true;
-        if (!hiddenSource && item.UnitEvent is not null) view["abilityLabel"] = "单位事件触发技能";
-        if (!hiddenSource && item.ReadyObjectTrigger is not null) view["abilityLabel"] = "活跃其他物体";
-        if (!hiddenSource && item.SourceReadied is { } readied) { view["abilityLabel"] = "活跃后获得关键词"; if (readied.Mode is { } mode) view["mode"] = mode; }
-        if (!hiddenSource && item.SourcePlayDraw is not null) view["abilityLabel"] = "其他装备条件抽牌";
-        if (!hiddenSource && item.SourceUnitTokens is not null) view["abilityLabel"] = "打出单位指示物";
-        if (!hiddenSource && CoreRuleEngine.LegendUnitTokenLabel(item.EffectKind) is { } legendLabel) view["abilityLabel"] = legendLabel;
-        if (!hiddenSource && item.DamageDistribution is not null) {
+        if (item.BattlefieldConquestReadyEquipment is not null) view["abilityLabel"] = "征服：活跃友方装备";
+        if (item.BattlefieldConquestConsumeBoon is not null) view["abilityLabel"] = "征服：消耗增益后抽牌";
+        if (item.LegendConquest is { } conquest) view["abilityLabel"] = conquest.Kind == "EXHAUST_DECK_PLAY" ? "征服展示并打出" : conquest.Kind == "EXHAUST_READY_UNIT" ? "征服活跃单位" : conquest.Kind == CoreRuleEngine.LegendConquestDrawKind ? "征服条件抽牌" : "征服活跃传奇";
+        if (item.MovementObserver is { } movement) view["abilityLabel"] = CoreRuleEngine.MovementObserverLabel(movement);
+        if (item.DelayedDestruction is { } delayed) view["abilityLabel"] = "延迟摧毁：" + CoreRuleEngine.DelayedDestructionRewardLabel(delayed);
+        if (item.DamageDestruction is not null) view["abilityLabel"] = "受伤后摧毁原单位";
+        if (item.GraveyardPlay is not null) view["abilityLabel"] = "支付费用，从废牌堆打出原卡牌";
+        if (item.DeathObserver is { } death) view["abilityLabel"] = CoreRuleEngine.DeathObserverLabel(death);
+        if (item.CreatedTokenReady is not null) view["abilityLabel"] = "内嵌活跃";
+        if (item.ReflexiveCopy is not null) view["abilityLabel"] = "内嵌复制";
+        if (item.UnitEntryContext is not null) view["abilityLabel"] = "进场眩晕与移动限制";
+        if (item.UnitPlayMight is not null) view["abilityLabel"] = "打出单位：本回合战力 +1";
+        if (state.TriggerQueue.Any(t => t.PermanentPlayStackItemId == item.StackItemId)) view["awaitingTriggerOrder"] = true;
+        if (item.UnitEvent is not null) view["abilityLabel"] = "单位事件触发技能";
+        if (item.ReadyObjectTrigger is not null) view["abilityLabel"] = "活跃其他物体";
+        if (item.SourceReadied is { } readied) { view["abilityLabel"] = "活跃后获得关键词"; if (readied.Mode is { } mode) view["mode"] = mode; }
+        if (item.SourcePlayDraw is not null) view["abilityLabel"] = "其他装备条件抽牌";
+        if (item.SourceUnitTokens is not null) view["abilityLabel"] = "打出单位指示物";
+        if (CoreRuleEngine.LegendUnitTokenLabel(item.EffectKind) is { } legendLabel) view["abilityLabel"] = legendLabel;
+        if (item.DamageDistribution is not null) {
             view["damageDistribution"] = item.DamageDistribution;
             view["abilityLabel"] = "进攻分摊伤害";
         }
-        if (!hiddenSource && item.LocationDamage is not null) {
+        if (item.LocationDamage is not null) {
             view["locationDamage"] = item.LocationDamage;
             view["abilityLabel"] = "每个位置至多一名敌方单位受到伤害";
         }
-        if (!hiddenSource && item.AttachmentObserver is { } attachment) {
+        if (item.AttachmentObserver is { } attachment) {
             view["abilityLabel"] = CoreRuleEngine.AttachmentObserverLabel(attachment);
             if (attachment.Mode is not null) view["mode"] = attachment.Mode;
         }
-        if (!hiddenSource && item.Tempered is not null) view["abilityLabel"] = "百炼：双方响应后支付装配费用并贴附武装";
-        if (!hiddenSource && item.LegendAttachment is not null) view["abilityLabel"] = "传奇技能：双方响应后贴附武装";
-        if (!hiddenSource && item.LegendFieldEffect is not null)
+        if (item.Tempered is not null) view["abilityLabel"] = "百炼：双方响应后支付装配费用并贴附武装";
+        if (item.LegendAttachment is not null) view["abilityLabel"] = "传奇技能：双方响应后贴附武装";
+        if (item.LegendFieldEffect is not null)
             view["abilityLabel"] = CoreRuleEngine.LegendFieldEffectLabel(item.EffectKind);
-        if (!hiddenSource && item.LegendDuelMovement is not null) view["abilityLabel"] = "传奇技能：如果是你的回合，将法术对决中的友方单位移至基地；如果已强化，使其活跃";
-        if (!hiddenSource && item.LegendUnitKeyword is not null) view["abilityLabel"] = "传奇技能：双方响应后给予单位关键词";
-        if (!hiddenSource && item.LegendUnitEffect is not null) view["abilityLabel"] = "传奇技能：双方响应后处理单位";
-        if (!hiddenSource && item.LegendEquipmentReady is not null) view["abilityLabel"] = "传奇技能：双方响应后使装备活跃";
-        if (!hiddenSource && item.LegendDiscardDraw is not null) view["abilityLabel"] = item.EffectKind == "DRAW_ONE"
+        if (item.LegendDuelMovement is not null) view["abilityLabel"] = "传奇技能：如果是你的回合，将法术对决中的友方单位移至基地；如果已强化，使其活跃";
+        if (item.LegendUnitKeyword is not null) view["abilityLabel"] = "传奇技能：双方响应后给予单位关键词";
+        if (item.LegendUnitEffect is not null) view["abilityLabel"] = "传奇技能：双方响应后处理单位";
+        if (item.LegendEquipmentReady is not null) view["abilityLabel"] = "传奇技能：双方响应后使装备活跃";
+        if (item.LegendDiscardDraw is not null) view["abilityLabel"] = item.EffectKind == "DRAW_ONE"
             ? "传奇技能：双方响应后抽一张牌" : "传奇技能：双方响应后弃一张牌，再抽一张牌";
-        if (!hiddenSource && item.EmpowerOtherObserver is not null) view["abilityLabel"] = item.EffectKind == CoreRuleEngine.OwnedBanishEmpowerEffect
+        if (item.EmpowerOtherObserver is not null) view["abilityLabel"] = item.EffectKind == CoreRuleEngine.OwnedBanishEmpowerEffect
             ? "放逐自己的卡牌：双方响应后强化来源" : "其他物体被强化：双方响应后强化来源";
-        if (!hiddenSource && item.OutsideHandPlayObserver is not null) view["abilityLabel"] = item.EffectKind == CoreRuleEngine.OpponentTurnPlayTokenEffect
+        if (item.OutsideHandPlayObserver is not null) view["abilityLabel"] = item.EffectKind == CoreRuleEngine.OpponentTurnPlayTokenEffect
             ? "对手回合打出卡牌：双方响应后打出随从" : "从手牌以外打出卡牌：双方响应后强化来源";
-        if (!hiddenSource && item.HighCostPlayObserver is { } highCost) view["abilityLabel"] = CoreRuleEngine.HighCostPlayLabel(highCost.CardNo).Name;
-        if (!hiddenSource && item.SourceBoonMight is not null || item.ConquestSource is not null) view["abilityLabel"] = "征服效果：双方响应后获得分数";
-        if (!hiddenSource && item.FieldContext?.Kind == CoreRuleEngine.StunReadyPowerKind) view["abilityLabel"] = "眩晕敌方单位：活跃来源并给予战力";
-        if (!hiddenSource && item.FieldContext?.Kind == CoreRuleEngine.StunBoonKind) view["abilityLabel"] = "眩晕敌方单位：给予友方单位增益";
-        if (!hiddenSource && item.FieldContext?.Kind == CoreRuleEngine.StunMoveSourceKind) view["abilityLabel"] = "眩晕战场敌方单位：移动来源到该处";
-        if (!hiddenSource && item.SelfMightActivation is not null) view["abilityLabel"] = "给予来源本回合战力";
-        if (!hiddenSource && item.RecycleMightActivation is not null) view["abilityLabel"] = "回收费用技能：双方响应后给予来源战力";
-        if (!hiddenSource && item.Equip is not null) view["abilityLabel"] = "装配：结算时贴附至目标单位";
+        if (item.HighCostPlayObserver is { } highCost) view["abilityLabel"] = CoreRuleEngine.HighCostPlayLabel(highCost.CardNo).Name;
+        if (item.SourceBoonMight is not null || item.ConquestSource is not null) view["abilityLabel"] = "征服效果：双方响应后获得分数";
+        if (item.FieldContext?.Kind == CoreRuleEngine.StunReadyPowerKind) view["abilityLabel"] = "眩晕敌方单位：活跃来源并给予战力";
+        if (item.FieldContext?.Kind == CoreRuleEngine.StunBoonKind) view["abilityLabel"] = "眩晕敌方单位：给予友方单位增益";
+        if (item.FieldContext?.Kind == CoreRuleEngine.StunMoveSourceKind) view["abilityLabel"] = "眩晕战场敌方单位：移动来源到该处";
+        if (item.SelfMightActivation is not null) view["abilityLabel"] = "给予来源本回合战力";
+        if (item.RecycleMightActivation is not null) view["abilityLabel"] = "回收费用技能：双方响应后给予来源战力";
+        if (item.Equip is not null) view["abilityLabel"] = "装配：结算时贴附至目标单位";
         if (item.BeginningRune is not null) {
             view["beginningRune"] = CoreRuleEngine.PublicBeginningRune(item.BeginningRune);
             view["abilityLabel"] = "开始阶段：符文较少时获得战力";
         }
         if (item.BeginningRecycle is not null) {
-            view["beginningRecycle"] = item.BeginningRecycle;
+            view["beginningRecycle"] = PublicBeginningRecycle(state, item.BeginningRecycle, item.SourceObjectId, viewerPlayerId);
             view["abilityLabel"] = "开始阶段：从废牌堆回收三张牌";
         }
         if (item.BeginningDraw is not null) {
-            view["beginningDraw"] = item.BeginningDraw;
+            view["beginningDraw"] = PublicBeginningDraw(state, item.BeginningDraw, item.SourceObjectId, viewerPlayerId);
             view["abilityLabel"] = item.BeginningDraw.Kind switch {
                 "HAND_BELOW_TWO" => "开始阶段：手牌少于两张时抽一张",
                 "LOWEST_DECK_TOP_MANA" => "开始阶段：展示牌顶并比较法力费用",
@@ -2172,7 +2149,7 @@ public sealed partial record ResolutionResult(
             };
         }
         if (item.EphemeralStart is not null) {
-            view["ephemeralStart"] = item.EphemeralStart;
+            view["ephemeralStart"] = PublicEphemeralStart(state, item.EphemeralStart, item.SourceObjectId, viewerPlayerId);
             view["abilityLabel"] = "瞬息：摧毁此物体";
         }
         if (item.BattlefieldStart is not null) {
@@ -2180,11 +2157,11 @@ public sealed partial record ResolutionResult(
             view["abilityLabel"] = item.BattlefieldStart.DrawCount > 0 ? "开始阶段：摧毁费用后抽牌" : "开始阶段：对该战场所有单位造成伤害";
             if (item.BattlefieldStart.DrawCount > 0) view["triggerCost"] = item.TriggerCost;
         }
-        if (!hiddenSource && item.DelayedEmpower is { } delayedEmpower)
+        if (item.DelayedEmpower is { } delayedEmpower)
             view["abilityLabel"] = CoreRuleEngine.DelayedEmpowerLabel(delayedEmpower);
         if (item.DelayedControlLoss is not null)
             view["abilityLabel"] = "回合结束：失去控制权，然后召回";
-        if (!hiddenSource && item.BombRebuild is { } bombRebuild)
+        if (item.BombRebuild is { } bombRebuild)
         {
             view["bombRebuild"] = PublicBombRebuildView(bombRebuild);
             view["abilityLabel"] = "回合结束：选择公开战场并重建炸弹";
@@ -2216,20 +2193,6 @@ public sealed partial record ResolutionResult(
             ["bombCount"] = context.BombCount,
             ["choiceWindow"] = CoreRuleEngine.BombRebuildChoiceWindow
         };
-
-    private static bool IsHiddenStackSourceForViewer(
-        MatchState state,
-        StackItemState item,
-        string viewerPlayerId)
-    {
-        if (item.AzirMovement is not null || item.SimpleActivation is not null || item.TimingAlias is not null || item.StandbyObserver is not null) return false;
-        if (item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null) return false;
-        if (CoreRuleEngine.IsPredictEntry(item.InsightContext)) return false;
-        if (item.UnitEntryContext is not null || item.LastBreathMight is not null || item.SourceConfirmed && item.DamageDistribution is null) return false;
-        if (item.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind) return false;
-        return !CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) && item.TargetedPowerAbility is null && item.NativeUnitActivation is null && item.EndAbility is null && item.BombRebuild is null && item.UnitEvent is null && item.UnitConquestReturn is null && item.ConquestToken is null && item.NamedUnitSwap is null && item.EmpowerInteraction is null && item.DamageDestruction is null && item.GraveyardPlay is null && item.LastBreathUnitCreation is null && item.LastBreathRuneCall is null && item.LastBreathDraw is null && item.LastBreathBattlefieldDamage is null && item.DelayedControlLoss is null && item.DelayedEmpower is null && item.EmpowerOtherObserver is null && item.OutsideHandPlayObserver is null && item.HighCostPlayObserver is null && item.ConquestSource is null && item.DelayedDestruction is null && item.DamageDistribution is null && item.LocationDamage is null && item.ReflexiveDuel is null && item.UnitConquest is null && item.HandDiscardObserver is null && item.MovementObserver is null && item.DeathObserver is null && !string.IsNullOrWhiteSpace(item.SourceObjectId)
-            && IsHiddenBattlefieldStandbyForViewer(state, item.SourceObjectId, viewerPlayerId);
-    }
 
     private static IReadOnlyList<Dictionary<string, object?>> BuildRuleQueueCoverageSnapshotView(MatchState state)
     {
@@ -2281,64 +2244,59 @@ public sealed partial record ResolutionResult(
         TriggerQueueItemState item,
         string viewerPlayerId)
     {
-        var hiddenSource = IsHiddenTriggerSourceForViewer(state, item, viewerPlayerId);
-        var sourceId = OrderTriggerSourceObjectIdForViewer(state, item, viewerPlayerId);
+        var source = SkillSourceForViewer(state, item.SourceObjectId, viewerPlayerId);
         var view = new Dictionary<string, object?>
         {
             ["triggerId"] = item.TriggerId,
             ["controllerId"] = item.ControllerId,
-            ["sourceObjectId"] = sourceId,
-            ["sourceVisibility"] = sourceId == "HIDDEN" ? "HIDDEN" : "VISIBLE",
-            ["effectKind"] = hiddenSource ? "HIDDEN" : item.EffectKind,
-            ["deathObserver"] = CoreRuleEngine.PublicDeathObserver(item.DeathObserver),
-            ["movementObserver"] = CoreRuleEngine.PublicMovementObserver(item.MovementObserver),
-            ["unitConquest"] = item.UnitConquest is { } conquest ? conquest with { Origin = null } : null,
-            ["reflexiveDuel"] = item.ReflexiveDuel,
-            ["beginningRecycle"] = item.BeginningRecycle,
-            ["beginningDraw"] = item.BeginningDraw,
-            ["ephemeralStart"] = item.EphemeralStart,
-            ["battlefieldStart"] = item.BattlefieldStart,
+            ["sourceObjectId"] = source.ObjectId,
+            ["sourceVisibility"] = source.Visibility,
+            ["effectKind"] = item.EffectKind,
             ["triggeredByEventKind"] = item.TriggeredByEventKind
         };
+        view["deathObserver"] = CoreRuleEngine.PublicDeathObserver(item.DeathObserver);
+        view["movementObserver"] = CoreRuleEngine.PublicMovementObserver(item.MovementObserver);
+        view["unitConquest"] = item.UnitConquest is { } conquest ? conquest with { Origin = null } : null;
+        view["reflexiveDuel"] = item.ReflexiveDuel;
+        view["beginningRecycle"] = PublicBeginningRecycle(state, item.BeginningRecycle, item.SourceObjectId, viewerPlayerId);
+        view["beginningDraw"] = PublicBeginningDraw(state, item.BeginningDraw, item.SourceObjectId, viewerPlayerId);
+        view["ephemeralStart"] = PublicEphemeralStart(state, item.EphemeralStart, item.SourceObjectId, viewerPlayerId);
+        view["battlefieldStart"] = item.BattlefieldStart;
         if (TargetSelectionSubjectObjects(state, item.UnitEvent, viewerPlayerId) is { } subjects)
         {
             view["referencedObjectIds"] = subjects;
             view["abilityLabel"] = TargetSelectionSummary(state, item.UnitEvent, viewerPlayerId);
         }
         if (item.BeginningRune is not null) view["beginningRune"] = CoreRuleEngine.PublicBeginningRune(item.BeginningRune);
-        if (!hiddenSource && item.NextUnitPlayGrant is not null) view["nextUnitPlayGrant"] = item.NextUnitPlayGrant;
-        if (!hiddenSource && item.TurnUnitPlayBoon is not null)
+        if (item.NextUnitPlayGrant is not null) view["nextUnitPlayGrant"] = item.NextUnitPlayGrant;
+        if (item.TurnUnitPlayBoon is not null)
             view["turnUnitPlayBoon"] = PublicTurnUnitPlayBoonContext(state, item.TurnUnitPlayBoon, viewerPlayerId);
-        if (!hiddenSource && item.TurnUnitPlayDraw is not null)
+        if (item.TurnUnitPlayDraw is not null)
             view["turnUnitPlayDraw"] = PublicTurnUnitPlayBoonContext(state, item.TurnUnitPlayDraw, viewerPlayerId);
-        if (!hiddenSource && item.HandDiscardObserver is { } discard) {
+        if (item.HandDiscardObserver is { } discard) {
             view["handDiscardObserver"] = CoreRuleEngine.PublicHandDiscardObserver(discard);
             view["abilityLabel"] = CoreRuleEngine.HandDiscardObserverLabel(discard);
         }
         if (item.LastBreathMight is not null) view["lastBreathMight"] = item.LastBreathMight.Might;
-        if (!hiddenSource && item.InsightContext is { Kind: "LAST_BREATH" } lastBreathInsight) view["lastBreathInsight"] = CoreRuleEngine.PublicInsightContext(lastBreathInsight);
-        if (!hiddenSource && item.InsightContext is { Kind: "DUEL" } duelInsight) view["duelInsight"] = duelInsight;
-        if (!hiddenSource && item.InsightContext is { Kind: "EMPOWERED" } empoweredInsight) view["empoweredInsight"] = empoweredInsight;
-        if (!hiddenSource && item.InsightContext is { Kind: "HELD" } heldInsight) view["heldInsight"] = heldInsight;
-        if (!hiddenSource && item.InsightContext is { Kind: "EXHAUSTED" } exhaustedInsight) view["exhaustedInsight"] = exhaustedInsight;
-        if (!hiddenSource && item.DelayedDestruction is not null) view["delayedDestruction"] = PublicDelayedDestruction(state, item.DelayedDestruction, viewerPlayerId);
-        if (!hiddenSource && item.DamageDestruction is not null) view["damageDestruction"] = PublicDamageDestruction(state, item.DamageDestruction, viewerPlayerId);
-        if (!hiddenSource && item.GraveyardPlay is not null) view["graveyardPlay"] = PublicGraveyardPlay(state, item.GraveyardPlay, viewerPlayerId);
-        if (!hiddenSource && item.BattlefieldConquestMight is not null)
+        AddInsightView(view, state, item.InsightContext, item.SourceObjectId, viewerPlayerId);
+        if (item.DelayedDestruction is not null) view["delayedDestruction"] = PublicDelayedDestruction(state, item.DelayedDestruction, viewerPlayerId);
+        if (item.DamageDestruction is not null) view["damageDestruction"] = PublicDamageDestruction(state, item.DamageDestruction, viewerPlayerId);
+        if (item.GraveyardPlay is not null) view["graveyardPlay"] = PublicGraveyardPlay(state, item.GraveyardPlay, viewerPlayerId);
+        if (item.BattlefieldConquestMight is not null)
             view["battlefieldConquestMight"] = CoreRuleEngine.PublicBattlefieldConquestMight(item.BattlefieldConquestMight);
-        if (!hiddenSource && item.BattlefieldConquest is not null)
+        if (item.BattlefieldConquest is not null)
             view["abilityLabel"] = item.EffectKind switch
             {
                 TriggerKinds.BattlefieldConquerRecycleRune => "征服：回收一枚你的符文",
                 TriggerKinds.BattlefieldConquerPayReadyLegend => "征服时支付法力，让你的传奇变为活跃",
                 _ => "征服：按控制的其他战场抽牌"
             };
-        if (!hiddenSource && item.BattlefieldConquestMill is not null) view["battlefieldConquestMill"] = CoreRuleEngine.PublicBattlefieldConquestMill(item.BattlefieldConquestMill);
-        if (!hiddenSource && item.BattlefieldConquestDiscardDraw is not null) view["battlefieldConquestDiscardDraw"] = CoreRuleEngine.PublicBattlefieldConquestDiscardDraw(item.BattlefieldConquestDiscardDraw);
-        if (!hiddenSource && item.BattlefieldConquestReadyEquipment is not null) view["battlefieldConquestReadyEquipment"] = CoreRuleEngine.PublicBattlefieldConquestReadyEquipment(item.BattlefieldConquestReadyEquipment);
-        if (!hiddenSource && item.BattlefieldConquestConsumeBoon is not null) view["battlefieldConquestConsumeBoon"] = CoreRuleEngine.PublicBattlefieldConquestConsumeBoon(item.BattlefieldConquestConsumeBoon);
-        if (!hiddenSource && item.MightySkill is not null) view["mightySkill"] = CoreRuleEngine.PublicMightySkill(item.MightySkill);
-        if (!hiddenSource && item.BombRebuild is { } bombRebuild)
+        if (item.BattlefieldConquestMill is not null) view["battlefieldConquestMill"] = CoreRuleEngine.PublicBattlefieldConquestMill(item.BattlefieldConquestMill);
+        if (item.BattlefieldConquestDiscardDraw is not null) view["battlefieldConquestDiscardDraw"] = CoreRuleEngine.PublicBattlefieldConquestDiscardDraw(item.BattlefieldConquestDiscardDraw);
+        if (item.BattlefieldConquestReadyEquipment is not null) view["battlefieldConquestReadyEquipment"] = CoreRuleEngine.PublicBattlefieldConquestReadyEquipment(item.BattlefieldConquestReadyEquipment);
+        if (item.BattlefieldConquestConsumeBoon is not null) view["battlefieldConquestConsumeBoon"] = CoreRuleEngine.PublicBattlefieldConquestConsumeBoon(item.BattlefieldConquestConsumeBoon);
+        if (item.MightySkill is not null) view["mightySkill"] = CoreRuleEngine.PublicMightySkill(item.MightySkill);
+        if (item.BombRebuild is { } bombRebuild)
         {
             view["bombRebuild"] = PublicBombRebuildView(bombRebuild);
             view["abilityLabel"] = "回合结束：选择公开战场并重建炸弹";
@@ -2427,7 +2385,7 @@ public sealed partial record ResolutionResult(
             ["requiredCount"] = choice.RequiredCount,
             ["maxCount"] = choice.MaxCount,
             ["reason"] = choice.Reason,
-            ["sourceObjectId"] = VisibleObjectIdForViewer(state, choice.SourceObjectId, viewerPlayerId),
+            ["sourceObjectId"] = VisiblePublicSkillSourceObjectIdForViewer(state, choice.SourceObjectId, viewerPlayerId),
             ["effectKind"] = choice.EffectKind,
             ["choiceState"] = ownChoice ? "PENDING_CHOICE" : "WAITING_FOR_CHOICE",
             ["legalCount"] = choice.LegalObjectIds.Count,
@@ -4879,7 +4837,7 @@ internal static partial class ActionPromptBuilder
             ["requiredCount"] = choice.RequiredCount,
             ["maxCount"] = choice.MaxCount,
             ["reason"] = choice.Reason,
-            ["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(state, choice.SourceObjectId, playerId),
+            ["sourceObjectId"] = ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, choice.SourceObjectId, playerId),
             ["effectKind"] = choice.EffectKind,
             ["legalCount"] = choice.LegalObjectIds.Count,
             ["contextCount"] = choice.ContextObjectIds.Count,

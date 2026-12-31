@@ -94,7 +94,7 @@ public sealed partial class CoreRuleEngine
     {
         if (BattlefieldLocalRules.Battlefield(state, battlefield) is not { } field || !HasNextUnitHasteSpec(field.CardNo)) return [];
         var grant = new NextUnitPlayGrant(state.TurnNumber, player, new(field.ObjectId, field.ObjectGeneration), field.CardNo!, tick, "HASTE");
-        return [new($"CONQUEST-NEXT-UNIT:{tick}:{battlefield}", player, battlefield, NextUnitPlayGrantEffect, "BATTLEFIELD_CONQUERED") {
+        return [new(StackObjectRules.TriggerId("CONQUEST-NEXT-UNIT", tick, battlefield), player, battlefield, NextUnitPlayGrantEffect, "BATTLEFIELD_CONQUERED") {
             SourceCardNo = field.CardNo, NextUnitPlayGrant = grant }];
     }
 

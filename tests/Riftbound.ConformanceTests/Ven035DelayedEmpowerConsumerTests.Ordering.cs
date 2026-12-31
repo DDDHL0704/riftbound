@@ -75,7 +75,8 @@ public sealed partial class Ven035DelayedEmpowerConsumerTests
             row["effectKind"] = "FORGED_PUBLIC_EFFECT";
             var wrongTiming = new Dictionary<string, object?>(spectator.SpectatorSnapshot.Timing) { ["triggerQueue"] = queue };
             var wrongEffect = spectator with { SpectatorSnapshot = spectator.SpectatorSnapshot with { Timing = wrongTiming } };
-            Assert.Contains(MatchRecoveryValidator.Validate(state.RoomId, sequence, game.Commands(), game.Events(), views, state, state.Tick, wrongEffect), e => e.Contains("hidden effect kind", StringComparison.Ordinal));
+            Assert.Contains(MatchRecoveryValidator.Validate(state.RoomId, sequence, game.Commands(), game.Events(), views, state, state.Tick, wrongEffect), e =>
+                e.Contains($"source or effect differs from authoritative trigger {hidden.TriggerId}", StringComparison.Ordinal));
             row["effectKind"] = hidden.EffectKind;
             row["sourceObjectId"] = source; row["sourceVisibility"] = "VISIBLE";
             var timing = new Dictionary<string, object?>(spectator.SpectatorSnapshot.Timing) { ["triggerQueue"] = queue };

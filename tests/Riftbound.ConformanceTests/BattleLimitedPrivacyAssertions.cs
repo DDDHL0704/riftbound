@@ -10,20 +10,35 @@ internal static class BattleLimitedPrivacyAssertions
 {
     internal static void Check(JsonNode snapshot, MatchState state, string viewerId)
     {
+        // 不按技能分类。先按权威区域独立断言所有行，再检查下方的历史战斗记录。
+        void Source(JsonObject row, string id, string controller, string effect, string? cardNo, bool historical = false)
+        {
+            var standby = state.CardObjects.GetValueOrDefault(id)?.IsFaceDown == true
+                && state.ObjectLocations.GetValueOrDefault(id)?.Zone == "BATTLEFIELD"
+                && !CoreRuleEngine.CanInspectFaceDown(state, id, viewerId);
+            var hand = state.PlayerZones.Any(p => p.Key != viewerId && p.Value.Hand.Contains(id))
+                && !CoreRuleEngine.IsPubliclyRevealedHandCard(state, id);
+            var deck = state.PlayerZones.Values.Any(z => z.MainDeck.Contains(id) || z.RuneDeck.Contains(id))
+                && !CoreRuleEngine.IsPubliclyRevealedDeckCard(state, id) && !CoreRuleEngine.CanViewObservedDeckCard(state, id, viewerId);
+            var hidden = !historical && (standby || hand || deck);
+            Assert.Equal(hidden ? "HIDDEN" : id, row["sourceObjectId"]!.GetValue<string>());
+            Assert.Equal(hidden ? "HIDDEN" : "VISIBLE", row["sourceVisibility"]!.GetValue<string>());
+            Assert.Equal(controller, row["controllerId"]!.GetValue<string>());
+            Assert.Equal(effect, row["effectKind"]!.GetValue<string>());
+            if (cardNo is not null) Assert.Equal(cardNo, row["cardNo"]!.GetValue<string>());
+        }
+        if (snapshot["timing"]?["triggerQueue"] is JsonArray queue)
+            foreach (var row in queue.OfType<JsonObject>())
+            {
+                var trigger = Assert.Single(state.TriggerQueue, i => i.TriggerId == row["triggerId"]?.GetValue<string>());
+                Source(row, trigger.SourceObjectId, trigger.ControllerId, trigger.EffectKind, null);
+            }
         if (snapshot["stack"] is not JsonArray rows) return;
         foreach (var row in rows.OfType<JsonObject>()) {
             var stackId = row["stackItemId"]?.GetValue<string>();
-            var item = state.StackItems.SingleOrDefault(i => i.StackItemId == stackId);
-            if (item?.FieldContext is null) continue;
-            var source = ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerId);
-            foreach (var (owner, zones) in state.PlayerZones)
-                if (zones.Hand.Contains(item.SourceObjectId))
-                    Assert.Equal(owner == viewerId ? item.SourceObjectId : "HIDDEN", source);
-            Assert.Equal(source, row["sourceObjectId"]!.GetValue<string>());
-            Assert.Equal(source == "HIDDEN" ? "HIDDEN" : "VISIBLE", row["sourceVisibility"]!.GetValue<string>());
-            Assert.Equal(item.ControllerId, row["controllerId"]!.GetValue<string>());
-            Assert.Equal(item.EffectKind, row["effectKind"]!.GetValue<string>());
-            Assert.Equal(item.CardNo, row["cardNo"]!.GetValue<string>());
+            var item = Assert.Single(state.StackItems, i => i.StackItemId == stackId);
+            Source(row, item.SourceObjectId, item.ControllerId, item.EffectKind, item.CardNo,
+                CoreRuleEngine.HasHistoricalPublicDamageSource(state, item));
             if (item.FieldContext is not { Kind: "BATTLE_DOUBLE_SELF_ATTACK" or "BATTLE_DOUBLE_SELF_DEFEND" } context
                 || !state.CardObjects.TryGetValue(item.SourceObjectId, out var current)
                 || current.ObjectGeneration <= context.SourceGeneration) continue;

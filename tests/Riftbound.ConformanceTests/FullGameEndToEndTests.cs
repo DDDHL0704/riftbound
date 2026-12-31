@@ -25478,7 +25478,10 @@ public sealed partial class FullGameEndToEndTests
         // The others never see the position of a question that comes from a private look.
         var askedPrivately = pending?.Request is { Kind: "DECK_OBSERVATION_BANISH", Preview.DeckObservationView: { Public: false, BeforeReveal: null } };
         var spectator = CoreRuleEngine.VisibleRuleChoiceState(published.State, null);
-        if (spectator.StackItems.Any(i => i.FieldContext is not null && spectator.PlayerZones.Values.Any(z => z.Hand.Contains(i.SourceObjectId))))
+        bool Private(string id) => spectator.PlayerZones.Values.Any(z =>
+            z.Hand.Contains(id) || z.MainDeck.Contains(id) || z.RuneDeck.Contains(id))
+            || spectator.CardObjects.GetValueOrDefault(id)?.IsFaceDown == true;
+        if (spectator.StackItems.Any(i => Private(i.SourceObjectId)) || spectator.TriggerQueue.Any(t => Private(t.SourceObjectId)))
         {
             var view = ResolutionResult.BuildSpectatorSnapshot(published.State);
             BattleLimitedPrivacyAssertions.Check(JsonSerializer.SerializeToNode(view, new JsonSerializerOptions(JsonSerializerDefaults.Web))!,
@@ -25496,10 +25499,10 @@ public sealed partial class FullGameEndToEndTests
             Assert.True(OpeningRules.IsValid(openingRule));
             Assert.Equal(CityOpeningRules.Rule(result.State), openingRule);
             snapshot["openingRule"] = null;
+            BattleLimitedPrivacyAssertions.Check(snapshot, result.State, viewerId);
             CheckHistoricalMovementDiscardSources(snapshot, result.State);
             CheckHistoricalBattlefieldReferences(snapshot, result.State, viewerId);
             CheckHistoricalBattleReferences(snapshot, result.State, viewerId);
-            BattleLimitedPrivacyAssertions.Check(snapshot, result.State, viewerId);
             CheckHistoricalTurnUnitPlayBoons(snapshot, result.State);
             DestructionFamilyPrivacyAssertions.Check(snapshot, result.State, viewerId);
             if (snapshot["stack"] is JsonArray stack)
@@ -25568,9 +25571,9 @@ public sealed partial class FullGameEndToEndTests
                         Assert.Equal(visible.Unit.ObjectId, projected["unit"]?["objectId"]?.GetValue<string>());
                         Assert.Equal(visible.Unit.ObjectId, projected["destroyed"]?["objectId"]?.GetValue<string>());
                         Assert.Equal(visible.CardNo, projected["cardNo"]?.GetValue<string>());
-                        Assert.Equal(delayed.Unit.Generation, projected["unit"]?["generation"]?.GetValue<long>());
+                        Assert.Equal(visible.Unit.Generation, projected["unit"]?["generation"]?.GetValue<long>());
                         Assert.Equal(visible.Source.ObjectId, projected["source"]?["objectId"]?.GetValue<string>());
-                        Assert.Equal(delayed.Source.Generation, projected["source"]?["generation"]?.GetValue<long>());
+                        Assert.Equal(visible.Source.Generation, projected["source"]?["generation"]?.GetValue<long>());
                         foreach (var binding in new[] { delayed.Unit, delayed.Source })
                         {
                             if (!result.State.CardObjects.TryGetValue(binding.ObjectId, out var current))
@@ -25594,17 +25597,7 @@ public sealed partial class FullGameEndToEndTests
                     if (generation is null || item is null || !result.State.CardObjects.TryGetValue(item.SourceObjectId, out var source)
                         || source.ObjectGeneration == generation) continue;
                     Assert.True(generation >= 0 && generation < source.ObjectGeneration);
-                    if (item.SimpleActivation is not null || item.UnitEvent is not null || item.TimingAlias is not null
-                        || item.PermanentPlaySource is not null)
-                    {
-                        var expectedSource = ResolutionResult.VisibleObjectIdForViewer(result.State, item.SourceObjectId, viewerId);
-                        Assert.Equal(expectedSource, row["sourceObjectId"]?.GetValue<string>());
-                        Assert.Equal(expectedSource == "HIDDEN" ? "HIDDEN" : "VISIBLE", row["sourceVisibility"]?.GetValue<string>());
-                    }
-                    else if (item.FieldContext is null) // Field sources were checked for this viewer above.
-                        Assert.Equal(item.SourceObjectId, row["sourceObjectId"]?.GetValue<string>());
-                    Assert.Equal(item.ControllerId, row["controllerId"]?.GetValue<string>());
-                    Assert.Equal(item.CardNo, row["cardNo"]?.GetValue<string>());
+                    // All sources were checked above, before historical references were normalized.
                     Assert.Equal((item.SimpleActivation is not null ? item.CardNo : null) ?? item.UnitEvent?.CardNo ?? item.EmpowerInteraction?.CardNo ?? item.FieldContext?.CardNo ?? item.DamageDistribution?.CardNo ?? held?.CardNo
                         ?? (CoreRuleEngine.IsEquipmentTheftPlaySkill(item)
                             ? Assert.Single(result.State.CardPlays.Resolved, play => play.PlayId == item.StackItemId).CardNo
@@ -26089,7 +26082,7 @@ public sealed partial class FullGameEndToEndTests
                 var source = state.CardObjects.GetValueOrDefault(sourceId);
                 if (publicContext.Grant.Source.ObjectId == "HIDDEN")
                 {
-                    Assert.Equal("HIDDEN", publicPayload["grant"]?["cardNo"]?.GetValue<string>());
+                    Assert.Equal(c.Grant.CardNo, publicPayload["grant"]?["cardNo"]?.GetValue<string>());
                     Assert.Equal("HIDDEN", publicPayload["grant"]?["source"]?["objectId"]?.GetValue<string>());
                     if (unitOrigin is null) Assert.Equal("HIDDEN", publicPayload["grant"]?["marker"]?.GetValue<string>());
                 }

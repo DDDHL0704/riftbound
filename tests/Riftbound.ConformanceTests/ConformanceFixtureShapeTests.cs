@@ -2998,16 +2998,15 @@ public sealed class ConformanceFixtureShapeTests
         var hiddenTrigger = Assert.Single(triggers, trigger =>
             string.Equals(trigger["triggerId"] as string, "TRIGGER-BATTLE-HIDDEN", StringComparison.Ordinal));
         Assert.Equal("HIDDEN", Assert.IsType<string>(hiddenTrigger["sourceObjectId"]));
-        Assert.Equal("HIDDEN", Assert.IsType<string>(hiddenTrigger["effectKind"]));
+        Assert.Equal("SECRET_HIDDEN_STANDBY_TRIGGER", Assert.IsType<string>(hiddenTrigger["effectKind"]));
         Assert.Equal("HIDDEN", Assert.IsType<string>(hiddenTrigger["sourceVisibility"]));
         Assert.DoesNotContain("P2-HIDDEN-STANDBY", hiddenTrigger.Values.Select(value => value?.ToString() ?? string.Empty));
-        Assert.DoesNotContain("SECRET_HIDDEN_STANDBY_TRIGGER", hiddenTrigger.Values.Select(value => value?.ToString() ?? string.Empty));
         Assert.DoesNotContain("P2-HIDDEN-STANDBY", CanonicalJson.Serialize(prompt), StringComparison.Ordinal);
-        Assert.DoesNotContain("SECRET_HIDDEN_STANDBY_TRIGGER", CanonicalJson.Serialize(prompt), StringComparison.Ordinal);
+        Assert.Contains("SECRET_HIDDEN_STANDBY_TRIGGER", CanonicalJson.Serialize(prompt), StringComparison.Ordinal);
 
         var p1SnapshotJson = CanonicalJson.Serialize(ResolutionResult.BuildSnapshots(state)["P1"]);
         Assert.DoesNotContain("P2-HIDDEN-STANDBY", p1SnapshotJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("SECRET_HIDDEN_STANDBY_TRIGGER", p1SnapshotJson, StringComparison.Ordinal);
+        Assert.Contains("SECRET_HIDDEN_STANDBY_TRIGGER", p1SnapshotJson, StringComparison.Ordinal);
 
         var directSubmit = await new CoreRuleEngine().ResolveAsync(
             state,

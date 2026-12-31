@@ -60,10 +60,15 @@ public sealed partial class GameHubJoinTests
 
         var missing = await sender.SendPing(session.RoomId, "alice", "missing-id", "missing");
         Assert.Equal(new PingReceiptDto(false, null, ErrorCodes.InvalidTarget, "无法标记该目标。"), missing);
-        foreach (var hidden in new[] { "hand", "deck", "rune-deck", "standby", "hidden-stack", "unplaced", "battlefield:standby:1" })
+        foreach (var hidden in new[] { "hand", "deck", "rune-deck", "standby", "unplaced", "battlefield:standby:1" })
             Assert.Equal(missing, await sender.SendPing(session.RoomId, "alice", hidden, hidden));
         Assert.Equal(missing, await sender.SendPing(session.RoomId, "alice", "missing-id", "battlefield"));
         Assert.Empty(senderClient.PingMessages);
+
+        // 393：已公开的链项可以标记。若它随来源重新盖下而不可标记，回执会泄露盖牌。
+        var receipt = await sender.SendPing(session.RoomId, "alice", "hidden-stack", "hidden-stack");
+        Assert.True(receipt.Accepted, receipt.ErrorMessage);
+        Assert.Equal("hidden-stack", Assert.IsType<PingMessageDto>(Assert.Single(senderClient.PingMessages).Payload).TargetId);
     }
 
     [Fact]

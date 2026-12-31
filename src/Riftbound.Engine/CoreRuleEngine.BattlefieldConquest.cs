@@ -64,7 +64,7 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static string BattlefieldConquestTriggerId(BattlefieldConquestContext context)
-        => BattlefieldConquestOccurrenceId($"CONQUEST-BATTLEFIELD:{context.ConquestTick}:{context.Source.ObjectId}", context.Occurrence);
+        => BattlefieldConquestOccurrenceId(StackObjectRules.TriggerId("CONQUEST-BATTLEFIELD", context.ConquestTick, context.Source.ObjectId), context.Occurrence);
 
     private static IEnumerable<TriggerQueueItemState> CaptureBattlefieldConquest(
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,

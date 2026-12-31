@@ -16,6 +16,7 @@ public static partial class MatchRecoveryValidator
 
     private static bool ValidateDestructionFamilyView(object? payload, string? effect, string? actor, string? source, List<string> errors)
     {
+        static bool ValidGeneration(string id, long generation) => id == "HIDDEN" ? generation == -1 : generation >= 0;
         var damage = ReadDestructionFamilyView<DamageDestructionContext>(payload, "damageDestruction");
         var graveyard = ReadDestructionFamilyView<GraveyardPlayContext>(payload, "graveyardPlay");
         var json = JsonSerializer.SerializeToElement(payload);
@@ -24,7 +25,8 @@ public static partial class MatchRecoveryValidator
                 && (property == "damageDestruction" ? damage is null : graveyard is null)) errors.Add("malformed public destruction-family context");
         if (damage is not null || effect == CoreRuleEngine.DamageDestructionEffect)
         {
-            if (damage?.Source is not { Generation: >= 0 } || damage.DamagedUnit is not { Generation: >= 0 }
+            if (damage?.Source is not { } origin || !ValidGeneration(origin.ObjectId, origin.Generation)
+                || damage.DamagedUnit is not { } damaged || !ValidGeneration(damaged.ObjectId, damaged.Generation)
                 || effect != CoreRuleEngine.DamageDestructionEffect || source != damage.Source.ObjectId
                 || actor != damage.ControllerId || damage.CreatedAtTick <= 0 || damage.DamagedAtTick < damage.CreatedAtTick)
                 errors.Add("invalid public damage destruction context");
@@ -32,8 +34,10 @@ public static partial class MatchRecoveryValidator
         }
         if (graveyard is not null || effect == CoreRuleEngine.GraveyardPlayEffect)
         {
-            if (graveyard?.Source is not { Generation: >= 0 } || graveyard.Attribution is not { FromSpell: true }
-                || graveyard.Destroyed is not { Generation: >= 0 } || effect != CoreRuleEngine.GraveyardPlayEffect
+            if (graveyard?.Source is not { } origin || !ValidGeneration(origin.ObjectId, origin.Generation)
+                || graveyard.Attribution is not { FromSpell: true }
+                || graveyard.Destroyed is not { } destroyed || !ValidGeneration(destroyed.ObjectId, destroyed.Generation)
+                || effect != CoreRuleEngine.GraveyardPlayEffect
                 || source != graveyard.Source.ObjectId || actor != graveyard.ControllerId
                 || actor != graveyard.Attribution.ResponsiblePlayerId || graveyard.CreatedAtTick <= 0)
                 errors.Add("invalid public graveyard play context");

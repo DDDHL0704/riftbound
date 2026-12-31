@@ -57,8 +57,8 @@ public sealed partial class CoreRuleEngine
                             winnerPlayerId, battlefieldId, enqueueTick, role,
                             DrawCount: spec.DrawCount.GetValueOrDefault(), Origin: instance.Origin) {
                             GoldCount = spec.CreatedTokenCount.GetValueOrDefault(), TriggerIndex = index };
-                        var identity = MatchStateHasher.HashValue(new { source = id, instance.Id, index });
-                        var trigger = new TriggerQueueItemState($"unit-battle-win-draw-{enqueueTick}-{battlefieldId}-{identity}",
+                        var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("unit-battle-win-draw", enqueueTick,
+                            new { battlefieldId, source = id, instance.Id, index }),
                             winnerPlayerId, id, UnitBattleWinDrawEffect, "BATTLE_RESULT_DETERMINED") {
                             SourceCardNo = instance.CardNo, EnqueuedAtTick = enqueueTick };
                         result.Add(new(trigger, context));
@@ -87,7 +87,7 @@ public sealed partial class CoreRuleEngine
                 var context = new UnitBattleWinDrawContext(new(card.ObjectId, card.ObjectGeneration), instance.CardNo,
                     winner, battlefieldId, tick, role, ObservesBattlefield: true,
                     DrawCount: definition.BattlefieldWinDrawCount, Origin: instance.Origin);
-                var trigger = new TriggerQueueItemState($"battlefield-win-draw-{tick}-{battlefieldId}-{instance.Id}",
+                var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("battlefield-win-draw", tick, new { battlefieldId, instance.Id }),
                     winner, card.ObjectId, UnitBattleWinDrawEffect, "BATTLE_RESULT_DETERMINED")
                     { SourceCardNo = instance.CardNo, EnqueuedAtTick = tick };
                 result.Add(new(trigger, context));

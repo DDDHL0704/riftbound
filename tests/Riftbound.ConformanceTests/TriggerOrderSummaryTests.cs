@@ -26,9 +26,10 @@ public sealed class TriggerOrderSummaryTests
 
         Assert.Equal("打出随从", ResolutionResult.OrderTriggerSummary(state, createUnit, "P1"));
         Assert.Equal("获得 1 经验", ResolutionResult.OrderTriggerSummary(state, hunt, "P1"));
-        Assert.Equal(["打出随从", "获得 1 经验"], ResolutionResult.OrderTriggerViews(state, "P1")
+        var choices = new List<Riftbound.Contracts.ActionPromptChoiceDto>();
+        Assert.Equal(["打出随从", "获得 1 经验"], ResolutionResult.OrderTriggerViews(state, "P1", choices)
             .Select(row => (string)row["summary"]!).ToArray());
-        Assert.Equal(["打出随从", "获得 1 经验"], ResolutionResult.OrderTriggerChoices(state, "P1")
+        Assert.Equal(["打出随从", "获得 1 经验"], choices
             .Select(choice => choice.Label).ToArray());
     }
 
