@@ -7211,7 +7211,10 @@ public sealed partial class MatchSession : IMatchSession
                 result, cancellationToken, nextRequest, command).ConfigureAwait(false);
 
             if (result.Accepted && result.ServerTick == startedTick) RenewCachedViews(result);
-            intentCache[cacheKey] = new CachedResolution(command.CmdType, rawCommandHash, result);
+            var retry = ruleEngine is CoreRuleEngine && result.Accepted && result.State.Status == MatchStatuses.InProgress
+                && result.OnlyFor is null && result.ServerTick != startedTick
+                ? DeferRetryViews(result, rewindFrame, stopSeats) : result;
+            intentCache[cacheKey] = new CachedResolution(command.CmdType, rawCommandHash, retry);
             return result;
         }
         finally

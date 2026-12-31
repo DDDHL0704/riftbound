@@ -13,7 +13,11 @@ internal static class DeferredResolutionViews
 
     internal static IReadOnlyDictionary<string, T> Build<T>(
         MatchState state, Func<MatchState, IReadOnlyDictionary<string, T>> build)
-        => Defer.Value ? new DeferredView<T>(state, build) : build(state);
+        => Defer.Value ? new DeferredView<T>(() => build(state)) : build(state);
+
+    // A retry receipt only needs the counts, even when the original views were large.
+    internal static IReadOnlyDictionary<string, T> ForRetry<T>(int count, Func<IReadOnlyDictionary<string, T>> build)
+        => new DeferredView<T>(build, count);
 
     internal static ResolutionResult Materialize(ResolutionResult result)
     {
@@ -49,13 +53,13 @@ internal static class DeferredResolutionViews
         public void Dispose() => Defer.Value = previous;
     }
 
-    private sealed class DeferredView<T>(MatchState state, Func<MatchState, IReadOnlyDictionary<string, T>> build)
+    private sealed class DeferredView<T>(Func<IReadOnlyDictionary<string, T>> build, int? count = null)
         : IReadOnlyDictionary<string, T>
     {
-        private readonly Lazy<IReadOnlyDictionary<string, T>> projection = new(() => build(state));
+        private readonly Lazy<IReadOnlyDictionary<string, T>> projection = new(build);
         internal IReadOnlyDictionary<string, T> Value => projection.Value;
 
-        public int Count => Value.Count;
+        public int Count => count ?? Value.Count;
         public IEnumerable<string> Keys => Value.Keys;
         public IEnumerable<T> Values => Value.Values;
         public T this[string key] => Value[key];
