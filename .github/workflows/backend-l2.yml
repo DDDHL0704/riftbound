@@ -161,13 +161,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
+      # This job only runs the net10.0 bundle. Check the SDK selected under
+      # global.json, since a newer preinstalled feature band can win roll-forward.
+      - name: Check the runner SDK against the build
+        id: runner_sdk
+        env:
+          BUILD_SDK: ${{ needs.prepare.outputs.sdk }}
+        run: |
+          if [ "$(dotnet --version)" = "$BUILD_SDK" ]; then
+            echo "matches=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        if: steps.runner_sdk.outputs.matches != 'true'
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/riftbound-l2-dotnet
         with:
-          dotnet-version: |
-            8.0.x
-            ${{ needs.prepare.outputs.sdk }}
+          dotnet-version: ${{ needs.prepare.outputs.sdk }}
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: l2-plan
@@ -226,6 +235,9 @@ jobs:
           ref: ${{ github.sha }}
           # Keep the base parent available; scope selection happens in prepare.
           fetch-depth: 2
+          # The gate reads scripts and verified artifacts. Git still has both
+          # trees for the full checkout index and the exemption check.
+          sparse-checkout: scripts
       - name: Require successful preparation and the expected rule-suite outcome
         env:
           RIFTBOUND_PREPARE: ${{ needs.prepare.result }}

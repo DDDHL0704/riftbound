@@ -767,7 +767,9 @@ def prepare(commit, output, count, github_output, profile='l2'):
     check_prepared(output, commit)
     if profile == 'l2':
         catalog_preflight(plan, bundle, output / 'catalog-preflight')
-    with tarfile.open(output / 'bundle.tar.gz', 'x:gz') as archive:
+    # On the L2 critical path level 9 saves only ~2 MiB over level 3.
+    # Every consumer still checks every unpacked file against the manifest.
+    with tarfile.open(output / 'bundle.tar.gz', 'x:gz', compresslevel=3 if profile == 'l2' else 9) as archive:
         for name in files:
             path = bundle / name
             if path.is_symlink():
