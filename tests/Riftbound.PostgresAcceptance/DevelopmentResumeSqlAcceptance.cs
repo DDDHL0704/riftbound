@@ -362,14 +362,16 @@ internal static class DevelopmentResumeSqlAcceptance
             Check(await history.ExecuteScalarAsync() is false, "Dependent room rows were left behind.");
 
             var recovery = new PostgresMatchRecoveryStore(dataSource);
-            Check(await recovery.LoadAsync(sourceRoom.ToLowerInvariant(), default) is null,
-                "A recovery lookup matched a removed room with different casing.");
-            try
+            // Cold recovery checks the canonical closure even when the requested ID has different casing.
+            foreach (var id in new[] { sourceRoom, sourceRoom.ToLowerInvariant() })
             {
-                await recovery.LoadAsync(sourceRoom, default);
-                throw new InvalidOperationException("A cold lookup of a deleted room allowed reuse of its code.");
+                try
+                {
+                    await recovery.LoadAsync(id, default);
+                    throw new InvalidOperationException("A cold lookup of a deleted room allowed reuse of its code.");
+                }
+                catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound) { }
             }
-            catch (MatchSessionException exception) when (exception.Code == ErrorCodes.MatchNotFound) { }
         }
         finally
         {
