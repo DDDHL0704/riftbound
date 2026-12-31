@@ -94,6 +94,148 @@ public sealed class TargetSelectionDrawTests
     }
 
     [Fact]
+    public async Task EchoedWarpKeepsBothPublicSkillsButHidesReturnedIreliaThroughColdOrdering()
+    {
+        var state = RadGearTestPosition.Put(OfficialHoldSequenceTests.State("UNL-216/219"), "IRELIA", Irelia, "P1", "BATTLEFIELD", "F");
+        string[] runes = ["BLUE1", "BLUE2", "BLUE3", "BLUE4"];
+        foreach (var id in runes) state = RadGearTestPosition.Put(state, id, "OGN·089/298", "P1", "BASE");
+        var game = new Driver(RadGearTestPosition.Put(state, "SPELL", Warp, "P1", "HAND"));
+        await game.Act("P1", new PassPriorityCommand());
+        Assert.Equal("NEXT_ECHO", Assert.Single(game.State.StackItems).HeldContext?.Kind);
+        await game.Top();
+        Assert.Single(game.State.UntilEndOfTurnEffects, effect => EchoCostRules.IsGrant(effect, "P1"));
+        await game.TapRunes("P1", runes);
+        await game.Act("P1", new RecycleRuneCommand("BLUE1"));
+        await game.Act("P1", new RecycleRuneCommand("BLUE2"));
+        var generation = game.State.CardObjects["IRELIA"].ObjectGeneration;
+        await game.Act("P1", new PlayCardCommand("SPELL", Warp, ["IRELIA"],
+            OptionalCosts: ["RETURN_FRIENDLY_UNIT:IRELIA", "ECHO"], RepeatChoices: [new("", ["IRELIA"])]));
+
+        Assert.Contains("IRELIA", game.State.PlayerZones["P1"].Hand);
+        Assert.True(game.State.CardObjects["IRELIA"].ObjectGeneration > generation);
+        var waiting = game.State.TriggerQueue;
+        Assert.Equal(2, waiting.Count);
+        Assert.All(waiting, t => Assert.Equal(generation, t.FieldContext!.SourceGeneration));
+        await game.ColdCheckpoint();
+        var saved = game.Frame();
+        CheckView(saved.PlayerViews["P1"].Snapshot, true);
+        CheckView(saved.PlayerViews["P2"].Snapshot, false);
+        CheckView(saved.SpectatorReplayFrame!.SpectatorSnapshot, false);
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: waiting.Reverse().Select(t => t.TriggerId).ToArray()));
+        await game.Top();
+        await game.Top();
+        Assert.Single(game.State.StackItems);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "POWER_MODIFIED_UNTIL_END_OF_TURN");
+        await game.Top();
+        await game.Replay();
+
+        void CheckView(SnapshotDto snapshot, bool owner)
+        {
+            var queue = JsonSerializer.SerializeToElement(snapshot.Timing["triggerQueue"]);
+            Assert.Equal(2, queue.GetArrayLength());
+            Assert.All(queue.EnumerateArray(), item =>
+            {
+                Assert.Equal(owner ? "IRELIA" : "HIDDEN", item.GetProperty("sourceObjectId").GetString());
+                Assert.Equal(owner ? "VISIBLE" : "HIDDEN", item.GetProperty("sourceVisibility").GetString());
+                Assert.Equal("FIELD_TARGETED_TRIGGER", item.GetProperty("effectKind").GetString());
+            });
+            if (!owner) Assert.DoesNotContain("IRELIA", queue.GetRawText());
+        }
+    }
+
+    private static Driver GhostBay(bool wheel = false)
+    {
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create("UNL-214/219"), "ALLY", Jar, "P1", "BATTLEFIELD", "BF");
+        state = RadGearTestPosition.Put(state, "RUNE", "OGN·089/298", "P1", "RUNE_DECK");
+        if (wheel) state = RadGearTestPosition.Put(state, "WHEEL", Wheel, "P1", "BASE");
+        return new Driver(RadGearTestPosition.Put(state, "SPELL", Warp, "P1", "HAND"));
+    }
+
+    [Fact]
+    public async Task GhostBayPaymentTriggerResolvesBeforeJarsEarlierTargetDraw()
+    {
+        var game = GhostBay();
+        await game.Act("P1", new PlayCardCommand("SPELL", Warp, ["ALLY"], OptionalCosts: ["RETURN_FRIENDLY_UNIT:ALLY"]));
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.Equal(["SPELL", "ALLY", "BF"], game.State.StackItems.Select(i => i.SourceObjectId));
+        Assert.DoesNotContain(CommandTypes.OrderTriggers, game.PromptFor("P1").EnabledActions());
+        Assert.Equal(game.State.StackItems[^1].StackItemId, game.State.PendingPayment!.ResolvingStackItemId);
+        await Pay(game);
+        await game.Top();
+        Assert.Contains("RUNE", game.State.PlayerZones["P1"].Base);
+        Assert.True(game.State.CardObjects["RUNE"].IsExhausted);
+        Assert.DoesNotContain("P1-D0", game.State.PlayerZones["P1"].Hand);
+        await game.Top();
+        Assert.Contains("P1-D0", game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(["RUNES_CALLED", "CARD_DRAWN"], game.Events().Select(e => e.Event.Kind)
+            .Where(kind => kind is "RUNES_CALLED" or "CARD_DRAWN"));
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task OnlyTheTwoTargetSkillsCanTradePlacesBelowGhostBay()
+    {
+        var game = GhostBay(wheel: true);
+        await game.Act("P1", new PlayCardCommand("SPELL", Warp, ["ALLY"], OptionalCosts: ["RETURN_FRIENDLY_UNIT:ALLY"]));
+        await game.ColdCheckpoint();
+        var queue = game.State.TriggerQueue;
+        var bay = Assert.Single(queue, t => t.SourceObjectId == "BF").TriggerId;
+        var targets = queue.Where(t => t.TriggeredByEventKind == "TARGET_CONFIRMED").Select(t => t.TriggerId).ToArray();
+        Assert.Equal(2, targets.Length);
+        await RadGearTestPosition.Reject(game.State, "P1", new OrderTriggersCommand(OrderedTriggerIds: [targets[0], bay, targets[1]]));
+        foreach (var order in new[] { targets, targets.Reverse().ToArray() })
+        {
+            var branch = game.Fork();
+            await branch.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: [bay, ..order]));
+            Assert.Equal("BF", branch.State.StackItems[^1].SourceObjectId);
+            Assert.Equal(order.Reverse().Select(id => queue.Single(t => t.TriggerId == id).SourceObjectId),
+                branch.State.StackItems.Skip(1).Take(2).Select(i => i.SourceObjectId));
+            await CommonTriggerTimingTests.Settle(branch, "PAY");
+            Assert.Equal(2, branch.Events().Count(e => e.Event.Kind == "CARD_DRAWN"));
+            await branch.Replay();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlySplitTargetAndBoonCostWhenEveryTriggerHasAKnownMoment(bool lethal)
+    {
+        const string glory = "OGN·207/298";
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create("OGN·292/298"), "ALLY", "OGN·096/298", "P1", "BATTLEFIELD", "BF");
+        state = CommonTriggerTimingTests.Change(state, "ALLY", c => c with {
+            Power = c.Power + 1, BoonCount = 1, Damage = lethal ? c.Power : 0, Tags = [.. c.Tags, CardObjectTags.Boon] });
+        state = RadGearTestPosition.Put(state, "DRAGON", "SFD·101/221", "P1", "BASE");
+        var game = new Driver(RadGearTestPosition.Put(state, "GLORY", glory, "P1", "HAND"));
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo(glory, out var behavior));
+        var cost = Assert.Single(CoreRuleEngine.BoonPlayCostChoices(game.State, "P1", behavior)).Id;
+        await game.Act("P1", new PlayCardCommand("GLORY", glory, ["ALLY"], OptionalCosts: [cost]));
+
+        if (lethal)
+        {
+            // The Sentinel's last breath has no payment receipt. Allow even the tree to resolve first.
+            Assert.Contains("ALLY", game.State.PlayerZones["P1"].Graveyard);
+            await game.ColdCheckpoint();
+            var queue = game.State.TriggerQueue;
+            Assert.Equal(3, queue.Count);
+            Assert.All(queue, trigger => Assert.Null(trigger.InstructionOrder));
+            string[] order = ["BF", "ALLY", "DRAGON"];
+            var ids = order.Select(source => queue.Single(t => t.SourceObjectId == source).TriggerId).ToArray();
+            await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: ids));
+            Assert.Equal(order, game.State.StackItems.Skip(1).Reverse().Select(i => i.SourceObjectId));
+        }
+        else
+        {
+            Assert.Empty(game.State.TriggerQueue);
+            Assert.Equal(["GLORY", "BF", "DRAGON"], game.State.StackItems.Select(i => i.SourceObjectId));
+        }
+        await CommonTriggerTimingTests.Settle(game, "PAY");
+        Assert.Equal(lethal ? 2 : 1, game.Events().Count(e => e.Event.Kind == "CARD_DRAWN"));
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task NeitherRejectedPlayNorReturningJarAsCostAloneCountsAsTargetingHim()
     {
         var state = RadGearTestPosition.Put(RadGearTestPosition.Create("OGN·292/298"), "JAR", Jar, "P1", "BATTLEFIELD", "BF");

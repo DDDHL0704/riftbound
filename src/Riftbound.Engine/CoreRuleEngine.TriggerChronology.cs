@@ -48,6 +48,8 @@ public sealed partial class CoreRuleEngine
         bool NewHere(TriggerQueueItemState t) => !prior.Contains(t.TriggerId) && (t.EnqueuedAtTick ?? tick) == tick;
         var batch = result.State.TriggerQueue.Where(t => NewHere(t) && IsImmediateTrigger(t)).ToArray();
         var frame = RuleChoices.Value!;
+        var separateTargets = frame.CommandType is CommandTypes.PlayCard or CommandTypes.ActivateAbility
+            && CanSeparateTargetSelection(batch, result.Events);
         // 只复核因打出完成而暂存的次序。原先已排好的指令不受后来入队的触发影响。
         var allowMixedOrder = spellFinished && batch.All(t => frame.DeckInstructionOrders.ContainsKey(t.TriggerId) || IsPlayCompletion(t));
         // CN 321：只区分已知的指令和清理。未标出的死亡、伤害等不能一概当成指令。
@@ -60,6 +62,7 @@ public sealed partial class CoreRuleEngine
         TriggerQueueItemState Order(TriggerQueueItemState t)
         {
             if (!NewHere(t)) return t;
+            if (separateTargets && IsImmediateTrigger(t) && IsTargetSelectionTrigger(t)) return t with { InstructionOrder = TargetSelectionMoment };
             if (spellFinished && SpellMoment(t) is { } moment) return t with { InstructionOrder = moment };
             if (abilityCleanup && frame.CleanupTriggers.Contains(t.TriggerId))
                 return t with { InstructionOrder = SpellCleanupMoment };
@@ -91,6 +94,45 @@ public sealed partial class CoreRuleEngine
     internal static int TriggerInstructionOrder(TriggerQueueItemState trigger)
         => trigger.InstructionOrder ?? (trigger.TriggeredByEventKind == StandardMovementExhaustionCostEvent ? -1
             : trigger.TriggeredByEventKind == "BATTLE_RESULT_DETERMINED" ? 1 : 0);
+
+    internal const int TargetSelectionMoment = -1;
+
+    internal static bool IsTargetSelectionTrigger(TriggerQueueItemState trigger)
+        => trigger.TriggeredByEventKind switch {
+            "TARGET_CONFIRMED" => trigger.UnitEvent?.TargetSelection is not null || trigger.FieldContext?.SelfAction?.Action == "TARGETED",
+            "SPELL_TARGET_CHOSEN" => trigger.SpellContext?.Kind == TriggerKinds.BattlefieldFriendlySpellDraw,
+            _ => false
+        };
+
+    // CN 355/357, 403/405, 383.3.d: the collector can publish the payment first.
+    // If even one cause is missing or ambiguous, leave the entire batch to the players.
+    private static bool CanSeparateTargetSelection(TriggerQueueItemState[] batch, IReadOnlyList<GameEvent> events)
+    {
+        if (batch.Length < 2 || !batch.Any(IsTargetSelectionTrigger)) return false;
+        var others = batch.Where(t => !IsTargetSelectionTrigger(t)).Select(t => t.TriggeredByEventKind).Distinct().ToArray();
+        if (others.Length == 0) return false;
+        foreach (var kind in others)
+        {
+            var causes = events.Where(e => e.Kind == kind).ToArray();
+            if (causes.Length == 0 || !causes.All(IsPayment)) return false;
+        }
+        return true;
+
+        bool IsPayment(GameEvent cause)
+        {
+            var payload = cause.Payload;
+            if (payload.GetValueOrDefault("reason") is "ADDITIONAL_COST" or "OPTIONAL_COST" or "REQUIRED_COST"
+                or "ABILITY_COST" or "PLAY_ADDITIONAL_COST" or "PLAY_COST_REDUCTION") return true;
+            if (cause.Kind is "RUNE_RECYCLED" or "BOON_CONSUMED"
+                && payload.GetValueOrDefault("paymentWindow") is "PLAY_CARD" or "ACTIVATE_ABILITY") return true;
+            if (cause.Kind is not ("UNIT_EXHAUSTED" or "BOON_CONSUMED")) return false;
+            return events.Any(e => e.Kind == "COST_PAID"
+                && payload.GetValueOrDefault("sourceObjectId") is string source && Equals(e.Payload.GetValueOrDefault("sourceObjectId"), source)
+                && (payload.GetValueOrDefault("abilityId") is string ability && Equals(e.Payload.GetValueOrDefault("abilityId"), ability)
+                    || cause.Kind == "UNIT_EXHAUSTED" && payload.GetValueOrDefault("targetObjectId") is string target
+                        && PayloadStringValues(e, "optionalCosts").Contains(ExhaustFriendlyUnitOptionalCostPrefix + target)));
+        }
+    }
 
     internal const int SpellPlayedMoment = 1, SpellCleanupMoment = 2;
 
