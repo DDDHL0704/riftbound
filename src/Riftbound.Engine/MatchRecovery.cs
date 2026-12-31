@@ -1653,6 +1653,7 @@ public static partial class MatchRecoveryValidator
                 effectKind,
                 errors,
                 HasValidatedPublicUnitEventEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicTargetedSelfEffect(authoritativeState, triggerId, effectKind, view.PlayerId)
                     || HasValidatedPublicDelayedEffect(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicEntryEffect(authoritativeState, triggerId, effectKind)
                     || hasCapturedMight
@@ -3730,6 +3731,7 @@ public static partial class MatchRecoveryValidator
             effectKind,
             errors,
             HasValidatedPublicUnitEventEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicTargetedSelfEffect(authoritativeState, triggerId, effectKind, ProjectionViewers.Spectator)
                     || HasValidatedPublicDelayedEffect(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicEntryEffect(authoritativeState, triggerId, effectKind)
                     || hasCapturedMight

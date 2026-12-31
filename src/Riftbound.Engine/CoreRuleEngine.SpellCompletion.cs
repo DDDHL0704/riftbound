@@ -152,8 +152,9 @@ public sealed partial class CoreRuleEngine
             or TriggerKinds.UnitPaidManaSpellReadySelf;
 
     private static IReadOnlyList<TriggerQueueItemState> CaptureSpellTriggers(MatchState state,
-        StackItemState played, CardBehaviorDefinition behavior, out IReadOnlyList<string> markers, bool targetSelection = false)
+        StackItemState played, CardBehaviorDefinition behavior, out IReadOnlyList<string> markers, MatchState? whenChosen = null)
     {
+        var targetSelection = whenChosen is not null;
         markers = state.UntilEndOfTurnEffects;
         if (played.PlayCost is null) return [];
         var queue = targetSelection ? new List<TriggerQueueItemState>() : BuildSpellPlayedInsightTriggers(state, played.ControllerId, behavior, played, played.PlayCost.PaidMana).ToList();
@@ -185,11 +186,13 @@ public sealed partial class CoreRuleEngine
                     || played.PlayCost.PaidMana < spec.MinimumPaidMana.GetValueOrDefault()) continue;
                 if (kind == TriggerKinds.LegendHighCostSpellBanishCompletion
                     && (spell is null || !state.PlayerZones[owner].Graveyard.Contains(played.SourceObjectId))) continue;
-                if (kind == TriggerKinds.BattlefieldFriendlySpellDraw)
+                if (whenChosen is not null)
                 {
+                    // CN 355.5, 357, 383.4.b: payment can recall the chosen unit.
+                    // Count a successful play here, using its location and controller at selection.
                     if (BattlefieldFriendlySpellDrawUsedThisTurn(state, source.ObjectId)
-                        || !DeclaredTargets(played).Any(id => state.CardObjects.GetValueOrDefault(id)?.ControllerId == played.ControllerId
-                            && BattlefieldLocalRules.AtUnit(state, id)?.ObjectId == source.ObjectId)) continue;
+                        || !DeclaredTargets(played).Any(id => whenChosen.CardObjects.GetValueOrDefault(id)?.ControllerId == played.ControllerId
+                            && BattlefieldLocalRules.AtUnit(whenChosen, id)?.ObjectId == source.ObjectId)) continue;
                     effects.Add(BuildBattlefieldFriendlySpellDrawUsedEffectId(played.ControllerId, source.ObjectId));
                     if (replaced is not null) continue;
                 }

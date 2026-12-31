@@ -3363,7 +3363,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
         var targetSelectionTriggers = CaptureSpellTriggers(state with { PlayerZones = playerZones, CardObjects = cardObjects,
             ObjectLocations = objectLocations, UntilEndOfTurnEffects = untilEndOfTurnEffects }, stackItem, behavior,
-            out var targetSelectionMarkers, targetSelection: true);
+            out var targetSelectionMarkers, whenChosen: state);
         untilEndOfTurnEffects = targetSelectionMarkers;
         events.AddRange(targetSelectionTriggers.Select(BuildTriggerQueuedEvent));
         events.Add(
