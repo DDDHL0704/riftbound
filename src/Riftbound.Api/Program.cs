@@ -160,7 +160,8 @@ builder.Services.AddSingleton(services =>
         new RankedClockLimits(
             TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedTotalSeconds", 1800))),
             TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedIdleSeconds", 180))),
-            TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedDisconnectSeconds", 120)))),
+            TimeSpan.FromSeconds(Math.Max(1, settings.GetValue("RankedDisconnectSeconds", 120))),
+            settings.GetValue<int?>("MatchmakingReadySeconds")),
         services.GetRequiredService<MatchTournamentAdjudicationService>(),
         services.GetRequiredService<IHubContext<GameHub, IGameClient>>().Clients,
         services.GetRequiredService<ILogger<RankedMatchClock>>(),

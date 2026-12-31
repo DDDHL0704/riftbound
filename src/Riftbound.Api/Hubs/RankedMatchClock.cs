@@ -7,7 +7,11 @@ using Riftbound.Persistence;
 
 namespace Riftbound.Api.Hubs;
 
-internal sealed record RankedClockLimits(TimeSpan Total, TimeSpan Idle, TimeSpan DisconnectGrace);
+internal sealed record RankedClockLimits(TimeSpan Total, TimeSpan Idle, TimeSpan DisconnectGrace,
+    int? MatchmakingReadySeconds = null)
+{
+    public TimeSpan MatchmakingReady { get; } = TimeSpan.FromSeconds(Math.Max(1, MatchmakingReadySeconds ?? 180));
+}
 
 internal sealed record RankedMatchCheck(
     string RoomId,
@@ -18,6 +22,7 @@ internal sealed record RankedMatchCheck(
 
 public sealed class RankedMatchClock : BackgroundService
 {
+    internal const string ReadyTimeout = "MATCHMAKING_READY_TIMEOUT";
     private readonly IMatchSessionRegistry sessions;
     private readonly PlayerConnections connections;
     private readonly TimeProvider clock;
@@ -65,7 +70,7 @@ public sealed class RankedMatchClock : BackgroundService
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
-                logger.LogWarning(exception, "Could not initialize or check active ranked matches.");
+                logger.LogWarning(exception, "Could not check matchmaking clocks.");
             }
         }
     }
@@ -86,7 +91,7 @@ public sealed class RankedMatchClock : BackgroundService
             }
             catch (Exception exception)
             {
-                logger.LogWarning(exception, "Could not load unfinished ranked rooms; retrying in {DelaySeconds} seconds",
+                logger.LogWarning(exception, "Could not load matchmaking clocks; retrying in {DelaySeconds} seconds",
                     delay.TotalSeconds);
                 try
                 {
@@ -111,7 +116,7 @@ public sealed class RankedMatchClock : BackgroundService
             if (store is not null)
             {
                 // Only the initial scan queries the room index. Retries keep individual room IDs.
-                var roomIds = await store.ListUnfinishedRankedRoomIdsAsync(cancellationToken).ConfigureAwait(false);
+                var roomIds = await store.ListMatchmakingClockRoomIdsAsync(cancellationToken).ConfigureAwait(false);
                 await RestoreRoomsAsync(roomIds, cancellationToken).ConfigureAwait(false);
             }
             initialized = true;
@@ -142,12 +147,12 @@ public sealed class RankedMatchClock : BackgroundService
                 catch (DbException exception) when (exception.IsTransient && !cancellationToken.IsCancellationRequested)
                 {
                     retryRooms.Add(roomId);
-                    logger.LogWarning(exception, "Could not restore ranked room {RoomId}; retrying in {DelaySeconds} seconds",
+                    logger.LogWarning(exception, "Could not restore room {RoomId}; retrying in {DelaySeconds} seconds",
                         roomId, delay.TotalSeconds);
                 }
                 catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
                 {
-                    logger.LogWarning(exception, "Could not restore ranked room {RoomId} for clock checks", roomId);
+                    logger.LogWarning(exception, "Could not restore room {RoomId} for clock checks", roomId);
                 }
             }
 
@@ -166,7 +171,7 @@ public sealed class RankedMatchClock : BackgroundService
     internal async Task CheckAsync(CancellationToken cancellationToken, bool awaitNotifications = true)
     {
         var roomChecks = new List<Task>();
-        foreach (var session in sessions.LiveRankedMatches())
+        foreach (var session in sessions.LiveMatchmakingClocks())
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!NeedsCheck(session) || !checksInFlight.TryAdd(session.RoomId, 0)) continue;
@@ -179,9 +184,24 @@ public sealed class RankedMatchClock : BackgroundService
         if (awaitNotifications) await Task.WhenAll(roomChecks).ConfigureAwait(false);
     }
 
+    // The first paired seat supplies matches.created_at, including after a restart.
+    // Readiness changes and reconnects never move that origin.
+    internal DateTimeOffset? ReadyDeadlineFor(IMatchSession session, SnapshotDto? snapshot = null)
+    {
+        if (session.Mode is not (MatchModes.Quick or MatchModes.Ranked)) return null;
+        // Projection can outlive the captured room phase. Only the origin and mode are immutable.
+        var preparing = snapshot is null
+            ? session is MatchSession { Status: MatchStatuses.Seating, HasStartedGame: false, IsUnfinished: true }
+            : snapshot.Timing.GetValueOrDefault("roomStatus") is MatchStatuses.Seating
+                && snapshot.Series is null or { GameNumber: 1 };
+        return preparing ? session.CreatedAtUtc + limits.MatchmakingReady : null;
+    }
+
     internal bool NeedsCheck(MatchSession session) =>
-        connections.NeedsRankedRoomCheck(session.RoomId, clock.GetTimestamp())
-        || session.HasExpiredRankedActionDeadline(limits.Total, limits.Idle);
+        ReadyDeadlineFor(session) is { } deadline
+            ? clock.GetUtcNow() >= deadline
+            : connections.NeedsRankedRoomCheck(session.RoomId, clock.GetTimestamp())
+              || session.HasExpiredRankedActionDeadline(limits.Total, limits.Idle);
 
     private async Task CheckRoomAndPublishAsync(MatchSession session, CancellationToken cancellationToken)
     {
@@ -202,7 +222,7 @@ public sealed class RankedMatchClock : BackgroundService
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Could not check ranked clock in room {RoomId}", session.RoomId);
+            logger.LogWarning(exception, "Could not check clock in room {RoomId}", session.RoomId);
         }
         finally
         {
@@ -234,8 +254,19 @@ public sealed class RankedMatchClock : BackgroundService
     internal async Task<RankedMatchCheck?> CheckRoomAsync(MatchSession session, CancellationToken cancellationToken,
         bool publishPresence = false)
     {
-        if (session.ReadRankedClock() is not { } sample) return null;
         var roomId = session.RoomId;
+        // Both the timer and Hub commands recheck under the same room lock. A final READY
+        // that already started play has retired this deadline, even if the scan saw it due.
+        if (ReadyDeadlineFor(session) is { } deadline)
+        {
+            if (clock.GetUtcNow() < deadline) return null;
+            return await CloseWithoutResultAsync(roomId, session.Players, ReadyTimeout,
+                "准备时间已到，仍有玩家未准备。房间已关闭，不计胜负，不影响排位分。",
+                token => store?.CloseUnstartedMatchmakingAsync(roomId, ReadyTimeout, token) ?? ValueTask.FromResult(true),
+                cancellationToken).ConfigureAwait(false)
+                ?? throw new MatchSessionException(ErrorCodes.ServerBusy, "准备时间已到，正在确认房间关闭。");
+        }
+        if (session.ReadRankedClock() is not { } sample) return null;
         var players = session.Players;
         var presence = connections.WatchRoom(roomId, players, limits.DisconnectGrace, publishPresence);
         // Compare all three limits at the same monotonic instant. Signed remaining
@@ -266,7 +297,8 @@ public sealed class RankedMatchClock : BackgroundService
                     ? RankedFinishReasons.BothDisconnected
                     : RankedFinishReasons.SimultaneousDeadline;
                 var reason = bothDisconnectedAtDeadline ? "双方掉线，本局作废" : "双方期限同时到达，本局作废";
-                return await CloseForSimultaneousDeadlineAsync(roomId, players, reasonCode, reason,
+                return await CloseWithoutResultAsync(roomId, players, reasonCode, reason,
+                    token => store?.VoidUnfinishedRankedAsync(roomId, reasonCode, token) ?? ValueTask.FromResult(true),
                     cancellationToken).ConfigureAwait(false);
             }
 
@@ -300,16 +332,15 @@ public sealed class RankedMatchClock : BackgroundService
         return null;
     }
 
-    private async Task<RankedMatchCheck?> CloseForSimultaneousDeadlineAsync(string roomId,
-        IReadOnlyList<string> players, string reasonCode, string reason, CancellationToken cancellationToken)
+    private async Task<RankedMatchCheck?> CloseWithoutResultAsync(string roomId,
+        IReadOnlyList<string> players, string reasonCode, string reason, Func<CancellationToken, ValueTask<bool>> close,
+        CancellationToken cancellationToken)
     {
-        var closed = await sessions.CloseUnfinishedRoomAsync(roomId,
-            token => store?.VoidUnfinishedRankedAsync(roomId, reasonCode, token) ?? ValueTask.FromResult(true),
-            cancellationToken).ConfigureAwait(false);
+        var closed = await sessions.CloseUnfinishedRoomAsync(roomId, close, cancellationToken).ConfigureAwait(false);
         if (closed != DevelopmentMatchRemoval.Removed) return null;
         spectators?.EndRoom(roomId, "closed");
         ForgetRoom(roomId);
-        logger.LogInformation("Ranked room {RoomId} closed for {Players}: {ReasonCode}",
+        logger.LogInformation("Matchmaking room {RoomId} closed for {Players}: {ReasonCode}",
             roomId, string.Join(", ", players), reasonCode);
         return new(roomId, players, Closure: new RoomClosedDto(roomId, reason)
         {
@@ -322,7 +353,8 @@ public sealed class RankedMatchClock : BackgroundService
         try
         {
             if (check.Closure is { } closure)
-                await GameHub.PublishRoomClosedAsync(clients, connections, publicMatches, lobby, check.Players, closure, logger)
+                await GameHub.PublishRoomClosedAsync(clients, connections, publicMatches, lobby, check.Players, closure,
+                    logger, directPlayers: closure.ReasonCode == ReadyTimeout ? check.Players : null)
                     .ConfigureAwait(false);
             else if (check.Resolution is { } resolution)
             {

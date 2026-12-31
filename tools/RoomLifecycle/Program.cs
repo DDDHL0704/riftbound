@@ -32,6 +32,7 @@ return 0;
 // Only the API process is replaced. The PostgreSQL cluster, users and room history survive.
 sealed class TestApi : IAsyncDisposable
 {
+    public const int ReadySeconds = 16;
     private Process? process;
     public HttpClient Http { get; } = new() { BaseAddress = Address() };
 
@@ -80,6 +81,7 @@ sealed class TestApi : IAsyncDisposable
         command.Environment["Riftbound__AntiCheat__RankedDisconnectSeconds"] = "5";
         command.Environment["Riftbound__AntiCheat__RankedIdleSeconds"] = "12";
         command.Environment["Riftbound__AntiCheat__RankedTotalSeconds"] = "16";
+        command.Environment["Riftbound__AntiCheat__MatchmakingReadySeconds"] = ReadySeconds.ToString();
         process = Process.Start(command)!;
         for (int i = 0; i < 240 && !process.HasExited; i++)
         {

@@ -678,7 +678,7 @@ public sealed partial class GameHubJoinTests
             // The login restored a seating room before either player entered it.
             Assert.True((await aliceRestored.Hub.Ready(room, "alice", "ready")).Accepted);
             Assert.True((await resumed.Hub.Ready(room, "bob", "ready")).Accepted);
-            Assert.Equal(room, Assert.Single(fixture.Sessions.LiveRankedMatches()).RoomId);
+            Assert.Equal(room, Assert.Single(fixture.Sessions.LiveMatchmakingClocks()).RoomId);
         }
         await aliceRestored.Hub.OnDisconnectedAsync(null);
         await resumed.Hub.OnDisconnectedAsync(null);

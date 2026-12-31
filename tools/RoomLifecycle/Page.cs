@@ -15,7 +15,9 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
     private string? credential;
     private volatile string? error;
     public string Name => name;
-    public string? Closed { get; private set; }
+    public SnapshotDto? Latest => latest;
+    public volatile RoomClosedDto? Closure;
+    public string? Closed => Closure?.RoomId;
     public string? Revoked { get; private set; }
 
     public Task Connect(bool register = false) => ConnectAs(register, key);
@@ -45,7 +47,7 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
         });
         hub.On<WsServerMessage>("Error", message =>
             { error = ((JsonElement)message.Payload!).GetProperty("code").GetString(); });
-        hub.On<RoomClosedDto>("RoomClosed", message => { Closed = message.RoomId; });
+        hub.On<RoomClosedDto>("RoomClosed", message => { Closure = message; });
         hub.On<SpectatorEndedDto>("SpectatorEnded", message => { Revoked = message.WatchId; });
         await api.Connect(hub, ct);
         var result = await Call<AuthResultDto>(register ? "Register" : "SignIn", name, accountKey);
@@ -75,6 +77,7 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
     public async Task Join(string room, string? password = null)
     {
         joined = null;
+        latest = null;
         error = null;
         if (password is null) await Send("JoinRoom", room, name, null);
         else await Send("JoinRoomWithOptions", room, name, new { password });
