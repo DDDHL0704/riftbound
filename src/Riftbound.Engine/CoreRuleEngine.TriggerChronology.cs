@@ -43,12 +43,13 @@ public sealed partial class CoreRuleEngine
         // CN203 / localized Radiance FAQ: paying standard movement's exhaustion
         // costs happens before movement. Preserve that instruction boundary even
         // when both observations are published by the same accepted command.
-        var standardMove = RuleChoices.Value?.CommandType == CommandTypes.MoveUnit;
+        var commandType = RuleChoices.Value?.CommandType;
+        var standardMove = commandType == CommandTypes.MoveUnit;
         var spellFinished = OnlyFinishedASpell(before.CardPlays, result.State.CardPlays);
         bool NewHere(TriggerQueueItemState t) => !prior.Contains(t.TriggerId) && (t.EnqueuedAtTick ?? tick) == tick;
         var batch = result.State.TriggerQueue.Where(t => NewHere(t) && IsImmediateTrigger(t)).ToArray();
         var frame = RuleChoices.Value!;
-        var separateTargets = frame.CommandType is CommandTypes.PlayCard or CommandTypes.ActivateAbility
+        var separateTargets = commandType is CommandTypes.PlayCard or CommandTypes.ActivateAbility
             && CanSeparateTargetSelection(batch, result.Events);
         // 只复核因打出完成而暂存的次序。原先已排好的指令不受后来入队的触发影响。
         var allowMixedOrder = spellFinished && batch.All(t => frame.DeckInstructionOrders.ContainsKey(t.TriggerId) || IsPlayCompletion(t));
