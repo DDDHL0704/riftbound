@@ -31,9 +31,11 @@ public sealed class ImposedMovementResourceCommitTests
         var originHash = MatchStateHasher.Hash(original.Origin);
         var commandHash = MatchStateHasher.HashValue(new { original.Intent, original.Command });
         var pool = driver.State.RunePools["P1"];
+        var expectedGeneration = driver.State.CardObjects["RUNE"].ObjectGeneration + (recycle ? 1 : 0);
         var result = await Decide(driver, (recycle ? "RECYCLE_RUNE:" : "TAP_RUNE:") + "RUNE");
         driver.Export("confirmed-resource-before-parent.json", new { initial, driver.State, result.Events,
             commands = driver.Commands(), allEvents = driver.Events(), scope = "Explicit finite position; no ordinary birth or external services." });
+        Assert.Equal(expectedGeneration, driver.State.CardObjects["RUNE"].ObjectGeneration);
         Assert.Equal(pool.Mana + (recycle ? 0 : 1), driver.State.RunePools["P1"].Mana);
         Assert.Equal(pool.TotalPower + (recycle ? 1 : 0), driver.State.RunePools["P1"].TotalPower);
         Assert.Single(result.Events, e => e.Kind == (recycle ? "RUNE_RECYCLED" : "RUNE_TAPPED"));
@@ -50,6 +52,7 @@ public sealed class ImposedMovementResourceCommitTests
         Assert.DoesNotContain(result.Events, e => e.Kind is "UNIT_MOVED_TO_BATTLEFIELD" or "COST_PAID");
         var finish = concede ? await driver.Act("P1", new SurrenderCommand()) : await Decide(driver, "DECLINE");
         Assert.Null(driver.State.PendingRuleChoice);
+        Assert.Equal(expectedGeneration, driver.State.CardObjects["RUNE"].ObjectGeneration);
         Assert.Equal(pool.Mana + (recycle ? 0 : 1), driver.State.RunePools["P1"].Mana);
         Assert.Equal(pool.TotalPower + (recycle ? 1 : 0), driver.State.RunePools["P1"].TotalPower);
         Assert.DoesNotContain(finish.Events, e => e.Kind is "RUNE_TAPPED" or "RUNE_RECYCLED" or "UNIT_MOVED_TO_BATTLEFIELD");
