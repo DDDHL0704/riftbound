@@ -2428,7 +2428,8 @@
           "contains": [
             "EffectPlaySourceZone: \"HAND\", EffectPlayIgnoreBaseMana: true",
             "EffectPlayIgnoreBasePower: false, EffectPlayIgnoreAllCosts: false",
-            "EffectPlayDestination: \"BASE\", EffectPlayOptional: false",
+            "EffectPlayDestination: \"BASE\"",
+            "ValidPrivateHandSources(state, pending, zones, definition)",
             "ValidUnitEventHandUnitPlay"
           ]
         },
@@ -2444,6 +2445,8 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.EffectPlay.cs",
           "contains": [
             "TryGetUnitEventHandUnitPlayDefinition(parent, out definition)",
+            "fromHand || behavior.EffectPlayOptional",
+            "!pending.Optional || zones.Hand.Count == 0",
             "BeginEffectPlay(MatchState state",
             "EffectPlaySourceMatches(card, behavior)"
           ]
