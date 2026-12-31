@@ -746,6 +746,7 @@ public static class MatchActionLogReplayer
             || commands.Any(command => !RuleInputIdentity.IsCurrent(command.RuleInputs)))
             return new MatchActionLogReplayResult(false, MatchStateHasher.Hash(initialState),
                 MatchStateHasher.Hash(expectedFinalState), ["action-log rule input identity is missing or differs from running inputs"]);
+        using var views = DeferredResolutionViews.DuringReplay();
         var session = new MatchSession(initialState, ruleEngine, NoopMatchJournal.Instance);
         var replayedState = initialState;
         var eventIndex = events is null ? null : new RecoveredEventSequenceIndex(events);

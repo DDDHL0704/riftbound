@@ -226,12 +226,18 @@ public sealed partial class MatchSession
         lastEventSequence = completedSequence;
         // Attach private preferences only to outgoing prompts, never to rule projections in the journal.
         if (!stopSeats.IsEmpty)
-            stored = stored with { Prompts = stored.Prompts.ToDictionary(p => p.Key, p => WithWindowPreference(p.Value)) };
+        {
+            // A replayed receipt can be read after the player has changed this preference again.
+            var seatsAtStep = state.Seats;
+            var stops = stopSeats;
+            stored = stored with { Prompts = DeferredResolutionViews.Project(stored.Prompts,
+                prompt => WithWindowPreference(prompt, seatsAtStep, stops)) };
+        }
         stored = stored with { EventMessages = eventMessages };
         return next is null ? stored : stored with
         {
-            Snapshots = stored.Snapshots.ToDictionary(pair => pair.Key,
-                pair => ProjectRewindSnapshot(pair.Value, next, includeSummary: true), StringComparer.Ordinal)
+            Snapshots = DeferredResolutionViews.Project(stored.Snapshots,
+                snapshot => ProjectRewindSnapshot(snapshot, next, includeSummary: true))
         };
     }
 
@@ -245,10 +251,9 @@ public sealed partial class MatchSession
         return result with
         {
             TimelineTick = tick,
-            Snapshots = result.Snapshots.ToDictionary(pair => pair.Key,
-                pair => ProjectRewindSnapshot(pair.Value, frame, includeSummary), StringComparer.Ordinal),
-            Prompts = result.Prompts.ToDictionary(pair => pair.Key,
-                pair => ProjectRewindPrompt(pair.Value, frame), StringComparer.Ordinal)
+            Snapshots = DeferredResolutionViews.Project(result.Snapshots,
+                snapshot => ProjectRewindSnapshot(snapshot, frame, includeSummary)),
+            Prompts = DeferredResolutionViews.Project(result.Prompts, prompt => ProjectRewindPrompt(prompt, frame))
         };
     }
 

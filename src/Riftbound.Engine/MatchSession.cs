@@ -2785,7 +2785,7 @@ internal static partial class ActionPromptBuilder
         state.PendingCardChoice?.ChoiceWindow == "TRIGGER_CONFIRMATION"
         && action is CommandTypes.TapRune or CommandTypes.RecycleRune or CommandTypes.ActivateAbility or CommandTypes.LegendAct;
 
-    private static ActionPromptCandidateDto BuildCandidate(
+    internal static ActionPromptCandidateDto BuildCandidate(
         MatchState state,
         string playerId,
         string action,
