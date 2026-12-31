@@ -262,7 +262,7 @@ export function EventFx({ meId }: { meId: string }) {
       const done = new Set(booms.map((b) => b.id));
       setTimeout(() => setBursts((cur) => cur.filter((b) => !done.has(b.id))), 1100);
     };
-    /** `breaks`: the unit's card is seen to break, or something is seen to hit it. `lit`: the layer has its own light there. `from`: see tellEvent. */
+    /** `breaks`: the unit's card is seen to break, or something is seen to hit it: only the number and the sound are left to tell. `lit`: the layer has its own light there. `from`: see tellEvent. */
     const show = (events: GameEvent[], casts: { id: string }[], points: Map<GameEvent, Point>, breaks: (e: GameEvent) => boolean, lit = false, from: { x: number; y: number } | null = null) => {
       const at = (...ids: unknown[]) => {
         for (const id of ids) {
@@ -302,8 +302,10 @@ export function EventFx({ meId }: { meId: string }) {
         if (e.kind === "DAMAGE_APPLIED" && Number(p.damage) > 0) {
           const pos = at(p.targetObjectId, p.battlefieldId);
           push(String(p.targetObjectId), pos, `−${p.damage}`, "damage");
-          if (!breaks(e)) boom(pos, "hit", 8, 42);
-          flash(node(p.targetObjectId), "fx-hit", 520);
+          if (!breaks(e)) {
+            boom(pos, "hit", 8, 42);
+            flash(node(p.targetObjectId), "fx-hit", 520);
+          }
         } else if (e.kind === "UNIT_DESTROYED") {
           const pos = at(p.targetObjectId);
           push(String(p.targetObjectId), pos, "摧毁", "destroy");

@@ -1,6 +1,6 @@
 import type { GameEvent } from "../../../game/types";
 import { cardOf, text, type InfoOf } from "../events";
-import { add, blank, colorOf, deedOf, doneBy, targetsOf, type Done } from "../spell/plan";
+import { add, blank, deedOf, doneBy, targetsOf, type Done } from "../spell/plan";
 
 /*
  * What the abilities of units, gear, legends and battlefields do to units: as one is played, dies, is triggered or used.
@@ -28,14 +28,14 @@ const paid = ({ payload }: GameEvent) => text(payload?.reason).endsWith("_COST")
 export function planSkills(events: GameEvent[], meId: string, infoOf: InfoOf): SkillMoments {
   const plan: SkillMoments = { acts: [], lit: new Set(), aimed: new Set() };
   const resolved = new Set<string>();
-  /** Those have effects of their own (ui/fx/spell). */
+  /** Those have effects of their own (ui/fx/spell). A card that the catalogue does not have, as long as that is not in, may be one. */
   const spells = new Set<string>();
   const cards = new Map<string, string>();
   for (const event of events) {
     const { kind, payload: p = {} } = event;
     const { id, cardNo } = cardOf(event, meId);
     if (cardNo) cards.set(id, cardNo);
-    if (colorOf(infoOf(cardNo))) spells.add(id);
+    if (cardNo && (infoOf(cardNo)?.category.includes("法术") ?? true)) spells.add(id);
     // Gear that is put on goes to its unit by itself (ui/fx/gear).
     if (kind === "STACK_ITEM_ADDED" && targetsOf(event).length && !spells.has(id) && p.effectKind !== "ASSEMBLE_EQUIPMENT") plan.aimed.add(event);
     if (RESOLVED.test(kind)) resolved.add(id);

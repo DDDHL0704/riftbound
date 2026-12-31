@@ -28,6 +28,13 @@ const onTable = (board: Snapshot, id: string) => {
   const at = objectOf(board, id)?.location;
   return at?.zone === "BASE" || Boolean(at?.battlefieldObjectId);
 };
+/** The table changes its size with the window, and with the log beside it. */
+const layoutNow = () => {
+  const board = document.querySelector<HTMLElement>(".board");
+  return `${board?.offsetWidth} ${board?.offsetHeight}`;
+};
+/** How far down the page the top of what places are measured from is (camera.ts, still). */
+const topOf = (scene: Scene | null) => window.scrollY + (scene?.layer.scrolled ?? 0);
 /** Of several things that happen to a unit in one step the worst is what shows. */
 const weight = ({ killed, damage, deed }: Act) => (killed ? 1e6 : 0) + damage * DEEDS.length - DEEDS.indexOf(deed);
 
@@ -51,8 +58,8 @@ class Later implements Effect {
  * quicker, smaller and quieter. Nothing waits for it: numbers and sounds are there at once.
  */
 export class Skills implements Kind {
-  /** Where cards that have left the table were seen last: what they still do comes from there. */
-  private left = new Map<string, Box>();
+  /** Where cards that have left the table were seen last: what they still do comes from there. By how far down the page that is, and only for as long as the table is laid out like that. */
+  private left = new Map<string, Box & { layout: string }>();
 
   constructor(private neighbours: Neighbours) {}
 
@@ -61,7 +68,7 @@ export class Skills implements Kind {
     for (const id of Object.values(was.players).flatMap((p) => Object.keys(p.objects))) {
       if (!onTable(was, id) || onTable(now, id)) continue;
       const at = this.place(scene, id);
-      if (at) this.left.set(id, at);
+      if (at) this.left.set(id, { ...at, y: at.y + topOf(scene), layout: layoutNow() });
     }
     const all = named(plans.flatMap((p) => p.acts), was, now);
     // A spell or a battle that gets at the same unit is what shows there.
@@ -136,6 +143,7 @@ export class Skills implements Kind {
 
   /** Where an ability comes from. Of a card this player does not see, that is where the chain is, and tells nothing. */
   private origin(scene: Scene, id: string): Box {
-    return this.place(scene, id) ?? this.left.get(id) ?? chainBox(scene);
+    const left = this.left.get(id);
+    return this.place(scene, id) ?? (left?.layout === layoutNow() ? { ...left, y: left.y - topOf(scene) } : chainBox(scene));
   }
 }

@@ -24,7 +24,7 @@ type Piece = {
   life: number;
 };
 type Breaking = {
-  /** Seconds until it is hit. */
+  /** Seconds until it is hit, Infinity where only the blow tells. */
   wait: number;
   /** Where the blow comes from; without, it breaks from its middle. */
   from?: Point;
@@ -162,7 +162,7 @@ export class Shatter implements Effect {
   /** The way of the blow that breaks it: the pieces go on with it. */
   hit(dx: number, dy: number) {
     this.blow = [dx, dy];
-    this.begun = Math.min(this.begun, this.scene.layer.now);
+    if (this.begun === Infinity) this.begun = this.scene.layer.now;
   }
 
   frame(now: number, layer: Layer) {

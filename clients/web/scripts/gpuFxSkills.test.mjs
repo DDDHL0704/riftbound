@@ -10,6 +10,9 @@ const nothing = () => new Proxy({}, { get: () => () => {}, set: () => true });
 /** Where each card is on the page, by its middle; the unit that is still coming down. */
 let places = {};
 let entering = "";
+/** A card that lies in this player's hand, and the size of the table. */
+let held = "";
+let board = { offsetWidth: 1200, offsetHeight: 860 };
 const TABLE = ".base__units > .obj, .field__row > .obj";
 const element = (id, w = 100) => ({
   dataset: id === entering ? { entering: "" } : {},
@@ -17,22 +20,22 @@ const element = (id, w = 100) => ({
   offsetWidth: w,
   offsetHeight: w * 1.4,
   matches: (selector) => selector === ".obj" || (selector === TABLE && !id.includes("LEGEND")),
-  closest: () => null,
+  closest: (selector) => (selector === ".hand__card" && id === held ? {} : null),
   // Its picture, and what that stands in.
-  querySelector: (selector) => (selector.endsWith(".card") ? null : { naturalWidth: w, offsetWidth: w, offsetHeight: w * 1.4, querySelectorAll: () => [] }),
+  querySelector: (selector) => (/card$/.test(selector) ? null : { naturalWidth: w, offsetWidth: w, offsetHeight: w * 1.4, querySelectorAll: () => [] }),
   getBoundingClientRect: () => ({ left: places[id].x - w / 2, top: places[id].y - w * 0.7, width: w, height: w * 1.4 }),
 });
 /** On the page a battlefield is more than its card. */
 const battlefield = (id) => ({ matches: () => false, parentElement: { closest: () => null }, querySelector: (selector) => (selector.endsWith(".field__card") ? element(id, 140) : null) });
 const deaf = { addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, deaf, {
-  window: Object.assign(globalThis, { innerWidth: 1200, innerHeight: 860 }),
+  window: Object.assign(globalThis, { innerWidth: 1200, innerHeight: 860, scrollY: 0 }),
   location: new URL("http://127.0.0.1/"),
   document: {
     ...deaf,
     documentElement: { dataset: {} },
     createElement: () => ({ style: {}, append() {}, remove() {}, getContext: nothing }),
-    querySelector: (selector) => ((id) => (id in places ? (id.endsWith("FIELD") ? battlefield(id) : element(id)) : null))(/data-oid="(.+)"/.exec(selector)?.[1]),
+    querySelector: (selector) => selector === ".board" ? board : ((id) => (id in places ? (id.endsWith("FIELD") ? battlefield(id) : element(id)) : null))(/data-oid="(.+)"/.exec(selector)?.[1]),
   },
   CSS: { escape: (s) => s },
   DOMMatrix: class { a = 1; b = 0; },
@@ -59,7 +62,8 @@ while (!catalogReady()) await new Promise((r) => setTimeout(r, 5));
 
 /** Every card on the table has a place of its own. */
 function lay(snapshot) {
-  const at = {};
+  // On the page a card in the hand is there, too.
+  const at = held ? { [held]: { x: 600, y: 840 } } : {};
   for (const { objects } of Object.values(snapshot.players))
     for (const [id, { location }] of Object.entries(objects)) {
       if (!["BASE", "BATTLEFIELD"].includes(location?.zone) && !id.includes("LEGEND")) continue;
@@ -79,6 +83,7 @@ function page() {
   const known = {};
   const layer = {
     now: 0,
+    scrolled: 0,
     spare: true,
     speck() {},
     draw() {},
@@ -89,7 +94,7 @@ function page() {
       if (by) whose.set(effect, by);
       const struck = effect.struck?.at ?? effect.at;
       const when = Math.round((layer.now - began) * 100) / 100;
-      if (effect instanceof Thrown) seen.push({ flies: nameOf(known, effect.home), when });
+      if (effect instanceof Thrown) seen.push({ flies: nameOf(known, effect.home), from: [effect.home.x, effect.home.y], when });
       else if (typeof struck === "object") seen.push({ lands: nameOf(known, struck), when, size: effect.struck?.size });
     },
     playing: (by) => playing.filter((e) => whose.get(e) === by).length,
@@ -97,8 +102,8 @@ function page() {
   let began = 0;
   const jolts = [];
   const scene = { layer, camera: { still: (p) => p, jolt: (x, y, much) => jolts.push(much) }, cards: { append() {}, querySelector: () => ({}) } };
-  const held = [];
-  const skills = new Skills({ before() {}, note: (rows, el) => rows.set(el, []), hold: (h) => held.push(h), check() {}, release: (h) => held.splice(held.indexOf(h), 1) });
+  const rows = [];
+  const skills = new Skills({ before() {}, note: (noted, el) => noted.set(el, []), hold: (h) => rows.push(h), check() {}, release: (h) => rows.splice(rows.indexOf(h), 1) });
   const run = (seconds) => {
     for (const end = layer.now + seconds; layer.now < end; layer.now += 1 / 60) for (const e of [...playing]) if (!e.frame(layer.now, layer)) (playing.splice(playing.indexOf(e), 1), e.end?.());
   };
@@ -107,7 +112,7 @@ function page() {
     jolts,
     known,
     run,
-    held: () => held.length,
+    held: () => rows.length,
     /** One step: the page has `was` and gets `now`. Gives what flies and what lands from then on, until nothing plays. */
     step(plans, was, now, seconds = 3) {
       Object.assign(known, (places = lay(was)));
@@ -116,7 +121,7 @@ function page() {
       const after = skills.before(plans, was, now, scene);
       Object.assign(known, (places = lay(now)));
       after(scene);
-      const standing = held.length;
+      const standing = rows.length;
       run(seconds);
       return { seen: [...seen], standing, left: playing.length };
     },
@@ -238,4 +243,68 @@ test("as the server sends it: an ability of a card that this player does not see
   const { snapshot } = PLAYS.enter.steps[0];
   const { seen, left } = page().step([plan], snapshot, snapshot);
   assert.deepEqual([seen[0].flies, left], ["elsewhere", 0]);
+});
+
+/** The board without that card, or with it elsewhere. */
+const without = (snapshot, id, location) => ({
+  ...snapshot,
+  players: Object.fromEntries(Object.entries(snapshot.players).map(([p, player]) => {
+    const { [id]: card, ...objects } = player.objects;
+    return [p, { ...player, objects: card && location ? { ...objects, [id]: { ...card, location } } : objects }];
+  })),
+});
+const flight = (seen) => seen.find((s) => s.flies).from;
+
+test("a unit that is back in the hand before what it does as it enters resolves: that comes from where it stood", (t) => {
+  t.after(() => (held = ""));
+  const { plan, now } = stepOf("enter", "B-HOME-1");
+  const stood = lay(now)["A-HAND-1"];
+  const back = without(now, "A-HAND-1", { zone: "HAND" });
+  const on = page();
+  on.step([], now, back);
+  held = "A-HAND-1";
+  assert.deepEqual(flight(on.step([plan], back, back).seen), [stood.x, stood.y]);
+});
+
+test("where a card stood counts for as long as the table is laid out like that; a page that was scrolled since has it higher up", (t) => {
+  t.after(() => ((board = { offsetWidth: 1200, offsetHeight: 860 }), (globalThis.scrollY = 0)));
+  const { plan, now } = stepOf("enter", "B-HOME-1");
+  const stood = lay(now)["A-HAND-1"];
+  const gone = without(now, "A-HAND-1");
+  const after = (change) => {
+    const on = page();
+    on.step([], now, gone);
+    change();
+    return flight(on.step([plan], gone, gone).seen);
+  };
+  assert.deepEqual(after(() => {}), [stood.x, stood.y]);
+  assert.deepEqual(after(() => (globalThis.scrollY = 50)), [stood.x, stood.y - 50]);
+  // Then it comes out of the middle, where the chain is.
+  assert.deepEqual(after(() => (board = { offsetWidth: 700, offsetHeight: 390 })), [600, 430]);
+});
+
+test("a unit that has changed sides does what it does from where it stands now, and a copy in the color of the card it became", () => {
+  const { plan, now } = stepOf("enter", "B-HOME-1");
+  const sides = Object.keys(now.players);
+  const owner = sides.find((p) => now.players[p].objects["A-HAND-1"]);
+  const other = sides.find((p) => p !== owner);
+  const taken = without(now, "A-HAND-1");
+  taken.players[other].objects["A-HAND-1"] = { ...now.players[owner].objects["A-HAND-1"], controllerId: other };
+  const on = page();
+  on.step([], now, taken);
+  assert.equal(on.step([plan], taken, taken).seen[0].flies, "A-HAND-1");
+  // As the server sent it: 映像 that has become 赐面守侍 (blue) is told of under that card's number.
+  const [copied] = planOf([
+    { kind: "STACK_ITEM_RESOLVED", payload: { sourceObjectId: "A-HAND-5-TOKEN-001", cardNo: "UNL-081/219", stackItemId: "T" } },
+    { kind: "DAMAGE_APPLIED", payload: { sourceObjectId: "A-HAND-5-TOKEN-001", targetObjectId: "B-HOME-1", damage: 1 } },
+  ]).acts;
+  assert.equal(copied.cardNo, "UNL-081/219");
+});
+
+test("as long as the catalogue is not in nothing is taken for an ability: it may be a spell", () => {
+  for (const { steps } of [PLAYS.red, PLAYS.enter, PLAYS.last])
+    for (const { events = [] } of steps) {
+      const { acts, aimed, lit } = planMoments(events, ME, () => undefined);
+      assert.deepEqual([acts, aimed.size, lit.size], [[], 0, 0]);
+    }
 });

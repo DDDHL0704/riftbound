@@ -13,7 +13,7 @@ type Point = { x: number; y: number };
 export type Struck = { at: Box; from: Point; dx: number; dy: number; deed: Deed; gone: boolean; share: number; size: number };
 /** A card that is gone from the board, for as long as it is seen to go. It is told the way of the blow that ends it. */
 export type Dying = Effect & { hit(dx: number, dy: number): void };
-/** `from` is where the spell comes from, `wait` how long until it is there, at the latest: it may hit sooner; `over` is called once the place is free. */
+/** `from` is where the spell comes from, `wait` how long until it is there, Infinity where only the blow tells; `over` is called once the place is free. */
 export type End = { from: Point; wait: number; over: () => void };
 
 /** What the spells of one color look like. */
