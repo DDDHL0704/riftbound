@@ -24,6 +24,15 @@ public sealed partial class CoreRuleEngine
 {
     internal const string CleanupRecallNoResultReason = "BATTLE_CLEANUP_ATTACKER_RECALL";
 
+    private static ResolutionResult CollectActionEffects(MatchState state, ResolutionResult result, int roleEventOffset = 0)
+    {
+        var collected = CollectResolutionEffects(state, result, roleEventOffset);
+        var pending = ConfirmCollectedTriggers(state, collected);
+        var ended = AdvanceEndStep(state, pending, roleEventOffset);
+        var advanced = AdvanceTurnStartSequence(state, ended, roleEventOffset);
+        return FinishResolutionEffects(state, collected, advanced);
+    }
+
     private static ResolutionResult CollectResolutionEffects(MatchState state, ResolutionResult result, int roleEventOffset = 0)
     {
             result = ReconcileBoundLegends(result);
@@ -83,14 +92,22 @@ public sealed partial class CoreRuleEngine
             collected = BindDeckConfirmationOrder(state, collected);
             // CN 317.2.f: retire the resolved skill before expiry clears its grant and consumption.
             collected = RecordUnitEventTurnPlayHistory(state, collected);
-            var completed = RecordCardPlayHistory(state, RefreshRuleDerivedKeywordLayers(ApplyObjectContinuity(state,
-                PrepareTriggerConfirmation(AdvanceTurnStartSequence(AdvanceEndStep(AdvanceObservedDeckPlays(PrepareTriggerConfirmation(PublishPendingTriggers(PrepareTriggerHandoff(state,
-                    RecordCombatMightSourceLocations(state, RecordDistributionSourceLocations(state, collected))))))))))));
-            // Checked target intents may become confirmed while earned skills
-            // are published. Observe those selections before opening responses.
-            completed = QueueSelfActionObservers(collected.State, completed);
-            return RecordArmamentAttachmentTurnHistory(state, NormalizeTurnEffectMarkers(StampNewTriggerQueueTimes(state,
-                RecordUnitEventSourceFacts(state, RecordEnemyUnitTargets(state, RecordBattlefieldScoringActions(PrepareTriggerConfirmation(PublishPendingTriggers(completed))))))));
+            return collected;
+    }
+
+    private static ResolutionResult ConfirmCollectedTriggers(MatchState state, ResolutionResult collected)
+        => AdvanceObservedDeckPlays(PrepareTriggerConfirmation(PublishPendingTriggers(PrepareTriggerHandoff(state,
+            RecordCombatMightSourceLocations(state, RecordDistributionSourceLocations(state, collected))))));
+
+    private static ResolutionResult FinishResolutionEffects(MatchState state, ResolutionResult collected, ResolutionResult advanced)
+    {
+        var completed = RecordCardPlayHistory(state, RefreshRuleDerivedKeywordLayers(ApplyObjectContinuity(state,
+            PrepareTriggerConfirmation(advanced))));
+        // Checked target intents may become confirmed while earned skills
+        // are published. Observe those selections before opening responses.
+        completed = QueueSelfActionObservers(collected.State, completed);
+        return RecordArmamentAttachmentTurnHistory(state, NormalizeTurnEffectMarkers(StampNewTriggerQueueTimes(state,
+            RecordUnitEventSourceFacts(state, RecordEnemyUnitTargets(state, RecordBattlefieldScoringActions(PrepareTriggerConfirmation(PublishPendingTriggers(completed))))))));
     }
 
     // MatchState uses a sorted set of turn markers when deserializing. Publish

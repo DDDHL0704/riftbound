@@ -53,7 +53,9 @@ public sealed class ContestInitiatorTests
     [Fact]
     public async Task ABattlefieldTakenEarlierInTheTurnGetsAnotherDuel()
     {
-        var game = new Driver(RadGearTestPosition.Put(Position(), "SECOND", Sergeant, "P1", "BASE"));
+        // CN 190.3.a.1: SECOND must enter a field P1 does not already control.
+        var state = CommonTriggerTimingTests.Change(Position(), "BF", field => field with { ControllerId = null });
+        var game = new Driver(RadGearTestPosition.Put(state, "SECOND", Sergeant, "P1", "BASE"));
         await Contest(game, "ALLY");
         await PassTheFocus(game);
         Assert.Equal("P1", game.State.CardObjects["OTHER"].ControllerId);
