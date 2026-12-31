@@ -388,7 +388,7 @@ internal static class RoomSeatJournalSqlAcceptance
         var registry = Registry();
         var session = await registry.GetOrCreateAsync(room, default);
         var original = await session.EnsurePlayerAsync(actor, default);
-        var rotated = await DisconnectDuring(token => session.ReconnectPlayerAsync(actor, original.ReconnectToken, token));
+        var rotated = await DisconnectDuring(room, token => session.ReconnectPlayerAsync(actor, original.ReconnectToken, token));
         Check(await players.HasReconnectTokenHashAsync(room, actor, ReconnectTokenHasher.Hash(rotated.ReconnectToken), default)
             && !await players.HasReconnectTokenHashAsync(room, actor, ReconnectTokenHasher.Hash(original.ReconnectToken), default),
             "Disconnected rotation did not replace the stored token.");
@@ -397,7 +397,7 @@ internal static class RoomSeatJournalSqlAcceptance
         (session, _) = await registry.ReconnectAsync(room, actor, rotated.ReconnectToken, default);
         await RejectOldToken(session);
 
-        var closed = await DisconnectDuring(token => registry.CloseUnfinishedRoomAsync(room,
+        var closed = await DisconnectDuring(room, token => registry.CloseUnfinishedRoomAsync(room,
             write => storage.DeleteUnfinishedAsync(room, null, write), token));
         Check(closed == DevelopmentMatchRemoval.Removed && await registry.FindAsync(room, default) is null
             && await Registry().IsClosedRoomAsync(room, default), "Disconnected closure left the room available.");
@@ -430,6 +430,93 @@ internal static class RoomSeatJournalSqlAcceptance
         exists.Parameters.AddWithValue("room", room);
         Check(await exists.ExecuteScalarAsync() is null, "A stale session recreated the removed room.");
 
+        await LoseCloseReceipt(commit: true);
+        await LoseCloseReceipt(commit: false);
+        await RetryAfterFailedConfirmation();
+
+        async Task RetryAfterFailedConfirmation()
+        {
+            var id = RoomIdentifiers.Canonicalize("room-retry-" + Guid.NewGuid().ToString("N"));
+            // Only the readback connection times out while the real delete waits on our row lock.
+            var settings = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("ConnectionStrings__Riftbound")!)
+                { Options = "-c lock_timeout=500ms" };
+            await using var reads = NpgsqlDataSource.Create(settings.ConnectionString);
+            var rooms = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), new PostgresMatchJournal(source),
+                new PostgresMatchRecoveryStore(reads), players);
+            var live = await rooms.GetOrCreateAsync(id, default);
+            await live.EnsurePlayerAsync(actor, default);
+            Task<bool>? deletion = null;
+            try
+            {
+                await DisconnectDuring(id, token => rooms.CloseUnfinishedRoomAsync(id, async write =>
+                {
+                    deletion = storage.DeleteUnfinishedAsync(id, null, write).AsTask();
+                    return await deletion.WaitAsync(write);
+                }, token), waitForTimeout: true);
+                throw new Exception("The initial confirmation should have timed out.");
+            }
+            catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.LockNotAvailable) { }
+
+            Check(await deletion! && ReferenceEquals(live, await rooms.FindAsync(id, default)),
+                "Expected an unconfirmed live session after the delete committed.");
+            var retry = await rooms.CloseUnfinishedRoomAsync(id, write => storage.DeleteUnfinishedAsync(id, null, write), default);
+            Check(retry == DevelopmentMatchRemoval.Removed && await rooms.FindAsync(id, default) is null,
+                "Admin retry must report removal so the hub can notify and unbind the room.");
+            try { await live.EnsurePlayerAsync("seat-b", default); throw new Exception("A stale session admitted a player."); }
+            catch (MatchSessionException error) when (error.Code == ErrorCodes.MatchNotFound) { }
+        }
+
+        async Task LoseCloseReceipt(bool commit)
+        {
+            var id = RoomIdentifiers.Canonicalize("room-receipt-" + Guid.NewGuid().ToString("N"));
+            var rooms = Registry();
+            var waiting = await rooms.GetOrCreateAsync(id, default);
+            var host = await waiting.EnsurePlayerAsync(actor, default);
+            DateTimeOffset? expected = null;
+            if (!commit)
+            {
+                // A reconnect makes a previously selected cleanup candidate stale.
+                expected = (await storage.FindRemovalCandidateAsync(id, default))!.UpdatedAt;
+                await waiting.ReconnectPlayerAsync(actor, host.ReconnectToken, default);
+            }
+
+            Task<bool>? deletion = null;
+            Task<(IMatchSession Session, PlayerSessionDto Player)>? join = null;
+            try
+            {
+                var result = await DisconnectDuring(id, token => rooms.CloseUnfinishedRoomAsync(id, async write =>
+                {
+                    // Lose the caller's wait, leaving the real PostgreSQL transaction to finish.
+                    deletion = storage.DeleteUnfinishedAsync(id, expected, write).AsTask();
+                    return await deletion.WaitAsync(write);
+                }, token), () =>
+                {
+                    join = rooms.JoinPlayerRoomAsync(id, "seat-b", default).AsTask();
+                    Check(!join.IsCompleted, "The second seat did not wait for closure confirmation.");
+                });
+                Check(commit && result == DevelopmentMatchRemoval.Removed, "Unexpected removal after losing the receipt.");
+            }
+            catch (OperationCanceledException) when (!commit) { }
+
+            Check(await deletion! == commit && await Registry().IsClosedRoomAsync(id, default) == commit,
+                "The actual deletion and durable closure disagree.");
+            if (!commit)
+            {
+                Check(ReferenceEquals((await join!).Session, waiting) && waiting.Players.Count == 2,
+                    "A rolled-back removal did not reopen the original waiting room.");
+                return;
+            }
+
+            try { await join!; throw new Exception("A queued join recreated the closed room."); }
+            catch (MatchSessionException error) when (error.Code == ErrorCodes.MatchNotFound) { }
+            try { await waiting.EnsurePlayerAsync("seat-b", default); throw new Exception("A stale reference admitted a player."); }
+            catch (MatchSessionException error) when (error.Code == ErrorCodes.MatchNotFound) { }
+            try { await waiting.ReconnectPlayerAsync(actor, host.ReconnectToken, default); throw new Exception("A stale host reconnected."); }
+            catch (MatchSessionException error) when (error.Code == ErrorCodes.MatchNotFound) { }
+            Check(await rooms.FindAsync(id, default) is null && await storage.FindRoomAsync(id, default) is null,
+                "A committed deletion left a live or stored match.");
+        }
+
         async Task RejectOldToken(IMatchSession live)
         {
             try
@@ -440,13 +527,14 @@ internal static class RoomSeatJournalSqlAcceptance
             catch (MatchSessionException error) when (error.Code == ErrorCodes.InvalidReconnectToken) { }
         }
 
-        async Task<T> DisconnectDuring<T>(Func<CancellationToken, ValueTask<T>> write)
+        async Task<T> DisconnectDuring<T>(string id, Func<CancellationToken, ValueTask<T>> write,
+            Action? duringConfirmation = null, bool waitForTimeout = false)
         {
             // Both writes lock this match. Cancel only once PostgreSQL confirms the transaction is waiting.
             await using var connection = await source.OpenConnectionAsync();
             await using var transaction = await connection.BeginTransactionAsync();
             await using var hold = new NpgsqlCommand("select 1 from matches where match_id = @room for update", connection, transaction);
-            hold.Parameters.AddWithValue("room", room);
+            hold.Parameters.AddWithValue("room", id);
             Check(await hold.ExecuteScalarAsync() is 1, "Missing room to lock.");
             using var disconnect = new CancellationTokenSource();
             var pending = write(disconnect.Token);
@@ -457,6 +545,23 @@ internal static class RoomSeatJournalSqlAcceptance
             while (await waiting.ExecuteScalarAsync(timeout.Token) is not true)
                 await Task.Delay(10, timeout.Token);
             disconnect.Cancel();
+            if (waitForTimeout)
+                while (!pending.IsCompleted) await Task.Delay(10, timeout.Token);
+            if (duringConfirmation is not null)
+            {
+                // The readback must wait on the delete, which is itself waiting for our row lock.
+                waiting.CommandText = """
+                    select exists (select from pg_locks l, unnest(pg_blocking_pids(l.pid)) blocker(pid)
+                        where not l.granted and l.locktype='advisory'
+                        and pg_backend_pid() = any(pg_blocking_pids(blocker.pid)))
+                    """;
+                while (await waiting.ExecuteScalarAsync(timeout.Token) is not true)
+                {
+                    Check(!pending.IsCompleted, "The caller stopped waiting before PostgreSQL confirmed the removal.");
+                    await Task.Delay(10, timeout.Token);
+                }
+                duringConfirmation();
+            }
             await transaction.RollbackAsync();
             return await pending;
         }
