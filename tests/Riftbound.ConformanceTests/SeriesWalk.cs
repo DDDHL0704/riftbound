@@ -36,7 +36,13 @@ public sealed partial class SeriesWalk(int seed)
     public Task PlayStandard(bool bestOfThree,
         Action<int, MatchState, string, GameCommand, ResolutionResult> onStep)
     {
-        format = "standard";
+        return ObserveGames("standard", bestOfThree, onStep);
+    }
+
+    internal Task ObserveGames(string kind, bool bestOfThree,
+        Action<int, MatchState, string, GameCommand, ResolutionResult> onStep)
+    {
+        format = kind;
         single = !bestOfThree;
         observe = onStep;
         return Play();

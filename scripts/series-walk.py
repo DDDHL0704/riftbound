@@ -8,7 +8,7 @@ import sys
 
 MODES = {'rules single': ['rules', 'single'], 'rules series': ['rules', 'series'],
          'rules sealed': ['rules', 'sealed'], 'rules draft': ['rules', 'draft'],
-         'battlefields': ['battlefields'], 'pairs': ['pairs']}
+         'battlefields': ['battlefields'], 'pairs': ['pairs'], 'prompts': ['prompts']}
 OUTPUT = Path('var/series-walk')
 
 
@@ -34,7 +34,7 @@ def summarize(mode, seeds, lines):
     seen, problems = set(), []
     for line in lines:
         tag, _, rest = line.strip().partition(' ')
-        if mode.startswith('rules ') and tag in ('DONE', 'STOP'):
+        if (mode.startswith('rules ') or mode == 'prompts') and tag in ('DONE', 'STOP'):
             row, end = json.JSONDecoder().raw_decode(rest)
             seed = row['seed']
             if row['failures']:
