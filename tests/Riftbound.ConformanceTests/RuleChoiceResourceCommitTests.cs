@@ -32,6 +32,7 @@ public sealed class RuleChoiceResourceCommitTests
         var request = Assert.IsType<RuleChoiceContinuation>(State().PendingRuleChoice).Request;
         Assert.Equal("INSTRUCTION_POWER_PAYMENT", request.Kind);
         const string rune = "P1-RUNE-RED-PARTIAL-PAYMENT-001";
+        var generation = State().CardObjects[rune].ObjectGeneration;
         await Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["RECYCLE_RUNE:" + rune]));
         var confirmation = journal.Entries[^1];
         var before = Frame(journal.Entries);
@@ -72,6 +73,8 @@ public sealed class RuleChoiceResourceCommitTests
         Assert.DoesNotContain(rune, before.AuthoritativeState.PlayerZones["P1"].Base);
         Assert.Contains(rune, before.AuthoritativeState.PlayerZones["P1"].RuneDeck);
         Assert.Single(confirmation.Events, value => value.Kind == "RUNE_RECYCLED");
+        Assert.Equal(generation + 1, before.AuthoritativeState.CardObjects[rune].ObjectGeneration);
+        Assert.Equal(generation + 1, surrendered.State.CardObjects[rune].ObjectGeneration);
         Assert.Equal(2, surrendered.State.RunePools["P1"].TotalPower);
         Assert.DoesNotContain(rune, surrendered.State.PlayerZones["P1"].Base);
         Assert.Contains(rune, surrendered.State.PlayerZones["P1"].RuneDeck);
@@ -125,6 +128,9 @@ public sealed class RuleChoiceResourceCommitTests
         Assert.DoesNotContain(rune, after.PlayerZones["P1"].Base);
         Assert.Contains(rune, after.PlayerZones["P1"].RuneDeck);
         Assert.Equal("RUNE_DECK", after.ObjectLocations[rune].Zone);
+        var generation = before.CardObjects[rune].ObjectGeneration;
+        Assert.Equal(generation + 1, after.CardObjects[rune].ObjectGeneration);
+        Assert.Equal(after.CardObjects[rune].ObjectGeneration, State().CardObjects[rune].ObjectGeneration);
         Assert.Single(step.GetProperty("events").EnumerateArray().ToArray(), value => value.GetProperty("kind").GetString() == "RUNE_RECYCLED");
         Assert.Equal(ledger.GetRawText(), Replay(pending, true).GetRawText());
         var frame = Frame(journal.Entries);
@@ -143,6 +149,13 @@ public sealed class RuleChoiceResourceCommitTests
                 scope = "Producer ledger only; consumer commit/surrender still requires the owning integration. No SQL/API/full claim.",
                 ruleInputs = RuleInputIdentity.Current }, Json));
         }
+
+        session = cold;
+        Assert.Contains(pending.Request.Options, o => o.Id == "SPEND_POWER:0");
+        await Act("P1", new PayCostCommand(pending.Request.Id, "RULE_REPLACEMENT", ["SPEND_POWER:0"]));
+        Assert.Null(State().PendingRuleChoice);
+        Assert.Equal(generation + 1, State().CardObjects[rune].ObjectGeneration);
+        Assert.Empty(await MatchActionLogReplayer.ValidateRecoveryFrameAsync(Frame(journal.Entries), new CoreRuleEngine(), default));
 
         JsonElement Replay(RuleChoiceContinuation continuation, bool expected)
         {

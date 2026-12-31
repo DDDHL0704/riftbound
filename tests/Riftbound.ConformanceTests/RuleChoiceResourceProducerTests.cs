@@ -54,6 +54,8 @@ public sealed class RuleChoiceResourceProducerTests
             Assert.Equal("RUNE_DECK", after.ObjectLocations[rune].Zone);
             Assert.True(before.CardObjects[rune].IsExhausted);
             Assert.False(after.CardObjects[rune].IsExhausted);
+            Assert.Equal(before.CardObjects[rune].ObjectGeneration + 1, after.CardObjects[rune].ObjectGeneration);
+            Assert.Equal(after.CardObjects[rune].ObjectGeneration, State().CardObjects[rune].ObjectGeneration);
             Assert.Equal(0, after.CardObjects["P2-BULLET-TIME-UNIT-001"].Damage);
             var events = step.GetProperty("events").EnumerateArray().ToArray();
             Assert.Equal(new[] { "RUNE_RECYCLED", "POWER_GAINED" }, events.Select(value => value.GetProperty("kind").GetString()));
