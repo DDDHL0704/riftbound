@@ -37,6 +37,11 @@ sealed partial class Walk(TestApi api, NpgsqlDataSource db, int seed, Cancellati
         Check((await a.Call<FriendReceiptDto>("RequestFriend", observer.Name)).Accepted
             && (await observer.Call<FriendReceiptDto>("RespondFriend", a.Name, true)).Accepted, "friendship");
         Page[] pair = [a, b];
+        if (api.Preflight)
+        {
+            await Preflight(pair);
+            return;
+        }
         if (!deadlines)
         {
             await Abandon(pair);
