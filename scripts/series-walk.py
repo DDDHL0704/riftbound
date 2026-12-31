@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-MODES = {'rules single': ['rules', 'single'], 'rules series': ['rules', 'series'],
+MODES = {'rules single': ['rules', 'single'], 'rules series': ['rules', 'series'], 'prompts': ['prompts'],
          'rules sealed': ['rules', 'sealed'], 'battlefields': ['battlefields'], 'pairs': ['pairs']}
 OUTPUT = Path('var/series-walk')
 
@@ -33,7 +33,7 @@ def summarize(mode, seeds, lines):
     seen, problems = set(), []
     for line in lines:
         tag, _, rest = line.strip().partition(' ')
-        if mode.startswith('rules ') and tag in ('DONE', 'STOP'):
+        if (mode.startswith('rules ') or mode == 'prompts') and tag in ('DONE', 'STOP'):
             row, end = json.JSONDecoder().raw_decode(rest)
             seed = row['seed']
             if row['failures']:

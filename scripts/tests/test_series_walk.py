@@ -29,6 +29,16 @@ class SeriesWalkTests(unittest.TestCase):
         self.assertIn('12 中断 InvalidOperationException', messages[0])
         self.assertIn('2/7 score', messages[1])
 
+    def test_prompt_mismatch_and_incomplete_series(self):
+        self.assertEqual(['prompts'], walk.MODES['prompts'])
+        messages = walk.summarize('prompts', range(1, 4), [
+            'DONE {"seed":1,"failures":{},"examples":[]}',
+            'STOP {"seed":2,"failures":{},"examples":[]} InvalidOperationException',
+            'DONE {"seed":3,"failures":{"missing":1},"examples":["1/3 missing MOVE_UNIT"]}'])
+        self.assertEqual(2, len(messages))
+        self.assertIn('2 中断', messages[0])
+        self.assertIn('1/3 missing MOVE_UNIT', messages[1])
+
     def test_pairs_and_battlefields(self):
         pairs = walk.summarize('pairs', range(1, 3), [
             'DIFF 1 88 alice/MOVE_UNIT mirror field', 'PAIR 2 standard 55 0 {}', 'PAIR 1 sealed 120 1 {}'])

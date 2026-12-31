@@ -26,6 +26,38 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
     };
 
     [Fact]
+    public async Task ProbeFollowsThePowerAllocationBackToTheSameMenuWithoutSpending()
+    {
+        var s = Put(Create(), "SPELL", "OGN·268/298", "P1", "HAND");
+        s = Put(s, "DRAGON", "OGN·142/298", "P2", "BATTLEFIELD", "OTHER");
+        var wallet = new RunePool(1, 1, new Dictionary<string, int> { ["blue"] = 1, ["red"] = 1 });
+        var game = new Driver(s with { RunePools = new Dictionary<string, RunePool>(s.RunePools) { ["P1"] = wallet } });
+        var play = new PlayCardCommand("SPELL", "OGN·268/298", ["OTHER"]);
+        var opened = await game.TryAct("P1", play);
+        Assert.True(opened.Accepted, opened.ErrorMessage);
+        var hash = MatchStateHasher.Hash(game.State);
+        var audit = new Walk(1);
+        audit.Follow(opened, play);
+        Assert.True(audit.Passed, audit.Report());
+        using var report = JsonDocument.Parse(audit.Report());
+        Assert.True(report.RootElement.GetProperty("counts").GetProperty("cancel").GetInt32() > 0);
+        Assert.Equal(hash, MatchStateHasher.Hash(game.State));
+
+        for (int n = 0; n < 4 && game.State.PendingRuleChoice == null; n++)
+            await game.Act(game.State.PriorityPlayerId!, new PassPriorityCommand());
+        var menu = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        await game.Act("P1", new PayCostCommand(menu.Id, CoreRuleEngine.RuleChoiceWindow, ["SPEND_POWER:ALLOCATE"]));
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id,
+            CoreRuleEngine.RuleChoiceWindow, ["CANCEL_INSTRUCTION_POWER_ALLOCATION"]));
+        var returned = game.State.PendingRuleChoice!.Request;
+        Assert.Equal(menu.Options.Select(c => c.Id), returned.Options.Select(c => c.Id));
+        Assert.Equal(3, game.State.RunePools["P1"].TotalPower);
+        await game.Act("P1", new PayCostCommand(returned.Id, CoreRuleEngine.RuleChoiceWindow, ["SPEND_POWER:1"]));
+        Assert.Equal(2, game.State.RunePools["P1"].TotalPower);
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task CheckEachOfferedCommandAndSearchForMissingChoices()
     {
         var filter = Environment.GetEnvironmentVariable("RIFT_AUDIT");
