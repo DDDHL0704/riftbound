@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
+using Riftbound.ConformanceTests;
 using Riftbound.Engine;
 
 // Independent observer. Consume accepted states and events only, never legality,
@@ -49,6 +50,8 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
         after = result.State.LastCompletedSeriesGame is { } end && end.GameNumber == game ? end.State : result.State;
         events = result.Events;
         context = $"{game}/{steps}/{command.CmdType} t{after.TurnNumber}";
+        var leaks = PrivateObjectIdAudit.Leaks(game, result).ToArray();
+        Check("privateId", leaks.Length == 0, string.Join(", ", leaks.Distinct()));
         if (command is DraftPickCommand pick)
         {
             Check("draft", pick.PickNumber == (steps + 1) / 2 && result.Accepted);

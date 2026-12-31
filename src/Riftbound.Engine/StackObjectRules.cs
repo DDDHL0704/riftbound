@@ -24,6 +24,14 @@ internal static class StackObjectRules
     internal static string TriggerId(string kind, long tick, object occurrence)
         => $"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}";
 
+    // 无效化后仍可能在结算洞察。此时目标是原法术的链号，编号权限随法术本体换区。
+    internal static string ReferencedCardId(MatchState state, string id)
+    {
+        if (ActivationTick(id) is null || state.CardObjects.ContainsKey(id)) return id;
+        var source = id[(id.IndexOf('-', "STACK-".Length) + 1)..];
+        return state.CardObjects.ContainsKey(source) ? source : id;
+    }
+
     internal static long? ActivationTick(StackItemState item)
         => ActivationTick(item.StackItemId);
 

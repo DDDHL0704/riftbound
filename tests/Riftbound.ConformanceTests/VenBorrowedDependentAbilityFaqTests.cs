@@ -163,7 +163,11 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
         Assert.False(game.State.CardObjects["GEAR2"].IsExhausted);
         var resolved = game.Events().Last(e => e.Event.Kind == "STACK_ITEM_RESOLVED"
             && Equals(e.Event.Payload.GetValueOrDefault("effectKind"), "BORROWED_EXHAUST_ACTIVATION"));
-        Assert.Equal(leave ? "HIDDEN" : "HOST", resolved.Event.Payload.GetValueOrDefault("sourceObjectId"));
+        foreach (var viewer in new string?[] { "P1", "P2", null })
+        {
+            var seen = Assert.Single(GameEventObjectRefProjector.ProjectEvents([resolved.Event], game.State, viewer));
+            Assert.Equal(leave && viewer != "P1" ? "HIDDEN" : "HOST", seen.Payload["sourceObjectId"]);
+        }
         await game.Replay();
     }
 

@@ -2678,7 +2678,9 @@ public sealed partial class GameHubJoinTests
         var acceptedEvents = EventsFor(acceptedClients);
         var acceptedRecycleEvent = Assert.Single(acceptedEvents, gameEvent => string.Equals(gameEvent.Kind, "RUNE_RECYCLED", StringComparison.Ordinal));
         var acceptedPowerEvent = Assert.Single(acceptedEvents, gameEvent => string.Equals(gameEvent.Kind, "POWER_GAINED", StringComparison.Ordinal));
-        Assert.Equal(runeSourceId, acceptedRecycleEvent.Payload["sourceObjectId"]);
+        Assert.Equal("HIDDEN", acceptedRecycleEvent.Payload["sourceObjectId"]);
+        Assert.Equal("HIDDEN", acceptedPowerEvent.Payload["sourceObjectId"]);
+        Assert.DoesNotContain(runeSourceId, JsonSerializer.Serialize(acceptedEvents));
         Assert.Equal(activePlayerId, acceptedPowerEvent.Payload["playerId"]);
         Assert.Equal(2, acceptedClients.GroupClient.Snapshots.Count);
         Assert.Equal(2, acceptedClients.GroupClient.Prompts.Count);
@@ -5264,7 +5266,7 @@ public sealed partial class GameHubJoinTests
         Assert.Contains(playEvents, gameEvent => string.Equals(gameEvent.Kind, "RUNE_RECYCLED", StringComparison.Ordinal));
         var costEvent = Assert.Single(playEvents, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
         Assert.Equal(0, costEvent.Payload["power"]);
-        Assert.Equal([paymentResourceAction], Assert.IsType<string[]>(costEvent.Payload["paymentResourceActions"]));
+        Assert.Equal(["RECYCLE_RUNE:HIDDEN"], Assert.IsType<object?[]>(costEvent.Payload["paymentResourceActions"]));
         var paymentClients = await ResolveBulletInstructionThroughHub(roomId, registry, "SPEND_POWER:red:2");
         var snapshot = SnapshotFor(paymentClients, "P1");
         Assert.Empty(snapshot.Stack);
@@ -5347,8 +5349,8 @@ public sealed partial class GameHubJoinTests
         var costEvent = Assert.Single(playEvents, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
         Assert.Equal(0, costEvent.Payload["power"]);
         Assert.Equal(
-            [firstPaymentResourceAction, secondPaymentResourceAction],
-            Assert.IsType<string[]>(costEvent.Payload["paymentResourceActions"]));
+            ["RECYCLE_RUNE:HIDDEN", "RECYCLE_RUNE:HIDDEN"],
+            Assert.IsType<object?[]>(costEvent.Payload["paymentResourceActions"]));
         var paymentClients = await ResolveBulletInstructionThroughHub(roomId, registry, "SPEND_POWER:red:2");
         var snapshot = SnapshotFor(paymentClients, "P1");
         Assert.Empty(snapshot.Stack);
@@ -5436,7 +5438,7 @@ public sealed partial class GameHubJoinTests
         Assert.Empty(playClients.CallerClient.Errors);
         var playEvents = EventsFor(playClients);
         var costEvent = Assert.Single(playEvents, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
-        Assert.Equal([redPaymentResourceAction], Assert.IsType<string[]>(costEvent.Payload["paymentResourceActions"]));
+        Assert.Equal(["RECYCLE_RUNE:HIDDEN"], Assert.IsType<object?[]>(costEvent.Payload["paymentResourceActions"]));
         var paymentClients = await ResolveBulletInstructionThroughHub(roomId, registry, "SPEND_POWER:red:2");
         var snapshot = SnapshotFor(paymentClients, "P1");
         Assert.Empty(snapshot.Stack);
@@ -5515,7 +5517,7 @@ public sealed partial class GameHubJoinTests
         var costEvent = Assert.Single(playEvents, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
         Assert.Equal(0, costEvent.Payload["power"]);
         Assert.Empty(Assert.IsType<string[]>(costEvent.Payload["optionalCosts"]));
-        Assert.Equal([bluePaymentResourceAction], Assert.IsType<string[]>(costEvent.Payload["paymentResourceActions"]));
+        Assert.Equal(["RECYCLE_RUNE:HIDDEN"], Assert.IsType<object?[]>(costEvent.Payload["paymentResourceActions"]));
         var paymentClients = await ResolveBulletInstructionThroughHub(roomId, registry, "SPEND_POWER:2");
         var snapshot = SnapshotFor(paymentClients, "P1");
         Assert.Empty(snapshot.Stack);
@@ -5597,7 +5599,7 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(5, costEvent.Payload["mana"]);
         Assert.Equal(2, costEvent.Payload["power"]);
         Assert.Equal([HasteOptionalCostNames.HasteReady], Assert.IsType<string[]>(costEvent.Payload["optionalCosts"]));
-        Assert.Equal([paymentResourceAction], Assert.IsType<string[]>(costEvent.Payload["paymentResourceActions"]));
+        Assert.Equal(["RECYCLE_RUNE:HIDDEN"], Assert.IsType<object?[]>(costEvent.Payload["paymentResourceActions"]));
         var playSnapshot = SnapshotFor(playClients, "P1");
         Assert.Empty(playSnapshot.Stack);
         var resolveEvents = playEvents;
@@ -5699,7 +5701,7 @@ public sealed partial class GameHubJoinTests
         var playEvents = EventsFor(playClients);
         var costEvent = Assert.Single(playEvents, gameEvent => string.Equals(gameEvent.Kind, "COST_PAID", StringComparison.Ordinal));
         Assert.Equal([HasteOptionalCostNames.HasteReady], Assert.IsType<string[]>(costEvent.Payload["optionalCosts"]));
-        Assert.Equal([purplePaymentResourceAction], Assert.IsType<string[]>(costEvent.Payload["paymentResourceActions"]));
+        Assert.Equal(["RECYCLE_RUNE:HIDDEN"], Assert.IsType<object?[]>(costEvent.Payload["paymentResourceActions"]));
         var playSnapshot = SnapshotFor(playClients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(playSnapshot.Players["P1"]);
         var p1Zones = Assert.IsType<Dictionary<string, object?>>(p1["zones"]);
@@ -6673,7 +6675,7 @@ public sealed partial class GameHubJoinTests
         var paymentId = Assert.IsType<string>(costEvent.Payload["paymentId"]);
         Assert.StartsWith("ASSEMBLE_EQUIPMENT:", paymentId, StringComparison.Ordinal);
         Assert.Equal(paymentId, Assert.IsType<string>(recycleEvent.Payload["paymentId"]));
-        Assert.Equal([paymentResourceAction], Assert.IsType<string[]>(costEvent.Payload["paymentResourceActions"]));
+        Assert.Equal(["RECYCLE_RUNE:HIDDEN"], Assert.IsType<object?[]>(costEvent.Payload["paymentResourceActions"]));
 
         var snapshot = SnapshotFor(completed.Clients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(snapshot.Players["P1"]);
@@ -6757,8 +6759,8 @@ public sealed partial class GameHubJoinTests
         var acceptedPaymentId = Assert.IsType<string>(acceptedCostEvent.Payload["paymentId"]);
         Assert.StartsWith("ASSEMBLE_EQUIPMENT:", acceptedPaymentId, StringComparison.Ordinal);
         Assert.Equal(acceptedPaymentId, Assert.IsType<string>(acceptedRecycleEvent.Payload["paymentId"]));
-        var acceptedPaymentResourceActions = Assert.IsType<string[]>(acceptedCostEvent.Payload["paymentResourceActions"]);
-        Assert.Equal([paymentResourceAction], acceptedPaymentResourceActions);
+        var acceptedPaymentResourceActions = Assert.IsType<object?[]>(acceptedCostEvent.Payload["paymentResourceActions"]);
+        Assert.Equal(["RECYCLE_RUNE:HIDDEN"], acceptedPaymentResourceActions);
         var acceptedAttachEvent = Assert.Single(acceptedEvents, gameEvent => string.Equals(gameEvent.Kind, "STACK_ITEM_ADDED", StringComparison.Ordinal));
         Assert.Equal(equipmentObjectId, acceptedAttachEvent.Payload["sourceObjectId"]);
         Assert.Equal(new[]{targetObjectId}, Assert.IsType<string[]>(acceptedAttachEvent.Payload["targetObjectIds"]));

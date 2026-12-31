@@ -853,6 +853,7 @@ public sealed partial record ResolutionResult
             return false;
         }
 
+        objectId = StackObjectRules.ReferencedCardId(state, objectId);
         if (CoreRuleEngine.CanViewObservedDeckCard(state,objectId,viewerPlayerId) || CoreRuleEngine.IsPubliclyRevealedHandCard(state, objectId) || CoreRuleEngine.IsPubliclyRevealedDeckCard(state, objectId)) return false;
         if (IsHiddenBattlefieldStandbyForViewer(state, objectId, viewerPlayerId))
         {

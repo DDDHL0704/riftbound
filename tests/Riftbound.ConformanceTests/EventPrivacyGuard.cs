@@ -14,19 +14,10 @@ internal static class EventPrivacyGuard
             if (entry.Events.Count == 0) continue;
             var state = RoomMatchSeries.EventState(entry.AuthoritativeState);
             var recovered = JsonSerializer.Deserialize<GameEvent[]>(JsonSerializer.Serialize(entry.Events))!;
-            var publicRunes = entry.Events.Where(e => e.Kind == "RUNE_RECYCLED")
-                .Select(e => e.Payload.GetValueOrDefault("sourceObjectId") as string)
-                .Concat(entry.Events.Where(e => e.Kind == "CARDS_RECYCLED"
-                    && Equals(e.Payload.GetValueOrDefault("sourceZone"), "BASE")
-                    && Equals(e.Payload.GetValueOrDefault("destinationZone"), "RUNE_DECK"))
-                    .SelectMany(e => e.Payload.GetValueOrDefault("cardIds") as IEnumerable<string> ?? []))
-                .ToHashSet(StringComparer.Ordinal);
-
             foreach (var viewer in state.Seats.Keys)
             {
                 Assert.True(entry.Snapshots.TryGetValue(viewer, out var snapshot));
                 var visible = VisibleObjects(snapshot!);
-                visible.UnionWith(publicRunes.OfType<string>());
                 var live = GameEventObjectRefProjector.ProjectEvents(entry.Events, state, viewer);
                 var cold = GameEventObjectRefProjector.ProjectEvents(recovered, state, viewer);
                 Assert.Equal(JsonSerializer.Serialize(live), JsonSerializer.Serialize(cold));

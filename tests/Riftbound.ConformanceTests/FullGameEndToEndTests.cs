@@ -25937,10 +25937,10 @@ public sealed partial class FullGameEndToEndTests
                             : item.SourceObjectId;
                         Assert.Equal(expectedDistributionSource, distribution.Source.ObjectId);
                         var capturedSource = row["damageDistribution"]?["source"];
-                        Assert.Equal(distribution.Source.ObjectId, capturedSource?["objectId"]?.GetValue<string>());
-                        Assert.Equal(distribution.Source.Generation, capturedSource?["generation"]?.GetValue<long>());
+                        var visibleSource = distribution.CardNo == "RAD·006/167" ? expectedDistributionSource : row["sourceObjectId"]?.GetValue<string>();
+                        Assert.Equal(visibleSource, capturedSource?["objectId"]?.GetValue<string>());
+                        Assert.Equal(visibleSource == "HIDDEN" ? -1 : distribution.Source.Generation, capturedSource?["generation"]?.GetValue<long>());
                         Assert.Equal(distribution.CardNo, row["damageDistribution"]?["cardNo"]?.GetValue<string>());
-                        capturedSource!["objectId"] = "CHECKED_CAPTURED_ABILITY_SOURCE";
                     }
                     if (item.FieldContext is null) row["sourceObjectId"] = "CHECKED_CAPTURED_ABILITY_SOURCE";
                 }
