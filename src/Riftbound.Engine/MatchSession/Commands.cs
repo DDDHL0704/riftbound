@@ -318,7 +318,7 @@ public sealed partial class MatchSession
         {
             PromptId = ActionPromptBuilder.PromptIdFor(asked, playerId, conceding ? [] : prompts[0].Actions),
             SnapshotTick = asked.Tick
-        }, rewindFrame is { } frame ? frame with { State = asked } : null);
+        }, rewindFrame is { } frame ? (frame with { State = asked }).Summary : null);
         return promptId == earlier.PromptId || conceding && promptId!.StartsWith(earlier.PromptId!, StringComparison.Ordinal)
             ? [earlier with { PromptId = promptId }] : prompts;
     }
@@ -353,7 +353,7 @@ public sealed partial class MatchSession
             && unprojectedPrompts.TryGetValue(playerId, out var cachedPrompt)
                 ? cachedPrompt
                 : ResolutionResult.BuildPrompts(state)[playerId];
-        var currentPrompt = ProjectRewindPrompt(unprojectedPrompt, frame);
+        var currentPrompt = ProjectRewindPrompt(unprojectedPrompt, frame?.Summary);
         if (!IsOrdinaryMainOpenPromptState(state, playerId))
         {
             return [currentPrompt];
@@ -381,7 +381,7 @@ public sealed partial class MatchSession
                 ImplementedMainOpenActions(state, playerId, mainOpenReason));
         }
 
-        implementedPrompt = ProjectRewindPrompt(implementedPrompt, frame);
+        implementedPrompt = ProjectRewindPrompt(implementedPrompt, frame?.Summary);
         return string.Equals(currentPrompt.PromptId, implementedPrompt.PromptId, StringComparison.Ordinal)
             ? [currentPrompt]
             : [currentPrompt, implementedPrompt];
