@@ -816,7 +816,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.Hold.cs",
           "contains": [
             "case \"CHANNEL_ALL\": case \"CHANNEL_OPTIONAL\": case UnitHeldRuneKind:",
-            "context.Kind == \"CHANNEL_ALL\" ? state.Seats.Keys.Order().ToArray()"
+            "context.Kind == \"CHANNEL_ALL\" ? ControllerAndOtherPlayerIds(state, state.TurnPlayerId)"
           ]
         }
       ],

@@ -4,7 +4,7 @@ import { clamp, rand, times, type Box, type Scene } from "../kit";
 import type { Effect, Layer, Rgb } from "../layer";
 import type { Remains } from "../remains";
 import { HEAD } from "../shaders";
-import { Bless, flare, gentle } from "./landing";
+import { Bless, dimmed, flare, gentle } from "./landing";
 import type { Magic, Struck } from "./magic";
 import { gathers, Thrown, type Flying } from "./thrown";
 
@@ -82,8 +82,8 @@ const leaf = (): Rgb => LEAVES[Math.floor(Math.random() * LEAVES.length)];
 
 /** A whirl of leaves that gathers and is let go as a gust. */
 class Gust extends Thrown {
-  constructor(scene: Scene, from: Box) {
-    super(scene, from, FLIGHT);
+  constructor(scene: Scene, from: Box, slight?: boolean) {
+    super(scene, from, FLIGHT, slight);
   }
 
   protected show(layer: Layer, flight: Flying) {
@@ -131,9 +131,9 @@ class Gale implements Effect {
     private struck: Struck,
   ) {
     this.begun = layer.now;
-    const { at, dx, dy, deed, share } = struck;
+    const { at, dx, dy, deed, share, size } = struck;
     this.way = dx || dy ? Math.atan2(dy, dx) : -0.5;
-    const k = at.w / 100;
+    const k = (at.w * size) / 100;
     times(Math.round((deed === "move" ? 34 : 52) * share), (i) => {
       const a = rand(0, Math.PI * 2);
       const speed = rand(120, 620) * k;
@@ -149,8 +149,9 @@ class Gale implements Effect {
 
   frame(now: number, layer: Layer) {
     const t = now - this.begun;
-    const { at, from, deed, share } = this.struck;
-    const { x, y, w } = at;
+    const { at, from, deed, share, size } = this.struck;
+    const { x, y } = at;
+    const w = at.w * size;
     flare(layer, at, GREEN, 0.18 * share * Math.exp(-t * 5));
     if (deed !== "move" && t < 0.3) gust(layer, from, at, w * 0.3, 1 + t * 3, 1);
     if (t < 0.75) layer.draw("whirl", x, y, [w * 1.7, w * 1.7], { uColor: GREEN, uReach: w * 1.7, uOpen: clamp(0.3 + t * 3), uPower: 1.1 * (1 - clamp(t / 0.75)), uFlat: 1, uSeed: this.seed });
@@ -168,7 +169,7 @@ class Breeze extends Bless {
   protected more(layer: Layer, t: number, age: number) {
     super.more(layer, t, age);
     const { at, half } = this;
-    layer.draw("whirl", at.x, at.y + half[1] * (0.7 - age * 1.3), [half[0] * 2.1, half[0] * 1.1], { uColor: GREEN, uReach: half[0] * 2.1, uOpen: 0.95, uPower: 0.75 * Math.sin(age * Math.PI), uFlat: 2.4, uSeed: 0.3 });
+    layer.draw("whirl", at.x, at.y + half[1] * (0.7 - age * 1.3), [half[0] * 2.1, half[0] * 1.1], { uColor: this.color, uReach: half[0] * 2.1, uOpen: 0.95, uPower: 0.75 * Math.sin(age * Math.PI), uFlat: 2.4, uSeed: 0.3 });
   }
 }
 
@@ -195,8 +196,8 @@ const gale = (scene: Scene, struck: Struck) => new Gale(scene, struck);
 export const WIND: Magic = {
   flight: FLIGHT,
   jolt: 4,
-  gather: (scene, from) => new Gust(scene, from),
+  gather: (scene, from, slight) => new Gust(scene, from, slight),
   spend: (scene, card) => scatter(scene, card, null, 0, 0.5),
-  strike: { ...gentle(GREEN, "leaf", leaf), harm: gale, banish: gale, move: gale, help: (scene, { at }) => new Breeze(scene, at, GREEN, "leaf", leaf) },
+  strike: { ...gentle(GREEN, "leaf", leaf), harm: gale, banish: gale, move: gale, help: (scene, struck) => new Breeze(scene, struck.at, dimmed(GREEN, struck), "leaf", leaf) },
   slay: (scene, card, { from, wait, over }) => scatter(scene, card, from, wait, 0.85, over),
 };

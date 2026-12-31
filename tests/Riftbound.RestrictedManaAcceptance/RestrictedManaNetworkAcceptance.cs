@@ -108,8 +108,12 @@ internal static class RestrictedManaNetworkAcceptance
                 var unitRaw = Raw(actor, unit); var tick = prompts[actor].SnapshotTick;
                 var refusal = await audit.Reject(actor, actor, ErrorCodes.PromptExpired, () => connections[actor].InvokeAsync<CommandReceiptDto>("SubmitIntent", room, actor, "restricted-unit-rejected", unitRaw, token), token);
                 Check(!refusal.Accepted && refusal.ErrorCode == ErrorCodes.PromptExpired && refusal.ServerTick == tick, "The server must reject the unoffered unit command without spending restricted mana.");
-                var duplicate = await audit.WithoutWrites("duplicate-" + prompts[actor].SnapshotTick, () => audit.Reject(actor, actor, ErrorCodes.PromptExpired, () => connections[actor].InvokeAsync<CommandReceiptDto>("SubmitIntent", room, actor, "restricted-unit-rejected", unitRaw, token), token));
-                Check(!duplicate.Accepted && duplicate.ServerTick == tick, "A rejected unit intent must retain its original cached receipt.");
+                // A retry returns the original receipt. The observer rejects any second Error push.
+                var duplicate = await audit.WithoutWrites("duplicate-" + tick, () =>
+                    connections[actor].InvokeAsync<CommandReceiptDto>("SubmitIntent", room, actor, "restricted-unit-rejected", unitRaw, token));
+                audit.Healthy();
+                Check(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(refusal), JsonSerializer.SerializeToNode(duplicate)),
+                    "A rejected unit intent must retain its complete original cached receipt.");
                 Check(PoolAmount(actor, "spellOnlyMana") == 2 && PoolAmount(peer, "spellOnlyMana") == 2, "Both genuine balances must remain positive before turn end.");
                 await Save(folder, "network-before-clear.json", new { snapshots, prompts, quote, denied, refusal, duplicate });
                 // Keep the same live authenticated sessions across rejection and the legal EndTurn.

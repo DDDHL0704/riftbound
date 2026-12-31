@@ -77,8 +77,16 @@ public sealed class VenSacrificeEquipmentTests
         await Reject(poor, "P1", new PlayCardCommand("UNIT", "VEN·067", []));
     }
 
-    private static MatchState Position() => HandDiscardObserverTests.Put(VenUnitEntryBasicTests.Position("VEN·067"),
-        "EXTRA", "UNL-085/219", "P1", "BASE");
+    private static MatchState Position()
+    {
+        // Neither field has a guard. An artificial Hold here would trigger the
+        // Map on the opponent's turn, before the sacrifice being tested.
+        var state = HandDiscardObserverTests.Put(VenUnitEntryBasicTests.Position("VEN·067"),
+            "EXTRA", "UNL-085/219", "P1", "BASE");
+        foreach (var id in new[] { "BF", "OTHER" })
+            state = CommonTriggerTimingTests.Change(state, id, field => field with { ControllerId = null });
+        return state;
+    }
     private static async Task Reject(MatchState state, string player, GameCommand command)
     {
         var result = await new CoreRuleEngine().ResolveAsync(state, new("bad-sacrifice-equipment", player, command.CmdType), command, default);

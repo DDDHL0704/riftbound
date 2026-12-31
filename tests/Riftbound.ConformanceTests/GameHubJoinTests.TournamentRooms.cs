@@ -568,6 +568,54 @@ public sealed partial class GameHubJoinTests
         Assert.Equal(state.Entries.Single(entry => entry.Handle == winner).Id, result.Decision.WinnerEntryId);
     }
 
+    private static async Task<string> StartTournamentSeriesGame(TournamentRoomRun run,
+        Dictionary<string, GameHub> hubs, int game)
+    {
+        var roomId = run.Session.RoomId;
+        var players = run.Session.Players;
+        var chooser = run.Session.SnapshotFor(players[0]).Series!.PlayOrderChooserPlayerId!;
+        Assert.True((await hubs[chooser].SubmitIntent(roomId, chooser, $"order-{game}",
+            CityRaw(new ChoosePlayOrderCommand(true)))).Accepted);
+        foreach (var player in players)
+            Assert.True((await hubs[player].SubmitIntent(roomId, player, $"field-{game}",
+                CityRaw(new ChooseSeriesBattlefieldCommand(run.Deck.Battlefields[game - 1])))).Accepted);
+        foreach (var player in players)
+            Assert.True((await hubs[player].Ready(roomId, player, $"ready-{game}")).Accepted);
+        return chooser;
+    }
+
+    [Fact]
+    public async Task TournamentDetailsShowTheEarlierPreparationDeadlineBetweenGames()
+    {
+        var clock = new TournamentTestClock();
+        var run = await CreateTournamentRoom(true, new TournamentRoomJournal(), clock);
+        var tournament = new TournamentHubRun(run, run.Registry, new InMemoryMatchResultStore(), clock);
+        await tournament.Service.SweepAsync(default);
+        var hubs = await JoinTournamentPlayers(run, tournament);
+        var player = run.Session.Players[0];
+        var hub = hubs[player];
+        await StartTournamentSeriesGame(run, hubs, 1);
+        Assert.True((await hub.SubmitIntent(run.Session.RoomId, player, "surrender-1",
+            CityRaw(new SurrenderCommand()))).Accepted);
+        await tournament.Service.SweepAsync(default);
+
+        // Leave with one minute to prepare and two minutes to reconnect.
+        var preparation = clock.GetUtcNow().AddMinutes(10);
+        clock.Advance(TimeSpan.FromMinutes(9));
+        await hub.LeaveRoom();
+        var pending = (await hub.GetTournament(run.TournamentId))!.MyMatch!;
+        Assert.False(pending.HasStarted);
+        Assert.Equal(preparation, pending.PreparationDeadline);
+        Assert.Equal(clock.GetUtcNow().AddMinutes(2), pending.DisconnectDeadline);
+        Assert.True(pending.PreparationDeadline < pending.DisconnectDeadline);
+
+        Assert.NotNull(await hub.JoinTournamentMatch(await Target(hub, run.TournamentId)));
+        await StartTournamentSeriesGame(run, hubs, 2);
+        var playing = (await hub.GetTournament(run.TournamentId))!.MyMatch!;
+        Assert.True(playing.HasStarted);
+        Assert.Null(playing.DisconnectDeadline);
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
@@ -586,14 +634,7 @@ public sealed partial class GameHubJoinTests
         var players = run.Session.Players;
         for (var game = 1; game < nextGame; game++)
         {
-            var chooser = run.Session.SnapshotFor(players[0]).Series!.PlayOrderChooserPlayerId!;
-            Assert.True((await hubs[chooser].SubmitIntent(roomId, chooser, $"order-{game}",
-                CityRaw(new ChoosePlayOrderCommand(true)))).Accepted);
-            foreach (var player in players)
-                Assert.True((await hubs[player].SubmitIntent(roomId, player, $"field-{game}",
-                    CityRaw(new ChooseSeriesBattlefieldCommand(run.Deck.Battlefields[game - 1])))).Accepted);
-            foreach (var player in players)
-                Assert.True((await hubs[player].Ready(roomId, player, $"ready-{game}")).Accepted);
+            var chooser = await StartTournamentSeriesGame(run, hubs, game);
             if (nextGame == 2)
             {
                 // Spend power on turn one, the same turn number as the unopened game after surrender.
@@ -619,7 +660,7 @@ public sealed partial class GameHubJoinTests
             var surrender = new SurrenderCommand();
             // Commit the game result before the background service can update the room timer.
             Assert.True((await run.Session.SubmitAsync(loser, $"surrender-{game}", surrender, CityRaw(surrender), default)).Accepted);
-            Assert.True((await hubs[loser].GetTournament(run.TournamentId))!.MyMatch!.HasStarted);
+            Assert.False((await hubs[loser].GetTournament(run.TournamentId))!.MyMatch!.HasStarted);
         }
 
         var due = clock.GetUtcNow() + TimeSpan.FromMinutes(10);

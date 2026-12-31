@@ -86,8 +86,9 @@ export class Pillar implements Effect {
     private place: () => Field,
     mine: boolean,
     private crossed: () => void,
+    wait: number,
   ) {
-    this.begun = scene.layer.now;
+    this.begun = scene.layer.now + wait;
     this.color = mine ? SIDE.me : SIDE.opp;
     this.field = place();
     this.last = -this.reach;
@@ -103,6 +104,7 @@ export class Pillar implements Effect {
 
   frame(now: number) {
     const t = now - this.begun;
+    if (t < 0) return true;
     this.field = this.place();
     const { x, y, half, card } = this.field;
     const { layer, camera } = this.scene;

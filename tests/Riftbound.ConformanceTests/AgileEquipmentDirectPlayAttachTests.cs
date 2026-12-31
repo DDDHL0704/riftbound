@@ -210,6 +210,38 @@ public sealed class AgileEquipmentDirectPlayAttachTests
         Assert.Equal("AGILE_DIRECT_PLAY_ATTACH", attachedEvent.Payload["reason"]);
     }
 
+    // CN 310.4, 347.1.b, 359.2.d, 819.1.d. The gear enters immediately,
+    // but the attach trigger must stay in the duel through both passes.
+    [Fact]
+    public async Task AgilePlayKeepsTheDuelClosedUntilAttachmentResolves()
+    {
+        const string armor = "SFD·064/221";
+        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "ENEMY", "OGN·219/298", "P2", "BATTLEFIELD", "OTHER");
+        var game = new VenBasicFlowSpellTests.Driver(RadGearTestPosition.Put(state, "ARMOR", armor, "P2", "HAND"));
+        await game.Act("P1", new MoveUnitCommand("ALLY", "BASE", "BATTLEFIELD:OTHER", []));
+        Assert.Equal("P1", game.State.FocusPlayerId);
+        await game.Act("P1", new PassFocusCommand());
+        Assert.Equal("P2", game.State.FocusPlayerId);
+
+        await game.Act("P2", new PlayCardCommand("ARMOR", armor, []));
+        Assert.Equal(TimingStates.SpellDuelClosed, game.State.TimingState);
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P2", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, ["ENEMY"]));
+        Assert.Equal(TimingStates.SpellDuelClosed, game.State.TimingState);
+        Assert.Equal("P2", game.State.PriorityPlayerId);
+        await game.Act("P2", new PassPriorityCommand());
+        Assert.Equal(TimingStates.SpellDuelClosed, game.State.TimingState);
+        Assert.Equal("P1", game.State.PriorityPlayerId);
+        Assert.Null(game.State.CardObjects["ARMOR"].AttachedToObjectId);
+        await game.ColdCheckpoint();
+
+        await game.Act("P1", new PassPriorityCommand());
+        Assert.Equal("ENEMY", game.State.CardObjects["ARMOR"].AttachedToObjectId);
+        Assert.Equal(TimingStates.SpellDuelOpen, game.State.TimingState);
+        Assert.Equal("P1", game.State.FocusPlayerId);
+        await game.Replay();
+    }
+
     [Fact]
     public async Task AgileEquipmentEntersBeforeItsUndeclaredAttachmentTargetIsChosen()
     {

@@ -126,12 +126,16 @@ public sealed partial class CoreRuleEngine
             var remade = result.Events.Any(ev => ev.Kind == "SPELL_CHOICES_REMADE"
                 && Equals(ev.Payload.GetValueOrDefault("stackItemId"), item.StackItemId));
             if (old is not null && (remade || HasConfirmedTargets(before, old))) continue;
-            foreach (var unit in ChosenUnits(result.State.CardObjects, item))
+            // CN 355, 357, 403, 405: spells and activations choose before paying.
+            // A later confirmation uses the board at that choice instead.
+            var chosen = old is null && (item.PlayCost is not null || item.SimpleActivation is not null)
+                ? before : result.State;
+            foreach (var unit in ChosenUnits(chosen.CardObjects, item))
             {
-                foreach (var capture in CaptureSelfActions(result.State.PlayerZones, result.State.CardObjects,
+                foreach (var capture in CaptureSelfActions(chosen.PlayerZones, chosen.CardObjects,
                     unit, item.ControllerId, "TARGETED", item.StackItemId)) Add(capture, "TARGET_CONFIRMED");
-                QueueTargetSelectionObservers(result.State, CaptureFriendlyUnitTargetedObservers(result.State.PlayerZones,
-                    result.State.CardObjects, unit, item.ControllerId, item.StackItemId,
+                QueueTargetSelectionObservers(result.State, CaptureFriendlyUnitTargetedObservers(chosen.PlayerZones,
+                    chosen.CardObjects, unit, item.ControllerId, item.StackItemId,
                     StackObjectRules.IsSpell(item)), queue, events, ref targetOrdinal);
             }
         }

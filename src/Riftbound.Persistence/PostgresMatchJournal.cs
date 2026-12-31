@@ -426,7 +426,18 @@ public sealed class PostgresMatchJournal(NpgsqlDataSource dataSource) : IMatchRo
             command.Parameters.AddWithValue("prompt_tick", entry.CompletedTick);
             command.Parameters.AddWithValue("last_event_sequence", entry.CompletedEventSequence);
             AddRulesetParameters(command, entry);
-            AddJson(command, "payload", prompt);
+            // Keep the original payment candidates and timeline fields as independent
+            // recovery evidence. The five display projections need no journal copy.
+            if (prompt.Inspection is null)
+                AddJson(command, "payload", prompt);
+            else
+                AddJson(command, "payload", new
+                {
+                    rebuildDisplay = true,
+                    prompt.PlayerId, prompt.Actionable, prompt.Reason, prompt.Actions,
+                    prompt.PromptId, prompt.SnapshotTick, prompt.Candidates,
+                    prompt.RewindCandidates, prompt.StopAtEveryWindow
+                });
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
     }

@@ -84,6 +84,32 @@ public sealed record MatchRecoveryFrame(
 
     public bool IsConsistent => ValidationErrors.Count == 0;
 
+    // Only fill in display data after validating the recorded payment candidates.
+    // The original prompt ID, transport tick and rewind options belong to the journal timeline.
+    public MatchRecoveryFrame WithRebuiltPromptDisplays(IReadOnlyList<string> players)
+    {
+        if (!IsConsistent || AuthoritativeState is null || players.Count == 0) return this;
+
+        // Use the same index order as a restored session, independent of JSONB key order.
+        var displays = ResolutionResult.BuildPrompts(AuthoritativeState.InCommandOrder());
+        var views = new Dictionary<string, RecoveredPlayerView>(PlayerViews, StringComparer.Ordinal);
+        foreach (var player in players)
+        {
+            if (!views.TryGetValue(player, out var view) || view.Prompt is not { } prompt
+                || !displays.TryGetValue(player, out var display))
+                return this with { ValidationErrors = [$"cannot rebuild prompt for {player}"] };
+            views[player] = view with
+            {
+                Prompt = prompt with
+                {
+                    View = display.View, Contract = display.Contract, ObjectContexts = display.ObjectContexts,
+                    Inspection = display.Inspection, ServerFlow = display.ServerFlow
+                }
+            };
+        }
+        return this with { PlayerViews = views };
+    }
+
     public long ReplayFromEventSequence =>
         PlayerViews.Count == 0 ? 0 : PlayerViews.Values.Min(view => view.SnapshotEventSequence);
 
@@ -1175,6 +1201,9 @@ public interface IMatchRecoveryStore
 
     ValueTask<bool> IsRemovedAsync(string roomId, CancellationToken cancellationToken) => ValueTask.FromResult(false);
 
+    ValueTask<IReadOnlyList<string>> ListRemovedRoomsAsync(string[] roomIds, CancellationToken cancellationToken) =>
+        ValueTask.FromResult<IReadOnlyList<string>>([]);
+
     ValueTask<IReadOnlyList<string>> ListUnenteredMatchmakingRoomsAsync(string playerId, CancellationToken cancellationToken) =>
         ValueTask.FromResult<IReadOnlyList<string>>([]);
 }
@@ -1624,6 +1653,7 @@ public static partial class MatchRecoveryValidator
                 effectKind,
                 errors,
                 HasValidatedPublicUnitEventEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicTargetedSelfEffect(authoritativeState, triggerId, effectKind, view.PlayerId)
                     || HasValidatedPublicDelayedEffect(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicEntryEffect(authoritativeState, triggerId, effectKind)
                     || hasCapturedMight
@@ -3701,6 +3731,7 @@ public static partial class MatchRecoveryValidator
             effectKind,
             errors,
             HasValidatedPublicUnitEventEffect(authoritativeState, triggerId, effectKind)
+                    || HasValidatedPublicTargetedSelfEffect(authoritativeState, triggerId, effectKind, ProjectionViewers.Spectator)
                     || HasValidatedPublicDelayedEffect(authoritativeState, triggerId, effectKind)
                     || HasValidatedPublicEntryEffect(authoritativeState, triggerId, effectKind)
                     || hasCapturedMight

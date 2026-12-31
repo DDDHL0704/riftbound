@@ -11,7 +11,7 @@ public sealed partial class CoreRuleEngine
     {
         var cleanup = EnforceStandbyCapacity(result with { Events = [] });
         if (ReferenceEquals(cleanup.State, result.State)) return result;
-        var collected = CollectResolutionEffects(result.State, cleanup, result.Events.Count);
+        var collected = CollectActionEffects(result.State, cleanup, result.Events.Count);
         return collected with { Events = result.Events.Concat(collected.Events).ToArray() };
     }
 

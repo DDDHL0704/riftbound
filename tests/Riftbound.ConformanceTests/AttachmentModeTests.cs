@@ -56,6 +56,28 @@ public sealed class AttachmentModeTests
         OfficialGraveyardRecastTests.Restore(result.State); ArmamentMightTests.PublicRecovery(result.State);
     }
 
+    [Fact]
+    public async Task ConfirmedAttachmentTriggerStaysClosedUntilBothPlayersPass()
+    {
+        var attached = await AttachedRuleTextTests.Attach(Position());
+        var confirmed = await Choose(attached.State, "CHANNEL_RUNE");
+        var trigger = Assert.Single(confirmed.State.StackItems);
+        Assert.Equal(TimingStates.NeutralClosed, confirmed.State.TimingState);
+        Assert.Equal(trigger.ControllerId, confirmed.State.PriorityPlayerId);
+
+        var passed = await Act(confirmed.State, trigger.ControllerId, new PassPriorityCommand());
+        Assert.Equal(trigger.StackItemId, Assert.Single(passed.State.StackItems).StackItemId);
+        Assert.Equal(TimingStates.NeutralClosed, passed.State.TimingState);
+        Assert.Equal("P2", passed.State.PriorityPlayerId);
+        Assert.Contains("RD1", passed.State.PlayerZones["P1"].RuneDeck);
+        Restore(passed.State);
+
+        var resolved = await Act(passed.State, "P2", new PassPriorityCommand());
+        Assert.Empty(resolved.State.StackItems);
+        Assert.Equal(TimingStates.NeutralOpen, resolved.State.TimingState);
+        Assert.Contains("RD1", resolved.State.PlayerZones["P1"].Base);
+    }
+
     public static IEnumerable<object[]> PrintingModes() => new[] { "SFD·049/221", "RAD·179*/167", "RAD·179/167" }
         .SelectMany(no => new[] { "READY_RUNES", "CHANNEL_RUNE", "GRANT_BOON" }.Select(mode => new object[] { no, mode }));
 
