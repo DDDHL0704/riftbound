@@ -20,7 +20,7 @@ public sealed partial record ResolutionResult
     {
         // A public chain item has its own ID even when its source card is private.
         if (state.StackItems.Any(item => item.StackItemId == targetId
-            && !IsHiddenStackSourceForViewer(state, item, ProjectionViewers.Spectator)))
+            && !SkillSourceForViewer(state, item, ProjectionViewers.Spectator).HideFace))
             return true;
 
         if (!state.CardObjects.TryGetValue(targetId, out var card) || card.IsFaceDown)

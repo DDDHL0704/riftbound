@@ -198,9 +198,10 @@ public static partial class MatchRecoveryValidator
             var spectatorStackSourceObjectIds = ExtractStackItemStringValues(
                 spectatorReplayFrame.SpectatorSnapshot,
                 "sourceObjectId");
-            var authoritativeStackSourceObjectIds = authoritativeState.StackItems
-                .Select(item => CapturedBattleSourceIsPrivate(authoritativeState, item) ? "HIDDEN" : item.SourceObjectId)
+            var sources = authoritativeState.StackItems
+                .Select(item => ResolutionResult.SkillSourceForViewer(authoritativeState, item, ProjectionViewers.Spectator))
                 .ToArray();
+            var authoritativeStackSourceObjectIds = sources.Select(source => source.ObjectId).ToArray();
             if (!StringListsEqual(spectatorStackSourceObjectIds, authoritativeStackSourceObjectIds))
             {
                 errors.Add("spectator replay frame snapshot stack source object ids disagree with authoritative state stack source object ids");
@@ -210,7 +211,7 @@ public static partial class MatchRecoveryValidator
                 spectatorReplayFrame.SpectatorSnapshot,
                 "effectKind");
             var authoritativeStackEffectKinds = authoritativeState.StackItems
-                .Select(item => item.EffectKind)
+                .Select((item, index) => sources[index].Face(item.EffectKind))
                 .ToArray();
             if (!StringListsEqual(spectatorStackEffectKinds, authoritativeStackEffectKinds))
             {
@@ -221,7 +222,7 @@ public static partial class MatchRecoveryValidator
                 spectatorReplayFrame.SpectatorSnapshot,
                 "cardNo");
             var authoritativeStackCardNumbers = authoritativeState.StackItems
-                .Select(item => item.CardNo)
+                .Select((item, index) => sources[index].Face(item.CardNo))
                 .ToArray();
             if (!StringListsEqual(spectatorStackCardNumbers, authoritativeStackCardNumbers))
             {

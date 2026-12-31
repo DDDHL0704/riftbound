@@ -4,18 +4,6 @@ namespace Riftbound.Engine;
 
 public static partial class MatchRecoveryValidator
 {
-    private static bool HasCapturedStunSourceMovement(MatchState state, StackItemState item)
-        => item.FieldContext is { Kind: CoreRuleEngine.StunMoveSourceKind } context
-            && CoreRuleEngine.ValidStunSourceMovementStack(item)
-            && CoreRuleEngine.ValidFieldContextState(state, context, item.SourceObjectId,
-                item.ControllerId, item.EffectKind, item.CardNo);
-
-    private static bool HasCapturedStunSourceMovement(MatchState state, TriggerQueueItemState item)
-        => item.FieldContext is { Kind: CoreRuleEngine.StunMoveSourceKind } context
-            && item.SourceCardNo == context.CardNo && item.TriggeredByEventKind == "STATUS_EFFECT_APPLIED"
-            && CoreRuleEngine.ValidFieldContextState(state, context, item.SourceObjectId,
-                item.ControllerId, item.EffectKind, item.SourceCardNo);
-
     private static void ValidateStunSourceMovementHistory(MatchState state,
         IReadOnlyList<RecoveredCommand> commands, IReadOnlyList<RecoveredEvent> events, List<string> errors)
     {

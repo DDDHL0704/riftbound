@@ -1656,20 +1656,7 @@ public static partial class MatchRecoveryValidator
                 sourceVisibility,
                 effectKind,
                 errors,
-                HasValidatedPublicUnitEventEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicTargetedSelfEffect(authoritativeState, triggerId, effectKind, view.PlayerId)
-                    || HasValidatedPublicDelayedEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicEntryEffect(authoritativeState, triggerId, effectKind)
-                    || hasCapturedMight
-                    || HasPublicTokenSkill(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicDelayedEmpowerEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicControlLossEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicBombRebuildEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicLastBreathUnitCreationEffect(authoritativeState, triggerId, effectKind)
-                    || (HasValidatedPublicLastBreathRuneCallEffect(authoritativeState, triggerId, effectKind) || (HasValidatedPublicLastBreathDrawEffect(authoritativeState, triggerId, effectKind) || HasValidatedPublicLastBreathBattlefieldDamageEffect(authoritativeState, triggerId, effectKind)))
-                    || HasValidatedPublicMovementDiscardEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicUnitConquestReturnEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicRecycledBoonEffect(authoritativeState, triggerId, effectKind));
+                authoritativeState, triggerId, view.PlayerId);
             ValidateTriggerQueueBlueSentinelDelayedResourceContext(
                 triggerLabel,
                 triggerId,
@@ -3447,23 +3434,16 @@ public static partial class MatchRecoveryValidator
             }
 
             var authoritativeTrigger = authoritativeTriggers[index];
-            var privateBattleSource = CapturedBattleSourceIsPrivate(authoritativeState, authoritativeTrigger);
-            var hiddenSource = authoritativeTrigger.UnitEntryContext is null && authoritativeTrigger.LastBreathMight is null
-                && authoritativeTrigger.PermanentPlayStackItemId is null && authoritativeTrigger.StandbyObserver is null && authoritativeTrigger.UnitConquestReturn is null && authoritativeTrigger.DamageDestruction is null && authoritativeTrigger.GraveyardPlay is null && authoritativeTrigger.DelayedDestruction is null && authoritativeTrigger.TurnUnitPlayBoon is null && authoritativeTrigger.TurnUnitPlayDraw is null && authoritativeTrigger.HandDiscardObserver is null && authoritativeTrigger.DeathObserver is null && IsHiddenBattlefieldStandbyForSpectator(
-                authoritativeState,
-                authoritativeTrigger.SourceObjectId);
+            var source = ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeTrigger.SourceObjectId, ProjectionViewers.Spectator);
             if (MatchStateHasher.HashValue(ReadMightySkillView(spectatorTrigger)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicMightySkill(authoritativeTrigger.MightySkill))) errors.Add("spectator captured Mighty transition differs from authoritative state");
             if (!MatchesConquestMightView(spectatorTrigger, authoritativeTrigger.EffectKind, authoritativeTrigger.BattlefieldConquestMight))
                 errors.Add("spectator captured conquest Might differs from authoritative state");
             if (MatchStateHasher.HashValue(ReadBattlefieldConquestMillView(spectatorTrigger)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicBattlefieldConquestMill(authoritativeTrigger.BattlefieldConquestMill))) errors.Add("conquest mill trigger view differs from authoritative state");
             if (!MatchesLastBreathMightView(spectatorTrigger, authoritativeTrigger.LastBreathMight)) errors.Add("spectator captured last-breath Might differs from authoritative state");
-            if (MatchStateHasher.HashValue(ReadCapturedInsightView(spectatorTrigger)) != MatchStateHasher.HashValue(CapturedInsight(authoritativeTrigger.InsightContext))) errors.Add($"spectator {CapturedInsightLabel(authoritativeTrigger.InsightContext)} differs from authoritative state");
+            if (MatchStateHasher.HashValue(ReadCapturedInsightView(spectatorTrigger)) != MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authoritativeState, authoritativeTrigger.InsightContext, ProjectionViewers.Spectator))) errors.Add($"spectator {CapturedInsightLabel(authoritativeTrigger.InsightContext)} differs from authoritative state");
             CompareHandDiscardObserverView(spectatorTrigger, authoritativeTrigger.HandDiscardObserver, errors, "spectator");
             CompareMovementObserverView(spectatorTrigger, authoritativeTrigger.MovementObserver, errors, "spectator");
             if (MatchStateHasher.HashValue(ReadDeathObserverView(spectatorTrigger)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicDeathObserver(authoritativeTrigger.DeathObserver))) errors.Add("spectator captured death observer differs from authoritative state");
-            var expectedSourceObjectId = hiddenSource || privateBattleSource ? "HIDDEN" : authoritativeTrigger.SourceObjectId;
-            var expectedSourceVisibility = hiddenSource || privateBattleSource ? "HIDDEN" : "VISIBLE";
-            var expectedEffectKind = hiddenSource ? "HIDDEN" : authoritativeTrigger.EffectKind;
 
             if (!TryReadObjectString(spectatorTrigger, "triggerId", out var triggerId)
                 || !string.Equals(triggerId, authoritativeTrigger.TriggerId, StringComparison.Ordinal))
@@ -3478,19 +3458,19 @@ public static partial class MatchRecoveryValidator
             }
 
             if (!TryReadObjectString(spectatorTrigger, "sourceObjectId", out var sourceObjectId)
-                || !string.Equals(sourceObjectId, expectedSourceObjectId, StringComparison.Ordinal))
+                || !string.Equals(sourceObjectId, source.ObjectId, StringComparison.Ordinal))
             {
                 sourceObjectIdsMatch = false;
             }
 
             if (!TryReadObjectString(spectatorTrigger, "sourceVisibility", out var sourceVisibility)
-                || !string.Equals(sourceVisibility, expectedSourceVisibility, StringComparison.Ordinal))
+                || !string.Equals(sourceVisibility, source.Visibility, StringComparison.Ordinal))
             {
                 sourceVisibilitiesMatch = false;
             }
 
             if (!TryReadObjectString(spectatorTrigger, "effectKind", out var effectKind)
-                || !string.Equals(effectKind, expectedEffectKind, StringComparison.Ordinal))
+                || !string.Equals(effectKind, source.Face(authoritativeTrigger.EffectKind), StringComparison.Ordinal))
             {
                 effectKindsMatch = false;
             }
@@ -3527,9 +3507,7 @@ public static partial class MatchRecoveryValidator
             AddSpectatorTriggerQueueStringAggregateMismatch(
                 "source object ids",
                 authoritativeTriggers.Select(trigger =>
-                    IsHiddenBattlefieldStandbyForSpectator(authoritativeState, trigger.SourceObjectId)
-                        ? "HIDDEN"
-                        : trigger.SourceObjectId),
+                    ResolutionResult.SkillSourceForViewer(authoritativeState, trigger.SourceObjectId, ProjectionViewers.Spectator).ObjectId),
                 spectatorTriggers,
                 "sourceObjectId",
                 errors);
@@ -3540,9 +3518,7 @@ public static partial class MatchRecoveryValidator
             AddSpectatorTriggerQueueStringAggregateMismatch(
                 "source visibilities",
                 authoritativeTriggers.Select(trigger =>
-                    IsHiddenBattlefieldStandbyForSpectator(authoritativeState, trigger.SourceObjectId)
-                        ? "HIDDEN"
-                        : "VISIBLE"),
+                    ResolutionResult.SkillSourceForViewer(authoritativeState, trigger.SourceObjectId, ProjectionViewers.Spectator).Visibility),
                 spectatorTriggers,
                 "sourceVisibility",
                 errors);
@@ -3553,9 +3529,7 @@ public static partial class MatchRecoveryValidator
             AddSpectatorTriggerQueueStringAggregateMismatch(
                 "effect kinds",
                 authoritativeTriggers.Select(trigger =>
-                    IsHiddenBattlefieldStandbyForSpectator(authoritativeState, trigger.SourceObjectId)
-                        ? "HIDDEN"
-                        : trigger.EffectKind),
+                    ResolutionResult.SkillSourceForViewer(authoritativeState, trigger.SourceObjectId, ProjectionViewers.Spectator).Face(trigger.EffectKind)),
                 spectatorTriggers,
                 "effectKind",
                 errors);
@@ -3593,23 +3567,16 @@ public static partial class MatchRecoveryValidator
                 continue;
             }
 
-            var privateBattleSource = CapturedBattleSourceIsPrivate(authoritativeState, authoritativeTrigger);
-            var hiddenSource = authoritativeTrigger.UnitEntryContext is null && authoritativeTrigger.LastBreathMight is null
-                && authoritativeTrigger.PermanentPlayStackItemId is null && authoritativeTrigger.StandbyObserver is null && authoritativeTrigger.UnitConquestReturn is null && authoritativeTrigger.DamageDestruction is null && authoritativeTrigger.GraveyardPlay is null && authoritativeTrigger.DelayedDestruction is null && authoritativeTrigger.TurnUnitPlayBoon is null && authoritativeTrigger.TurnUnitPlayDraw is null && authoritativeTrigger.HandDiscardObserver is null && authoritativeTrigger.DeathObserver is null && IsHiddenBattlefieldStandbyForSpectator(
-                authoritativeState,
-                authoritativeTrigger.SourceObjectId);
+            var source = ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeTrigger.SourceObjectId, ProjectionViewers.Spectator);
             if (MatchStateHasher.HashValue(ReadMightySkillView(triggerPayload)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicMightySkill(authoritativeTrigger.MightySkill))) errors.Add("snapshot captured Mighty transition differs from authoritative state");
             if (!MatchesConquestMightView(triggerPayload, authoritativeTrigger.EffectKind, authoritativeTrigger.BattlefieldConquestMight))
                 errors.Add("snapshot captured conquest Might differs from authoritative state");
             if (MatchStateHasher.HashValue(ReadBattlefieldConquestMillView(triggerPayload)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicBattlefieldConquestMill(authoritativeTrigger.BattlefieldConquestMill))) errors.Add("conquest mill trigger view differs from authoritative state");
             if (!MatchesLastBreathMightView(triggerPayload, authoritativeTrigger.LastBreathMight)) errors.Add("snapshot captured last-breath Might differs from authoritative state");
-            if (MatchStateHasher.HashValue(ReadCapturedInsightView(triggerPayload)) != MatchStateHasher.HashValue(CapturedInsight(authoritativeTrigger.InsightContext))) errors.Add($"snapshot {CapturedInsightLabel(authoritativeTrigger.InsightContext)} differs from authoritative state");
+            if (MatchStateHasher.HashValue(ReadCapturedInsightView(triggerPayload)) != MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authoritativeState, authoritativeTrigger.InsightContext, ProjectionViewers.Spectator))) errors.Add($"snapshot {CapturedInsightLabel(authoritativeTrigger.InsightContext)} differs from authoritative state");
             CompareHandDiscardObserverView(triggerPayload, authoritativeTrigger.HandDiscardObserver, errors, "spectator");
             CompareMovementObserverView(triggerPayload, authoritativeTrigger.MovementObserver, errors, "spectator");
             if (MatchStateHasher.HashValue(ReadDeathObserverView(triggerPayload)) != MatchStateHasher.HashValue(CoreRuleEngine.PublicDeathObserver(authoritativeTrigger.DeathObserver))) errors.Add("spectator captured death observer differs from authoritative state");
-            var expectedSourceObjectId = hiddenSource || privateBattleSource ? "HIDDEN" : authoritativeTrigger.SourceObjectId;
-            var expectedSourceVisibility = hiddenSource || privateBattleSource ? "HIDDEN" : "VISIBLE";
-            var expectedEffectKind = hiddenSource ? "HIDDEN" : authoritativeTrigger.EffectKind;
 
             ValidateSpectatorTriggerQueueKeyedRequiredStringValue(
                 triggerPayload,
@@ -3622,21 +3589,21 @@ public static partial class MatchRecoveryValidator
                 triggerPayload,
                 "sourceObjectId",
                 "source object id",
-                expectedSourceObjectId,
+                source.ObjectId,
                 normalizedTriggerId,
                 errors);
             ValidateSpectatorTriggerQueueKeyedRequiredStringValue(
                 triggerPayload,
                 "sourceVisibility",
                 "source visibility",
-                expectedSourceVisibility,
+                source.Visibility,
                 normalizedTriggerId,
                 errors);
             ValidateSpectatorTriggerQueueKeyedRequiredStringValue(
                 triggerPayload,
                 "effectKind",
                 "effect kind",
-                expectedEffectKind,
+                source.Face(authoritativeTrigger.EffectKind),
                 normalizedTriggerId,
                 errors);
             ValidateSpectatorTriggerQueueKeyedRequiredStringValue(
@@ -3734,20 +3701,7 @@ public static partial class MatchRecoveryValidator
             sourceVisibility,
             effectKind,
             errors,
-            HasValidatedPublicUnitEventEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicTargetedSelfEffect(authoritativeState, triggerId, effectKind, ProjectionViewers.Spectator)
-                    || HasValidatedPublicDelayedEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicEntryEffect(authoritativeState, triggerId, effectKind)
-                    || hasCapturedMight
-                    || HasPublicTokenSkill(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicDelayedEmpowerEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicControlLossEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicBombRebuildEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicLastBreathUnitCreationEffect(authoritativeState, triggerId, effectKind)
-                    || (HasValidatedPublicLastBreathRuneCallEffect(authoritativeState, triggerId, effectKind) || (HasValidatedPublicLastBreathDrawEffect(authoritativeState, triggerId, effectKind) || HasValidatedPublicLastBreathBattlefieldDamageEffect(authoritativeState, triggerId, effectKind)))
-                    || HasValidatedPublicMovementDiscardEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicUnitConquestReturnEffect(authoritativeState, triggerId, effectKind)
-                    || HasValidatedPublicRecycledBoonEffect(authoritativeState, triggerId, effectKind));
+            authoritativeState, triggerId, ProjectionViewers.Spectator);
         ValidateTriggerQueueBlueSentinelDelayedResourceContext(
             payloadLabel,
             triggerId,
@@ -4158,7 +4112,7 @@ public static partial class MatchRecoveryValidator
 
             ValidateHandDiscardObserverStackViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateLastBreathMightStackViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
-            ValidateCapturedInsightStackViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
+            ValidateCapturedInsightStackViews(view.Snapshot.Stack, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
             ValidateUnitHeldStackViews(view.Snapshot.Stack, authoritativeState, view.PlayerId, errors);
             ValidateTemporaryActivationStackViews(view.Snapshot.Stack, authoritativeState, errors);
             ValidateDelayedEmpowerViews(view.Snapshot.Stack, errors);
@@ -4177,7 +4131,7 @@ public static partial class MatchRecoveryValidator
             ValidateBattlefieldConquestMillStackViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateBattlefieldConquestChoiceStackViews(view.Snapshot.Stack, authoritativeState, $"snapshot for {view.PlayerId}", errors);
             ValidateMightySkillStackViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
-            ValidateRepeatDestinationViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
+            ValidateRepeatDestinationViews(view.Snapshot.Stack, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
             ValidateLocationDamageViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateDamageMarkerViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateBattleLimitedView(view, authoritativeState, errors);
@@ -4204,7 +4158,7 @@ public static partial class MatchRecoveryValidator
                         TryReadObjectString(payload, "triggerId", out var id) && id == trigger.TriggerId);
                     CompareHandDiscardObserverView(projected, trigger.HandDiscardObserver, errors, $"snapshot for {view.PlayerId}");
                     CompareMovementObserverView(projected, trigger.MovementObserver, errors, $"snapshot for {view.PlayerId}");
-                    if (MatchStateHasher.HashValue(ReadCapturedInsightView(projected)) != MatchStateHasher.HashValue(CapturedInsight(trigger.InsightContext)))
+                    if (MatchStateHasher.HashValue(ReadCapturedInsightView(projected)) != MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authoritativeState, trigger.InsightContext, view.PlayerId)))
                         errors.Add($"snapshot for {view.PlayerId} {CapturedInsightLabel(trigger.InsightContext)} differs from authoritative state");
                 }
                 foreach (var trigger in authoritativeState.TriggerQueue.Where(t => t.DeathObserver is not null))
@@ -6204,14 +6158,10 @@ public static partial class MatchRecoveryValidator
                 ReadNormalizedPayloadString(stackItem, "controllerId"), ReadNormalizedPayloadString(stackItem, "sourceObjectId"),
                 ReadNormalizedPayloadString(stackItem, "effectKind")))
                 sourceReferences = knownObjectIds.Append(ReadNormalizedPayloadString(stackItem, "sourceObjectId")!).ToHashSet(StringComparer.Ordinal);
-            if (authoritativeState.StackItems.FirstOrDefault(i => i.StackItemId == stackItemId) is { } battleSkill
-                && CapturedBattleSourceIsPrivate(authoritativeState, battleSkill))
-                sourceReferences = knownObjectIds.Append("HIDDEN").ToHashSet(StringComparer.Ordinal);
             if (authoritativeState.StackItems.FirstOrDefault(i => i.StackItemId == stackItemId) is { } drawSkill
                 && (BattleResultRecoveryRules.IsCapturedSkill(authoritativeState, drawSkill)
                     || DrawHandThresholdRecoveryRules.IsCapturedSkill(authoritativeState, drawSkill)
-                    || drawSkill.OutsideHandPlayObserver is not null && CoreRuleEngine.ValidOutsideHandPlayStack(authoritativeState, drawSkill))
-                && !CapturedBattleSourceIsPrivate(authoritativeState, drawSkill))
+                    || drawSkill.OutsideHandPlayObserver is not null && CoreRuleEngine.ValidOutsideHandPlayStack(authoritativeState, drawSkill)))
                 sourceReferences = knownObjectIds.Append(drawSkill.SourceObjectId).ToHashSet(StringComparer.Ordinal);
             if (authoritativeState.StackItems.FirstOrDefault(i => i.StackItemId == stackItemId) is { SelfMightActivation.CeasedSource: not null } self
                 && SelfMightRules.Valid(authoritativeState, self))
@@ -6239,8 +6189,7 @@ public static partial class MatchRecoveryValidator
                 && CoreRuleEngine.ValidTargetedPowerAbilitySource(authoritativeState, power))
                 sourceReferences = knownObjectIds.Append(power.SourceObjectId).ToHashSet(StringComparer.Ordinal);
             if (authoritativeState.StackItems.FirstOrDefault(i => i.StackItemId == stackItemId) is { UnitConquestReturn: not null } conquestReturn
-                && ValidUnitConquestReturnStack(authoritativeState, conquestReturn)
-                && !CapturedBattleSourceIsPrivate(authoritativeState, conquestReturn))
+                && ValidUnitConquestReturnStack(authoritativeState, conquestReturn))
                 sourceReferences = knownObjectIds.Append(conquestReturn.SourceObjectId).ToHashSet(StringComparer.Ordinal);
             if (authoritativeState.StackItems.FirstOrDefault(i => i.StackItemId == stackItemId) is { FieldContext: { SourceCeasedToExist: true } field } ceased
                 && CoreRuleEngine.ValidFieldContextState(authoritativeState, field, ceased.SourceObjectId, ceased.ControllerId, ceased.EffectKind, ceased.CardNo))
@@ -6258,13 +6207,15 @@ public static partial class MatchRecoveryValidator
                 sourceReferences = knownObjectIds.Append(boon.SourceObjectId).ToHashSet(StringComparer.Ordinal);
             if (authoritativeState.StackItems.FirstOrDefault(i => i.StackItemId == stackItemId) is { LastBreathMight: { } captured } earned
                 && CoreRuleEngine.ValidLastBreathMightContext(authoritativeState, captured, earned.EffectKind, earned.SourceObjectId, earned.ControllerId)
-                && !CapturedBattleSourceIsPrivate(authoritativeState, earned) && MatchesLastBreathMightView(stackItem, captured))
+                && MatchesLastBreathMightView(stackItem, captured))
                 sourceReferences = knownObjectIds.Append(earned.SourceObjectId).ToHashSet(StringComparer.Ordinal);
             if (authoritativeState.StackItems.FirstOrDefault(i => i.StackItemId == stackItemId) is { } insight
                 && CoreRuleEngine.ValidCeasedInsightSource(authoritativeState, insight.InsightContext,
                     insight.SourceObjectId, insight.EffectKind, insight.ControllerId, insight.CardNo)
-                && MatchStateHasher.HashValue(ReadCapturedInsightView(stackItem)) == MatchStateHasher.HashValue(CapturedInsight(insight.InsightContext)))
+                && MatchStateHasher.HashValue(ReadCapturedInsightView(stackItem)) == MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authoritativeState, insight.InsightContext, ProjectionViewers.Spectator)))
                 sourceReferences = knownObjectIds.Append(insight.SourceObjectId).ToHashSet(StringComparer.Ordinal);
+            if (original is not null && ResolutionResult.SkillSourceForViewer(authoritativeState, original, ProjectionViewers.Spectator).ObjectId == "HIDDEN")
+                sourceReferences = knownObjectIds.Append("HIDDEN").ToHashSet(StringComparer.Ordinal);
             ValidateTimingOptionalObjectReferenceWithExpectedDetails(
                 stackItem,
                 "sourceObjectId",
@@ -6329,8 +6280,8 @@ public static partial class MatchRecoveryValidator
     {
         ValidateHandDiscardObserverStackViews(stackItems, authoritativeState, errors, "spectator replay frame");
         ValidateLastBreathMightStackViews(stackItems, authoritativeState, errors, "spectator replay frame");
-        ValidateCapturedInsightStackViews(stackItems, authoritativeState, errors, "spectator replay frame");
-        ValidateUnitHeldStackViews(stackItems, authoritativeState, "__spectator__", errors);
+        ValidateCapturedInsightStackViews(stackItems, authoritativeState, ProjectionViewers.Spectator, errors, "spectator replay frame");
+        ValidateUnitHeldStackViews(stackItems, authoritativeState, ProjectionViewers.Spectator, errors);
         ValidateTemporaryActivationStackViews(stackItems, authoritativeState, errors);
         ValidateDelayedEmpowerViews(stackItems, errors);
         ValidateControlLossViews(stackItems, errors);
@@ -6348,7 +6299,7 @@ public static partial class MatchRecoveryValidator
         ValidateBattlefieldConquestMillStackViews(stackItems, authoritativeState, errors, "spectator replay frame");
         ValidateBattlefieldConquestChoiceStackViews(stackItems, authoritativeState, "spectator replay frame", errors);
         ValidateMightySkillStackViews(stackItems, authoritativeState, errors, "spectator replay frame");
-        ValidateRepeatDestinationViews(stackItems, authoritativeState, errors, "spectator replay frame");
+        ValidateRepeatDestinationViews(stackItems, authoritativeState, ProjectionViewers.Spectator, errors, "spectator replay frame");
         ValidateLocationDamageViews(stackItems, authoritativeState, errors, "spectator replay frame");
         var authoritativeStackItemsById = new Dictionary<string, StackItemState>(StringComparer.Ordinal);
         foreach (var authoritativeStackItem in authoritativeState.StackItems)
@@ -6380,6 +6331,7 @@ public static partial class MatchRecoveryValidator
                 continue;
             }
 
+            var source = ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeStackItem, ProjectionViewers.Spectator);
             ValidateSpectatorSnapshotStackKeyedRequiredStringValue(
                 stackItem,
                 "controllerId",
@@ -6391,21 +6343,23 @@ public static partial class MatchRecoveryValidator
                 stackItem,
                 "sourceObjectId",
                 "source object id",
-                CapturedBattleSourceIsPrivate(authoritativeState, authoritativeStackItem) ? "HIDDEN" : authoritativeStackItem.SourceObjectId,
+                source.ObjectId,
                 normalizedStackItemId,
                 errors);
+            ValidateSpectatorSnapshotStackKeyedRequiredStringValue(
+                stackItem, "sourceVisibility", "source visibility", source.Visibility, normalizedStackItemId, errors);
             ValidateSpectatorSnapshotStackKeyedRequiredStringValue(
                 stackItem,
                 "effectKind",
                 "effect kind",
-                authoritativeStackItem.EffectKind,
+                source.Face(authoritativeStackItem.EffectKind),
                 normalizedStackItemId,
                 errors);
             ValidateSpectatorSnapshotStackKeyedOptionalStringValue(
                 stackItem,
                 "cardNo",
                 "card no",
-                authoritativeStackItem.CardNo,
+                source.Face(authoritativeStackItem.CardNo),
                 normalizedStackItemId,
                 errors);
             ValidateSpectatorSnapshotStackKeyedRequiredStringListValue(
@@ -6501,31 +6455,6 @@ public static partial class MatchRecoveryValidator
             .Select(objectId => IsHiddenObjectIdForSpectator(state, objectId) ? "HIDDEN" : objectId)
             .ToArray();
     }
-
-    // The embedded skill stays public even when the spell that created its tokens is recycled.
-    private static bool HasPublicTokenSkill(MatchState? state, string? triggerId, string? effect)
-        => state?.TriggerQueue.FirstOrDefault(t => t.TriggerId == triggerId) is { } item
-            && item.EffectKind == effect
-            && (item.ReflexiveCopy is { } copy
-                && CoreRuleEngine.ValidReflexiveCopy(copy, item.EffectKind, sourceObjectId: item.SourceObjectId)
-                && CoreRuleEngine.ValidCopyRecipients(state, copy)
-                || item.CreatedTokenReady is { } ready
-                && CoreRuleEngine.ValidCreatedTokenReady(state, ready, item.EffectKind, item.SourceObjectId));
-
-    private static bool CapturedBattleSourceIsPrivate(MatchState state, StackItemState item)
-        => (item.AzirMovement is not null || item.DamageDestruction is not null || item.GraveyardPlay is not null
-            || CoreRuleEngine.IsPredictEntry(item.InsightContext)
-            || item.UnitEntryContext is not null || item.LastBreathMight is not null
-            || item.DelayedDestruction is not null || item.ReflexiveCopy is not null || item.CreatedTokenReady is not null || HasCapturedStunSourceMovement(state, item) || item.TimingAlias is not null && CoreRuleEngine.ValidTimingAlias(state, item.TimingAlias, item.SourceObjectId, item.ControllerId, CoreRuleEngine.TimingCaptureContext(item)) || item.UnitEvent is not null || item.StandbyObserver is not null || CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) || item.SimpleActivation is not null || item.TargetedPowerAbility is not null || item.NativeUnitActivation is not null && CoreRuleEngine.ValidNativeUnitActivation(state, item) || item.HeldContext?.Kind == CoreRuleEngine.LinkedExileHeldKind || item.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind || item.EndAbility is not null || item.BombRebuild is not null && CoreRuleEngine.ValidBombRebuildStack(state, item) || item.InsightContext is { Kind: "EXHAUSTED" } || item.UnitConquestReturn is not null || BattleResultRecoveryRules.IsCapturedSkill(state, item) || DravenBattleDeathRecoveryRules.IsCapturedSkill(state, item) || DrawHandThresholdRecoveryRules.IsCapturedSkill(state, item) || item.ConquestToken is not null || item.RecastContext is not null || item.SourceUnitTokens is not null || item.NamedUnitSwap is not null && NamedUnitSwapRules.Valid(state, item) || item.ReadyObjectTrigger is not null || item.SourceReadied is not null || item.LastBreathUnitCreation is not null || item.LastBreathRuneCall is not null || item.LastBreathDraw is not null || item.LastBreathBattlefieldDamage is not null || item.DelayedControlLoss is not null || item.DelayedEmpower is not null || item.EmpowerOtherObserver is not null || item.OutsideHandPlayObserver is not null || item.HighCostPlayObserver is not null || item.SourceBoonMight is not null || item.ConquestSource is not null || item.TemporaryActivation is not null || item.BorrowedExhaust is not null && BorrowedExhaustRules.Valid(state, item) || item.SelfMovement is not null || item.EmpowerActivation is not null || item.RecycleMightActivation is not null && RecycleMightRules.Valid(state, item) || item.SelfMightActivation is not null && SelfMightRules.Valid(state, item) || item.MightySkill is not null || item.HandDiscardObserver is not null || item.DeathObserver is not null || item.MovementObserver is not null || item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null || item.Tempered is not null || item.FieldContext is not null
-                || item.SourceConfirmed && !CoreRuleEngine.HasHistoricalPublicDamageSource(state, item))
-            && IsHiddenObjectIdForSpectator(state, item.SourceObjectId);
-
-    private static bool CapturedBattleSourceIsPrivate(MatchState state, TriggerQueueItemState item)
-        => (item.PermanentPlayStackItemId is not null || item.DamageDestruction is not null || item.GraveyardPlay is not null
-            || CoreRuleEngine.IsPredictEntry(item.InsightContext)
-            || item.UnitEntryContext is not null || item.LastBreathMight is not null
-            || item.DelayedDestruction is not null || item.ReflexiveCopy is not null || item.CreatedTokenReady is not null || HasCapturedStunSourceMovement(state, item) || item.TimingAlias is not null && CoreRuleEngine.ValidTimingAlias(state, item.TimingAlias, item.SourceObjectId, item.ControllerId, CoreRuleEngine.TimingCaptureContext(item)) || item.StandbyObserver is not null || CoreRuleEngine.IsParsedUnitHeldContext(item.HeldContext) || item.UnitEvent is not null || item.HeldContext?.Kind == CoreRuleEngine.LinkedExileHeldKind || item.HeldContext?.Kind == CoreRuleEngine.DeploymentHeldKind || item.EndAbility is not null || item.BombRebuild is not null && CoreRuleEngine.ValidBombRebuildTrigger(state, item) || item.UnitConquestReturn is not null || item.ConquestToken is not null || item.SourceUnitTokens is not null || item.ReadyObjectTrigger is not null || item.SourceReadied is not null || item.LastBreathUnitCreation is not null || item.LastBreathRuneCall is not null || item.LastBreathDraw is not null || item.LastBreathBattlefieldDamage is not null || item.DelayedControlLoss is not null || item.DelayedEmpower is not null || item.EmpowerOtherObserver is not null || item.OutsideHandPlayObserver is not null || item.HighCostPlayObserver is not null || item.ConquestSource is not null || item.DeathObserver is not null || item.MovementObserver is not null || item.HandDiscardObserver is not null || item.TurnUnitPlayBoon is not null || item.TurnUnitPlayDraw is not null || item.Tempered is not null || item.FieldContext is not null || BattleResultRecoveryRules.IsCapturedSkill(state, item) || DravenBattleDeathRecoveryRules.IsCapturedSkill(state, item) || DrawHandThresholdRecoveryRules.IsCapturedSkill(state, item))
-            && IsHiddenObjectIdForSpectator(state, item.SourceObjectId);
 
     private static bool IsHiddenObjectIdForSpectator(MatchState state, string objectId)
     {

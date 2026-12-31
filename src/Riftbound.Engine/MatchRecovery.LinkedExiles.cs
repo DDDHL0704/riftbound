@@ -2,10 +2,6 @@ namespace Riftbound.Engine;
 
 public static partial class MatchRecoveryValidator
 {
-    private static bool HasValidatedPublicUnitEventEffect(MatchState? state, string? triggerId, string? effect)
-        => state is not null && state.TriggerQueue.SingleOrDefault(t => t.TriggerId == triggerId) is { UnitEvent: { } context } item
-            && effect == item.EffectKind && CoreRuleEngine.ValidUnitEvent(state, context, item.EffectKind, item.SourceObjectId);
-
     private static void ValidateLinkedExileHistory(MatchState state, IReadOnlyList<RecoveredCommand> commands,
         IReadOnlyList<RecoveredEvent> events, List<string> errors)
     {

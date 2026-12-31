@@ -180,6 +180,7 @@ internal static partial class ActionPromptBuilder
         var stateLabel = ServerFlowStateLabel(flowState);
         var enabledCandidateCount = candidates.Count(candidate => candidate.Enabled);
         var disabledCandidateCount = Math.Max(0, candidates.Count - enabledCandidateCount);
+        var stackHeadline = ServerFlowStackHeadline(state, playerId);
         return new ActionPromptServerFlowDto(
             flowState,
             stateLabel,
@@ -197,8 +198,8 @@ internal static partial class ActionPromptBuilder
             enabledCandidateCount,
             disabledCandidateCount,
             responsibility.QueueCounts,
-            ServerFlowLanes(state),
-            ServerFlowSteps(state, actions, candidates, view, responsibility),
+            ServerFlowLanes(state, stackHeadline),
+            ServerFlowSteps(state, actions, candidates, view, responsibility, stackHeadline),
             relatedObjectIds,
             relatedObjects,
             view.RelatedStackItemId,
@@ -421,20 +422,20 @@ internal static partial class ActionPromptBuilder
         };
     }
 
-    private static IReadOnlyList<ActionPromptServerFlowLaneDto> ServerFlowLanes(MatchState state)
+    private static IReadOnlyList<ActionPromptServerFlowLaneDto> ServerFlowLanes(MatchState state, string stackHeadline)
     {
         var taskCount = state.PendingTaskQueue.Tasks.Count + state.BattlefieldTasks.Count;
         var resolutionCount = state.BattlefieldResolutions.Count + state.BattleResolutions.Count;
         return
         [
-            new("stack", "结算链", state.StackItems.Count, state.StackItems.Count > 0 ? "active" : "empty", ServerFlowStackHeadline(state)),
+            new("stack", "结算链", state.StackItems.Count, state.StackItems.Count > 0 ? "active" : "empty", stackHeadline),
             new("task", "任务", taskCount, taskCount > 0 ? ResolutionResult.HasBlockingPendingTaskQueue(state) ? "blocked" : "active" : "empty", ServerFlowTaskHeadline(state)),
             new("trigger", "触发", state.TriggerQueue.Count, state.TriggerQueue.Count > 0 ? "active" : "empty", ServerFlowTriggerHeadline(state)),
             new("resolution", "结算", resolutionCount, resolutionCount > 0 ? "history" : "empty", ServerFlowResolutionHeadline(state))
         ];
     }
 
-    private static string ServerFlowStackHeadline(MatchState state)
+    private static string ServerFlowStackHeadline(MatchState state, string playerId)
     {
         if (state.StackItems.Count == 0)
         {
@@ -442,10 +443,11 @@ internal static partial class ActionPromptBuilder
         }
 
         var item = state.StackItems[^1];
+        var source = ResolutionResult.SkillSourceForViewer(state, item, playerId);
         var parts = new[]
         {
-            item.EffectKind,
-            item.CardNo,
+            source.Face(item.EffectKind),
+            source.Face(item.CardNo),
             string.IsNullOrWhiteSpace(item.ControllerId) ? string.Empty : $"控制 {item.ControllerId}"
         };
         return string.Join(" / ", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
@@ -487,7 +489,8 @@ internal static partial class ActionPromptBuilder
         IReadOnlyList<string> actions,
         IReadOnlyList<ActionPromptCandidateDto> candidates,
         PromptViewDto view,
-        PromptResponsibilityDto responsibility)
+        PromptResponsibilityDto responsibility,
+        string stackHeadline)
     {
         var steps = new List<ActionPromptServerFlowStepDto>
         {
@@ -517,7 +520,7 @@ internal static partial class ActionPromptBuilder
                 "respond",
                 "响应",
                 $"{state.StackItems.Count} 项",
-                ServerFlowStackHeadline(state),
+                stackHeadline,
                 "stack"));
         }
 

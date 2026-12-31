@@ -189,52 +189,25 @@ public static partial class MatchRecoveryValidator
             $"spectator replay frame timing trigger queue count {spectatorCount} does not match authoritative state trigger queue count {authoritativeCount}; {FormatExpectedActualForRecovery(authoritativeCount, spectatorCount)}");
     }
 
-    // CN 393：来源回到手牌后仍要公开已产生的延迟技能，但不公开来源编号。
-    private static bool HasValidatedPublicDelayedEffect(MatchState? state, string? triggerId, string? effect)
-    {
-        if (state is null || effect is not (CoreRuleEngine.TurnUnitPlayBoonEffect or CoreRuleEngine.DelayedDestructionEffect
-                or CoreRuleEngine.DamageDestructionEffect or CoreRuleEngine.GraveyardPlayEffect)
-            || state.TriggerQueue.FirstOrDefault(t => t.TriggerId == triggerId && t.EffectKind == effect) is not { } item)
-            return false;
-        var source = item.SourceObjectId;
-        var player = item.ControllerId;
-        var card = item.SourceCardNo;
-        return effect switch
-        {
-            CoreRuleEngine.DelayedDestructionEffect => item.DelayedDestruction is { Destroyed: not null } delayed
-                && CoreRuleEngine.ValidDelayedDestruction(state, delayed, source, player, card),
-            CoreRuleEngine.DamageDestructionEffect => item.DamageDestruction is { DamagedUnit: not null } damage
-                && CoreRuleEngine.ValidDamageDestruction(state, damage, source, player, card),
-            CoreRuleEngine.GraveyardPlayEffect => item.GraveyardPlay is { } graveyard
-                && CoreRuleEngine.ValidGraveyardPlay(state, graveyard, source, player, card),
-            _ => item.TurnUnitPlayDraw is { } draw
-                ? CoreRuleEngine.ValidTurnUnitPlayDraw(state, draw, effect, source, player, card)
-                : CoreRuleEngine.ValidTurnUnitPlayBoon(state, item.TurnUnitPlayBoon, effect, source, player, card)
-        };
-    }
-
-    private static bool HasValidatedPublicEntryEffect(MatchState? state, string? triggerId, string? effect)
-        => state is not null && state.TriggerQueue.Any(item => item.TriggerId == triggerId && item.EffectKind == effect
-            && (item.UnitEntryContext is { } entry && CoreRuleEngine.ValidUnitEntryTrigger(entry, item.EffectKind, item.ControllerId, item.SourceCardNo)
-                || item.PermanentPlayStackItemId is not null && PermanentPlayTriggerRecoveryRules.ValidQueued(state, item)));
-
-    // CN 108.7.c, 124, 383.4.b: the earned skill stays public when its source returns to hand.
-    private static bool HasValidatedPublicTargetedSelfEffect(MatchState? state, string? triggerId, string? effect, string viewer)
-        => state is not null && effect == CoreRuleEngine.FieldTriggerEffect
-            && state.TriggerQueue.Any(t => t.TriggerId == triggerId && t.EffectKind == effect
-                && t.TriggeredByEventKind == "TARGET_CONFIRMED"
-                && t.FieldContext is { Kind: CoreRuleEngine.SelfActionPowerKind, SelfAction.Action: "TARGETED" } context
-                && ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, t.SourceObjectId, viewer) == "HIDDEN"
-                && CoreRuleEngine.ValidFieldContextState(state, context, t.SourceObjectId, t.ControllerId, t.EffectKind, t.SourceCardNo));
-
     private static void ValidateTriggerQueueSourceRedactionConsistency(
         string payloadLabel,
         string? sourceObjectId,
         string? sourceVisibility,
         string? effectKind,
         List<string> errors,
-        bool publicCapturedEffect = false)
+        MatchState? state, string? triggerId, string viewer)
     {
+        // 技能的合法性由权威队列校验。这里只核对该触发在当前视角能公开哪些字段。
+        var trigger = state?.TriggerQueue.FirstOrDefault(item => item.TriggerId == triggerId);
+        var publicCapturedEffect = false;
+        if (state is not null && trigger is not null)
+        {
+            var source = ResolutionResult.SkillSourceForViewer(state, trigger.SourceObjectId, viewer);
+            publicCapturedEffect = !source.HideFace && source.ObjectId == "HIDDEN" && effectKind == trigger.EffectKind;
+            if (sourceObjectId != source.ObjectId || sourceVisibility != source.Visibility || effectKind != source.Face(trigger.EffectKind))
+                errors.Add($"{payloadLabel} source or effect differs from authoritative trigger {triggerId}");
+        }
+
         if (string.Equals(sourceVisibility, "HIDDEN", StringComparison.Ordinal))
         {
             if (sourceObjectId is not null

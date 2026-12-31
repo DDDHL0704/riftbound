@@ -192,7 +192,7 @@ public static partial class MatchRecoveryValidator
         }
     }
 
-    private static void ValidateRepeatDestinationViews(IReadOnlyList<object?> stackItems, MatchState state,
+    private static void ValidateRepeatDestinationViews(IReadOnlyList<object?> stackItems, MatchState state, string viewer,
         List<string> errors, string label)
     {
         foreach (var item in state.StackItems.Where(item => item?.RepeatExecutions is not null))
@@ -203,7 +203,7 @@ public static partial class MatchRecoveryValidator
             {
                 var json = JsonSerializer.SerializeToElement(projected);
                 var hasExecutions = json.TryGetProperty("repeatExecutions", out var executions);
-                if (TryReadObjectString(projected, "sourceVisibility", out var visibility) && visibility == "HIDDEN")
+                if (ResolutionResult.SkillSourceForViewer(state, item, viewer).HideFace)
                 {
                     if (hasExecutions) errors.Add($"{label} hidden spell repeat destinations exposed");
                     continue;
@@ -333,9 +333,6 @@ public static partial class MatchRecoveryValidator
         => context is { Kind: "DUEL" } ? "captured duel Insight"
             : context is { Kind: "EXHAUSTED" } ? "captured exhausted Insight" : context is { Kind: "HELD" } ? "captured held Insight" : context is { Kind: "EMPOWERED" } ? "captured empowered Insight" : "captured last-breath Insight";
 
-    private static InsightTriggerContext? CapturedInsight(InsightTriggerContext? context)
-        => CoreRuleEngine.IsCapturedInsightKind(context?.Kind) ? CoreRuleEngine.PublicInsightContext(context) : null;
-
     private static InsightTriggerContext? ReadCapturedInsightView(object? payload)
     {
         try {
@@ -378,7 +375,7 @@ public static partial class MatchRecoveryValidator
     }
 
     private static void ValidateCapturedInsightStackViews(IReadOnlyList<object?> payloads,
-        MatchState authority, List<string> errors, string label)
+        MatchState authority, string viewer, List<string> errors, string label)
     {
         foreach (var payload in payloads)
         {
@@ -388,7 +385,7 @@ public static partial class MatchRecoveryValidator
             TryReadObjectString(payload, "controllerId", out var controller);
             ValidateCapturedInsightView(payload, effect, controller, source, errors);
             var expected = authority.StackItems.FirstOrDefault(i => i.StackItemId == id);
-            if (MatchStateHasher.HashValue(ReadCapturedInsightView(payload)) != MatchStateHasher.HashValue(CapturedInsight(expected?.InsightContext)))
+            if (MatchStateHasher.HashValue(ReadCapturedInsightView(payload)) != MatchStateHasher.HashValue(ResolutionResult.PublicInsightContext(authority, expected?.InsightContext, viewer)))
                 errors.Add($"{label} {CapturedInsightLabel(expected?.InsightContext)} differs from authoritative state");
         }
     }

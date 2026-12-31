@@ -98,17 +98,21 @@ public sealed partial record ResolutionResult
     {
         var groups = CoreRuleEngine.TriggerOrderGroups(state);
         return state.TriggerQueue
-            .Select(trigger => (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>
+            .Select(trigger =>
             {
-                ["triggerId"] = trigger.TriggerId,
-                ["orderGroup"] = Array.FindIndex(groups, group => group.Contains(trigger.TriggerId)),
-                ["sourceObjectId"] = OrderTriggerSourceObjectIdForViewer(state, trigger, viewerPlayerId),
-                ["sourceVisibility"] = OrderTriggerSourceObjectIdForViewer(state, trigger, viewerPlayerId) == "HIDDEN" ? "HIDDEN" : "VISIBLE",
-                ["controllerId"] = trigger.ControllerId,
-                ["effectKind"] = OrderTriggerEffectKindForViewer(state, trigger, viewerPlayerId),
-                ["triggeredByEventKind"] = trigger.TriggeredByEventKind,
-                ["summary"] = OrderTriggerSummary(state, trigger, viewerPlayerId),
-                ["visibleText"] = OrderTriggerVisibleText(state, trigger, viewerPlayerId)
+                var source = SkillSourceForViewer(state, trigger.SourceObjectId, viewerPlayerId);
+                return (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>
+                {
+                    ["triggerId"] = trigger.TriggerId,
+                    ["orderGroup"] = Array.FindIndex(groups, group => group.Contains(trigger.TriggerId)),
+                    ["sourceObjectId"] = source.ObjectId,
+                    ["sourceVisibility"] = source.Visibility,
+                    ["controllerId"] = trigger.ControllerId,
+                    ["effectKind"] = source.Face(trigger.EffectKind),
+                    ["triggeredByEventKind"] = trigger.TriggeredByEventKind,
+                    ["summary"] = OrderTriggerSummary(state, trigger, viewerPlayerId),
+                    ["visibleText"] = OrderTriggerVisibleText(state, trigger, viewerPlayerId)
+                };
             })
             .ToArray();
     }

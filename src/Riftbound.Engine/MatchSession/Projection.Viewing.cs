@@ -158,7 +158,8 @@ public sealed partial record ResolutionResult
         private object StackItem(StackItemState item, int index)
         {
             // The authoritative stack ID may embed a private source or payment ID.
-            var source = VisibleId(item.SourceObjectId);
+            // 回放帧只允许引用该帧已收录的对象，不沿用实时查看权限。
+            var source = VisibleId(SkillSourceForViewer(state, item, viewer).ObjectId);
             return new
             {
                 StackItemId = $"slot-{index}", item.ControllerId,

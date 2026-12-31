@@ -52,9 +52,10 @@
         },
         {
           "path": "src/Riftbound.Engine/MatchSession.cs",
+          "member": "BuildStackItemSnapshotView",
           "contains": [
-            ": hiddenSource ? \"HIDDEN\" : item.TimingAlias is not null || item.UnitEvent is not null",
-            "? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;"
+            "SkillSourceForViewer(state, item, viewerPlayerId)",
+            "[\"sourceObjectId\"] = source.ObjectId"
           ]
         },
         {
@@ -148,9 +149,10 @@
         },
         {
           "path": "src/Riftbound.Engine/MatchSession.cs",
+          "member": "BuildStackItemSnapshotView",
           "contains": [
-            ": hiddenSource ? \"HIDDEN\" : item.TimingAlias is not null || item.UnitEvent is not null",
-            "? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;"
+            "SkillSourceForViewer(state, item, viewerPlayerId)",
+            "[\"sourceObjectId\"] = source.ObjectId"
           ]
         },
         {

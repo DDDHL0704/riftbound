@@ -1984,7 +1984,8 @@ def stun_source_movement_route(card: dict, clause: dict, sources: Sources) -> di
             "source.ObjectGeneration != birth.Source.Generation", "battlefield.ObjectGeneration != field.Generation",
             "IsFaceUpNonStandbyUnit(source)", "TryMoveFieldUnitByEffect(state, zones, cards, locations, pools, source.ObjectId,",
             'new(item.ControllerId, "BATTLEFIELD", field.ObjectId)', "RunStateBasedCleanupLoop(state, zones, cards, item, pools,"]),
-        ("MatchRecovery.StunSourceMovement.cs", "HasCapturedStunSourceMovement", ["CoreRuleEngine.ValidFieldContextState(state, context,"]),
+        ("MatchRecovery.cs", "ValidateSpellContinuations", ["CoreRuleEngine.ValidFieldContextState(state, field,",
+            "CoreRuleEngine.IsStunObserverKind(field.Kind)", 'trigger.TriggeredByEventKind != "STATUS_EFFECT_APPLIED"']),
         ("MatchRecovery.StunSourceMovement.cs", "ValidateStunSourceMovementHistory", [
             "CoreRuleEngine.StunSourceMovementCaptureHash(entry.Context)", '"stunSourceMovementCaptureHash"',
             "command.Accepted", "command.CompletedTick == queued[0].Tick", '"stunningPlayerId"',
@@ -1993,7 +1994,10 @@ def stun_source_movement_route(card: dict, clause: dict, sources: Sources) -> di
             "selected.SequenceEqual(new[] { item.SourceObjectId })"]),
         ("MatchRecovery.cs", "ValidateFrame", ["ValidateStunSourceMovementHistory(authoritativeState, ruleCommands, ruleEvents, errors)"]),
         ("MatchRecovery.cs", "ValidateSpellContinuations", ["CoreRuleEngine.ValidStunSourceMovementStack(item)"]),
-        ("MatchRecovery.cs", "CapturedBattleSourceIsPrivate", ["HasCapturedStunSourceMovement(state, item)"]),
+        ("MatchRecovery.cs", "ValidateSpectatorSnapshotStackKeyedAuthoritativeValues", [
+            "ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeStackItem, ProjectionViewers.Spectator)"]),
+        ("MatchRecovery.cs", "ValidateSpectatorTriggerQueueKeyedAuthoritativeValues", [
+            "ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeTrigger.SourceObjectId, ProjectionViewers.Spectator)"]),
     ]
     for filename, name in [
             ("CoreRuleEngine.BorrowedExhaust.cs", "ResolveBorrowedExhaustStack"),
@@ -2615,24 +2619,19 @@ def paid_equipment_theft_route(card: dict, clause: dict, sources: Sources) -> di
             'new TriggerQueueItemState(StackObjectRules.TriggerId("tempered", result.State.Tick, new { index, context.Unit }),',
             'observed.Controller, context.Unit.ObjectId, TemperedEffect, ev.Kind)', 'queue.Add(trigger)']),
         ('StackObjectRules.cs', 'TriggerId', ['=> $"{kind}-{tick}-{MatchStateHasher.HashValue(occurrence)}";']),
-        # 抽牌和百炼分走两个可见性分支，分别检查来源条件及实际投影。
+        # 抽牌与百炼走同一来源权限判断，链、队列及恢复都要实际消费它。
+        ('MatchSession.cs', 'SkillSourceForViewer', [
+            'VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer)',
+            'IsHiddenBattlefieldStandbyForViewer(state, objectId, viewer)']),
         ('MatchSession.cs', 'BuildStackItemSnapshotView', [
-            '|| item.TurnUnitPlayDraw is not null',
-            '? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)',
-            '|| item.Tempered is not null',
-            '? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;']),
-        ('MatchSession.cs', 'OrderTriggerSourceObjectIdForViewer', [
-            '|| trigger.TurnUnitPlayDraw is not null',
-            'return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);']),
-        ('MatchRecovery.cs', 'CapturedBattleSourceIsPrivate', [
-            '|| item.TurnUnitPlayDraw is not null', '|| item.Tempered is not null ||',
-            'IsHiddenObjectIdForSpectator(state, item.SourceObjectId)']),
+            'SkillSourceForViewer(state, item, viewerPlayerId)', '["sourceObjectId"] = source.ObjectId']),
+        ('MatchSession.cs', 'BuildTriggerQueueItemSnapshotView', [
+            'SkillSourceForViewer(state, item.SourceObjectId, viewerPlayerId)', '["sourceObjectId"] = source.ObjectId']),
+        ('MatchRecovery.cs', 'ValidateSpectatorSnapshotStackKeyedAuthoritativeValues', [
+            'ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeStackItem, ProjectionViewers.Spectator)']),
+        ('MatchRecovery.cs', 'ValidateSpectatorTriggerQueueKeyedAuthoritativeValues', [
+            'ResolutionResult.SkillSourceForViewer(authoritativeState, authoritativeTrigger.SourceObjectId, ProjectionViewers.Spectator)']),
     ])
-    # 前一个分支也调用相同的投影方法，不能用它证明百炼来源已脱敏。
-    exact = exact and bool(re.search(
-        r'\|\| trigger\.Tempered is not null \|\|[^;]*\)\s*'
-        r'return VisibleObjectIdForViewer\(state, trigger\.SourceObjectId, viewerPlayerId\);',
-        member('MatchSession.cs', 'OrderTriggerSourceObjectIdForViewer')))
     exact = exact and bool(re.search(
         r'var companions = state\.TriggerQueue\.Where\(t => CompanionPlayedUnit\(t\) is not null\s*'
         r'&& !before\.TriggerQueue\.Any\(old => old\.TriggerId == t\.TriggerId\)\)\.ToArray\(\)',
@@ -3334,7 +3333,7 @@ def battle_win_and_paid_combat_route(card: dict, clause: dict, sources: Sources)
                 'e.Event.Kind == "TRIGGER_QUEUED"', '"battleWinContext"', "HasOriginalCommand(origins.SingleOrDefault())"]),
             ("MatchRecovery.cs", "ValidateSpectatorSnapshotStackObjectReferences", [
                 "BattleResultRecoveryRules.IsCapturedSkill(authoritativeState, drawSkill)",
-                "!CapturedBattleSourceIsPrivate(authoritativeState, drawSkill)",
+                'ResolutionResult.SkillSourceForViewer(authoritativeState, original, ProjectionViewers.Spectator).ObjectId == "HIDDEN"',
                 "sourceReferences = knownObjectIds.Append(drawSkill.SourceObjectId)"]),
         ]
         if gold:

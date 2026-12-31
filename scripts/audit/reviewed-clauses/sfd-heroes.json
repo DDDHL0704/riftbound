@@ -1043,20 +1043,16 @@
           "path": "src/Riftbound.Engine/MatchSession.cs",
           "member": "BuildStackItemSnapshotView",
           "contains": [
-            "|| item.TurnUnitPlayDraw is not null",
-            "? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)",
-            "|| item.Tempered is not null",
-            "? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;"
+            "SkillSourceForViewer(state, item, viewerPlayerId)",
+            "[\"sourceObjectId\"] = source.ObjectId"
           ]
         },
         {
           "path": "src/Riftbound.Engine/MatchSession.cs",
-          "member": "OrderTriggerSourceObjectIdForViewer",
+          "member": "BuildTriggerQueueItemSnapshotView",
           "contains": [
-            "|| trigger.TurnUnitPlayDraw is not null",
-            "return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);",
-            "|| trigger.Tempered is not null ||",
-            "return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);"
+            "SkillSourceForViewer(state, item.SourceObjectId, viewerPlayerId)",
+            "[\"sourceObjectId\"] = source.ObjectId"
           ]
         }
       ],
@@ -1203,20 +1199,16 @@
           "path": "src/Riftbound.Engine/MatchSession.cs",
           "member": "BuildStackItemSnapshotView",
           "contains": [
-            "|| item.TurnUnitPlayDraw is not null",
-            "? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)",
-            "|| item.Tempered is not null",
-            "? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;"
+            "SkillSourceForViewer(state, item, viewerPlayerId)",
+            "[\"sourceObjectId\"] = source.ObjectId"
           ]
         },
         {
           "path": "src/Riftbound.Engine/MatchSession.cs",
-          "member": "OrderTriggerSourceObjectIdForViewer",
+          "member": "BuildTriggerQueueItemSnapshotView",
           "contains": [
-            "|| trigger.TurnUnitPlayDraw is not null",
-            "return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);",
-            "|| trigger.Tempered is not null ||",
-            "return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);"
+            "SkillSourceForViewer(state, item.SourceObjectId, viewerPlayerId)",
+            "[\"sourceObjectId\"] = source.ObjectId"
           ]
         }
       ],
@@ -1363,20 +1355,16 @@
           "path": "src/Riftbound.Engine/MatchSession.cs",
           "member": "BuildStackItemSnapshotView",
           "contains": [
-            "|| item.TurnUnitPlayDraw is not null",
-            "? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)",
-            "|| item.Tempered is not null",
-            "? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;"
+            "SkillSourceForViewer(state, item, viewerPlayerId)",
+            "[\"sourceObjectId\"] = source.ObjectId"
           ]
         },
         {
           "path": "src/Riftbound.Engine/MatchSession.cs",
-          "member": "OrderTriggerSourceObjectIdForViewer",
+          "member": "BuildTriggerQueueItemSnapshotView",
           "contains": [
-            "|| trigger.TurnUnitPlayDraw is not null",
-            "return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);",
-            "|| trigger.Tempered is not null ||",
-            "return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);"
+            "SkillSourceForViewer(state, item.SourceObjectId, viewerPlayerId)",
+            "[\"sourceObjectId\"] = source.ObjectId"
           ]
         }
       ],
@@ -1523,20 +1511,16 @@
           "path": "src/Riftbound.Engine/MatchSession.cs",
           "member": "BuildStackItemSnapshotView",
           "contains": [
-            "|| item.TurnUnitPlayDraw is not null",
-            "? VisiblePublicSkillSourceObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId)",
-            "|| item.Tempered is not null",
-            "? VisibleObjectIdForViewer(state, item.SourceObjectId, viewerPlayerId) : item.SourceObjectId;"
+            "SkillSourceForViewer(state, item, viewerPlayerId)",
+            "[\"sourceObjectId\"] = source.ObjectId"
           ]
         },
         {
           "path": "src/Riftbound.Engine/MatchSession.cs",
-          "member": "OrderTriggerSourceObjectIdForViewer",
+          "member": "BuildTriggerQueueItemSnapshotView",
           "contains": [
-            "|| trigger.TurnUnitPlayDraw is not null",
-            "return VisiblePublicSkillSourceObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);",
-            "|| trigger.Tempered is not null ||",
-            "return VisibleObjectIdForViewer(state, trigger.SourceObjectId, viewerPlayerId);"
+            "SkillSourceForViewer(state, item.SourceObjectId, viewerPlayerId)",
+            "[\"sourceObjectId\"] = source.ObjectId"
           ]
         }
       ],

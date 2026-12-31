@@ -49,9 +49,6 @@ public sealed partial class CoreRuleEngine
         return instances.SelectMany(context => repetitions.Select(repetition => context with { Repetition = repetition })).ToArray();
     }
 
-    internal static InsightTriggerContext? PublicInsightContext(InsightTriggerContext? context)
-        => context is null ? null : context with { Repetition = null };
-
     internal static string LastBreathInsightInstanceId(InsightTriggerContext context, string source)
         => context.Origin is { Equipment: not null } origin
             ? $"ATTACHED:{origin.Equipment.ObjectId}:{origin.Equipment.Generation}:{origin.Revision}"

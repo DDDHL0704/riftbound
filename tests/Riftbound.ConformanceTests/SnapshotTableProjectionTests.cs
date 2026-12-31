@@ -255,6 +255,16 @@ public sealed class SnapshotTableProjectionTests
         };
         var snapshots = ResolutionResult.BuildSnapshots(state);
 
+        var prompts = ResolutionResult.BuildPrompts(state);
+        foreach (var player in new[] { "P1", "P2" })
+        {
+            var flow = prompts[player].ServerFlow!;
+            var headline = Assert.Single(flow.Lanes, lane => lane.Key == "stack").Headline;
+            Assert.Equal(headline, Assert.Single(flow.Steps, step => step.Key == "stack").Detail);
+            Assert.Equal(player == "P2", headline.Contains("HIDDEN_REACTION", StringComparison.Ordinal));
+            Assert.Equal(player == "P2", headline.Contains("UNL-099/219", StringComparison.Ordinal));
+        }
+
         var p1StackItem = Assert.Single(ObjectList(snapshots["P1"].Stack));
         Assert.Equal("STACK-HIDDEN-STANDBY", StringValue(p1StackItem["stackItemId"]));
         Assert.Equal("P2", StringValue(p1StackItem["controllerId"]));
