@@ -20,7 +20,8 @@ public sealed class TurnHistoryOpeningTests
     [InlineData(true)]
     public async Task JhinsLinkedExilesSurviveTurnsAndClearAtFour(bool playOneEachTurn)
     {
-        var game = await OpenWithRoles("four-spells", ("UNL-181/219", "UNL-022/219"), [Study, Study, Faeries, Faeries]);
+        // Seed 7 draws the second Study at 32. Both burnout boundaries require this deck depth.
+        var game = await OpenWithRoles("four-spells", ("UNL-181/219", "UNL-022/219"), [Study, Study, Faeries, Faeries], seed: 7);
         var played = new List<string>();
         foreach (var no in new[] { Study, Faeries, Faeries, Study })
         {
@@ -183,11 +184,13 @@ public sealed class TurnHistoryOpeningTests
     private static Task<Game> Open(string room, params string[] wanted)
         => OpenWithRoles(room, wanted.Contains(Karthus) ? ("RAD·151/167", "RAD·138/167") : ("UNL-189/219", "UNL-082/219"), wanted);
 
-    private static async Task<Game> OpenWithRoles(string room, (string Legend, string Champion) roles, string[] wanted)
+    private static async Task<Game> OpenWithRoles(string room, (string Legend, string Champion) roles, string[] wanted,
+        long seed = Game.EarlyPairsSeed)
     {
         var deck = wanted.Distinct().SelectMany(n => Enumerable.Repeat(n, 3)).ToArray();
         var game = await Game.Start(room, "OGN·276/298", "OGN·294/298", p1Roles: roles,
-            p1MainCards: deck, catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            p1MainCards: deck, catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
+            seed: seed);
         for (var i = 0; i < 34; i++)
         {
             var hand = game.State.PlayerZones["P1"].Hand.Select(id => game.State.CardObjects[id].CardNo).ToArray();

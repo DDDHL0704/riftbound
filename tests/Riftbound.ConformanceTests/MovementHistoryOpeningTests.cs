@@ -109,7 +109,8 @@ public sealed class MovementHistoryOpeningTests
     {
         var game = await Game.Start("movement-history", Home, Away, p1Roles: roles,
             p1MainCards: cards.SelectMany(no => Enumerable.Repeat(no, 3)).ToArray(),
-            catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
+            seed: Game.EarlyPairsSeed);
         for (var i = 0; i < 34; i++)
         {
             if (Runes(game).Length == 12 && cards.All(no => game.State.PlayerZones["P1"].Hand

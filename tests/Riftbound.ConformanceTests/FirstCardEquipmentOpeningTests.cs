@@ -19,7 +19,8 @@ public sealed class FirstCardEquipmentOpeningTests
     {
         var game = await Game.Start("first-gear", "OGN·276/298", "OGN·294/298",
             p1Roles: ("UNL-189/219", "UNL-082/219"), catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
-            p1MainCards: [Heron, Heron, Heron, Seal, Seal, Seal, jayce, jayce, jayce, Sentinel, Sentinel, Sentinel]);
+            p1MainCards: [Heron, Heron, Heron, Seal, Seal, Seal, jayce, jayce, jayce, Sentinel, Sentinel, Sentinel],
+            seed: Game.EarlyPairsSeed);
         IEnumerable<string> Hand(string no) =>
             game.State.PlayerZones["P1"].Hand.Where(id => game.State.CardObjects[id].CardNo == no);
         CardObjectState[] Ready() => game.State.PlayerZones["P1"].Base.Select(id => game.State.CardObjects[id])

@@ -8,7 +8,7 @@ sealed partial class Walk
 {
     private Page[] Order(Page[] pair) => rng.Next(2) == 0 ? pair : [pair[1], pair[0]];
 
-    private async Task Act(Page page, string room, object command, bool repeat = false)
+    private async Task<long> Act(Page page, string room, object command, bool repeat = false)
     {
         var input = JsonSerializer.SerializeToElement(command, JsonSerializerOptions.Web);
         Log($"{page.Name} {input.GetProperty("cmdType").GetString()}");
@@ -22,6 +22,7 @@ sealed partial class Walk
             var retry = await Submit();
             Check(retry.Accepted && retry.ServerTick == receipt.ServerTick, $"retry {id}: {retry.ErrorCode}");
         }
+        return receipt.ServerTick;
     }
 
     private async Task Play(Page[] pair, string room, string mode, int bestOf, string? password = null)
@@ -146,11 +147,13 @@ sealed partial class Walk
     }
 
     private async Task Prepare(Page[] pair, string room, string mode, int bestOf, int game, string? previousLoser,
-        bool stopAtSelection = false)
+        bool stopAtSelection = false, bool lastSecond = false)
     {
         var limited = mode is "draft" or "sealed";
         var view = await pair[0].Read(room);
         Check(view.BestOf == bestOf, "unexpected format");
+        Check(view.MatchmakingReadyDeadlineUtc.HasValue == (mode is "quick" or "idle" or "disconnect" or "total"),
+            "wrong mode for matchmaking deadline");
         string? expectedFirst = null;
         if (view.Series is { } series)
         {
@@ -201,8 +204,20 @@ sealed partial class Walk
                 Check((await player.Read(room)).OpeningSetup!.OwnDeck!.Sideboard!.Single() == board, "sideboard lost");
             }
         }
-        foreach (var page in order) await Act(page, room, new ReadyCommand());
+        await Act(order[0], room, new ReadyCommand());
+        lastSecond |= mode == "idle";
+        if (lastSecond)
+        {
+            Log("last second ready");
+            var due = view.MatchmakingReadyDeadlineUtc!.Value;
+            await WaitUntil(due.AddSeconds(-1));
+            Check((due - DateTimeOffset.UtcNow).TotalSeconds is > 0 and <= 10, "outside final ten seconds");
+        }
+        await Act(order[1], room, new ReadyCommand());
+        if (lastSecond) await WaitUntil(view.MatchmakingReadyDeadlineUtc!.Value.AddSeconds(2));
         var ready = await order[0].Read(room);
+        Check(ready.MatchmakingReadyDeadlineUtc is null && order.All(p => p.Closed != room),
+            "preparation deadline survived kickoff");
         Check(ready.Clock is { MatchRunning: true } && ready.Timing["phase"]!.ToString() == MatchPhases.Mulligan,
             "no mulligan clock");
         Check(expectedFirst is null || ready.ActivePlayerId == expectedFirst, "play order changed");

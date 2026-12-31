@@ -54,7 +54,9 @@ public sealed partial class CoreRuleEngine
             || !TryGetBattlefieldCardObject(zones, cards, field, out var id, out var source)) return ev;
         var token = IsTokenObject(entered) ? entered.TokenFactoryCardNo ?? entered.CardNo : null;
         var observations = new[] { BattlefieldEntryBoonKind, BattlefieldFirstEntryMoveKind }
-            .Where(kind => BattlefieldUnitPlayDefinition(source.CardNo, kind) is not null
+            .Where(kind => (BattlefieldUnitPlayDefinition(source.CardNo, kind) is not null
+                    || kind == BattlefieldFirstEntryMoveKind && ReplacedBattlefieldCard(zones, cards, source) is { } original
+                        && BattlefieldUnitPlayDefinition(original.CardNo, kind) is not null)
                 && (kind != BattlefieldFirstEntryMoveKind || token is null && ev.Kind != "UNIT_TOKEN_CREATED"))
             .Select(kind => new BattlefieldUnitPlayObservation(id, source.CardNo!, source.ObjectGeneration,
                 player, new(entered.ObjectId, entered.ObjectGeneration), entered.CardNo!, token, kind)).ToArray();
@@ -91,6 +93,13 @@ public sealed partial class CoreRuleEngine
                     // decline or absence of another unit still uses that event.
                     if (!used.Add(marker)) continue;
                     if (turn == result.State.TurnNumber && !effects.Contains(marker, StringComparer.Ordinal)) effects.Add(marker);
+                    if (P6TokenFactoryCatalog.IsBrushBattlefieldToken(observation.CardNo))
+                    {
+                        // No skill was queued. The play itself is the receipt for recovery.
+                        events[index] = events[index] with { Payload = new Dictionary<string, object?>(events[index].Payload) {
+                            [BattlefieldFirstEntryUseKey] = marker, [BattlefieldUnitPlayTurnKey] = turn } };
+                        continue;
+                    }
                 }
                 var unit = observation.Unit;
                 if (before.CardObjects.TryGetValue(unit.ObjectId, out var prior)

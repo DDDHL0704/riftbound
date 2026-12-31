@@ -49,11 +49,16 @@ public sealed class ControllerCountedDefenseSqlFixtureTests
         var game = new Driver(initial);
         await game.Act("P1", new MoveUnitCommand("ATTACKER", "BASE", "BATTLEFIELD:FIELD"));
         var queued = game.Events().Where(e => e.Event.Kind == "TRIGGER_QUEUED").ToArray();
-        Assert.Contains(queued, e => Equals(e.Event.Payload["sourceObjectId"], "ATTACKER"));
-        Assert.Contains(queued, e => Equals(e.Event.Payload["sourceObjectId"], "DEFENDER"));
+        // CN 323.7–13, 383.3, 466.2.c: the Faerie has no ally to bring. Finish its move before defense.
+        var move = Assert.Single(queued, e => Equals(e.Event.Payload["sourceObjectId"], "ATTACKER"));
+        var declined = Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGER_NOT_CONFIRMED"
+            && Equals(e.Event.Payload["sourceObjectId"], "ATTACKER"));
+        var roles = Assert.Single(game.Events(), e => e.Event.Kind == "BATTLE_ROLES_ESTABLISHED");
+        var defense = Assert.Single(queued, e => Equals(e.Event.Payload["sourceObjectId"], "DEFENDER"));
+        Assert.True(move.Sequence < declined.Sequence && declined.Sequence < roles.Sequence && roles.Sequence < defense.Sequence);
         if (twoDefenders)
         {
-            Assert.Contains(game.State.TriggerQueue, trigger => trigger.SourceObjectId == "ATTACKER");
+            Assert.Equal(2, game.State.TriggerQueue.Count);
             Assert.Contains(game.State.TriggerQueue, trigger => trigger.SourceObjectId == "DEFENDER");
             Assert.Contains(game.State.TriggerQueue, trigger => trigger.SourceObjectId == "SECOND");
             Assert.True(ResolutionResult.HasOpenOrderTriggersWindow(game.State));

@@ -17,7 +17,8 @@ public sealed class RecallHistoryOpeningTests
     {
         var game = await Game.Start("morde-recall", "OGN·276/298", "OGN·294/298",
             p1Roles: ("RAD·143/167", no), p1MainCards: [Ally, Ally, Ally, Vengeance, Vengeance, Vengeance],
-            catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
+            seed: Game.EarlyPairsSeed);
         IEnumerable<string> Hand(string name) => game.State.PlayerZones["P1"].Hand
             .Where(id => game.State.CardObjects[id].CardNo == name);
         CardObjectState[] Runes() => game.State.PlayerZones["P1"].Base.Select(id => game.State.CardObjects[id])

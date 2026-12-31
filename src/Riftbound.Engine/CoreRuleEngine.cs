@@ -162,25 +162,26 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 return ValueTask.FromResult(RejectWithCorePrompts(state, "资源数量超出服务端支持范围，未执行此行动。", ErrorCodes.UnsupportedCardBehavior));
             if (RuleChoices.Value?.DiscardSlots is { Count: > 0 } slots)
                 result = ConfirmDiscardQueue(result, slots);
-            var completed = CollectStandbyCapacityCleanup(CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId)));
+            var completed = CollectStandbyCapacityCleanup(CollectActionEffects(state, RecordContests(state, result, intent.PlayerId)));
             // Each stage's newly produced events are collected once before the
             // next stage can run. A resulting chain/choice suspends settlement.
             for (var stage = 0; stage < 3; stage++)
             {
                 var advanced = AdvanceBattleResultContinuation(completed with { Events = [] });
                 if (ReferenceEquals(advanced.State, completed.State)) break;
-                var addition = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State, advanced, completed.Events.Count));
+                var addition = CollectStandbyCapacityCleanup(CollectActionEffects(completed.State, advanced, completed.Events.Count));
                 completed = addition with { Events = completed.Events.Concat(addition.Events).ToArray() };
             }
-            if (StartDuelAfterChain(state, completed, intent.PlayerId) is { } duel)
+            completed = ClearUnoccupiedBattlefieldControl(state, completed);
+            if (AdvanceBattlefieldsAfterChain(state, completed, intent.PlayerId) is { } advance)
             {
                 // The duel of a battle also sets off what attacks and defends.
-                var started = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State, duel, completed.Events.Count));
+                var started = CollectStandbyCapacityCleanup(CollectActionEffects(completed.State, advance, completed.Events.Count));
                 completed = started with { Events = completed.Events.Concat(started.Events).ToArray() };
             }
             if (completed.Accepted && TurnDuelIntoBattle(completed.State) is { } battle)
             {
-                var started = CollectStandbyCapacityCleanup(CollectResolutionEffects(completed.State,
+                var started = CollectStandbyCapacityCleanup(CollectActionEffects(completed.State,
                     completed with { State = battle, Events = [] }, completed.Events.Count));
                 completed = started with { Events = completed.Events.Concat(started.Events).ToArray() };
             }
@@ -972,7 +973,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             CardObjects = cardObjects,
             PendingPayment = null
         };
-        return BuildAcceptedResolutionAfterPaymentWindowClosed(nextState, state, events, intent.PlayerId);
+        return new(true, null, nextState, events, ResolutionResult.BuildSnapshots(nextState), BuildCorePrompts(nextState));
     }
 
     private static ResolutionResult ResolveTriggerPaymentDecline(
@@ -993,25 +994,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             Tick = state.Tick + 1,
             PendingPayment = null
         };
-        return BuildAcceptedResolutionAfterPaymentWindowClosed(nextState, state, events, intent.PlayerId);
-    }
-
-    private static ResolutionResult BuildAcceptedResolutionAfterPaymentWindowClosed(
-        MatchState state,
-        MatchState previousState,
-        IReadOnlyList<GameEvent> events,
-        string playerId)
-    {
-        var taskAdvance = AdvancePendingBattlefieldTasksAfterStateChange(state, playerId, previousState);
-        var nextState = taskAdvance.State;
-        var finalEvents = events.Concat(taskAdvance.Events).ToArray();
-        return new ResolutionResult(
-            true,
-            null,
-            nextState,
-            finalEvents,
-            ResolutionResult.BuildSnapshots(nextState),
-            BuildCorePrompts(nextState));
+        return new(true, null, nextState, events, ResolutionResult.BuildSnapshots(nextState), BuildCorePrompts(nextState));
     }
 
     private static GameEvent BuildPaymentWindowClosedEvent(
@@ -2543,9 +2526,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 PriorityPlayerId = nextState.StackItems[^1].ControllerId, PassedPriorityPlayerIds = [],
                 TimingState = nextState.SpellDuelState.IsActive ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed };
 
-        var taskAdvance = AdvancePendingBattlefieldTasksAfterStateChange(nextState, intent.PlayerId, state);
-        nextState = taskAdvance.State;
-        events.AddRange(taskAdvance.Events);
         return new ResolutionResult(
             true,
             null,
@@ -3081,7 +3061,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             Tick = state.Tick + 1,
             ActivePlayerId = intent.PlayerId,
-            TimingState = TimingStates.NeutralClosed,
+            // CN 310.4, 354.1. A permanent can leave its play ability on this chain.
+            TimingState = state.TurnWindow.IsSpellDuel ? TimingStates.SpellDuelClosed : TimingStates.NeutralClosed,
             RunePools = runePools,
             PlayerExperience = playerExperience,
             PlayerCardsPlayedThisTurn = IncrementPlayerCardsPlayedThisTurn(state, intent.PlayerId),
@@ -4646,7 +4627,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (RequiresArmamentDamageHistory(trigger.DamageDistribution))
             payload[ArmamentDamageCaptureHashKey] = ArmamentDamageCaptureHash(trigger.DamageDistribution!,
                 trigger.SourceObjectId, trigger.ControllerId);
-        if (trigger.UnitEvent is { FirstConquestTurn: { } firstTurn } firstConquest)
+        // A hold can activate a conquest skill without any unit conquering (CN 383.4.g.2).
+        if (trigger.TriggeredByEventKind == "BATTLEFIELD_CONQUERED"
+            && trigger.UnitEvent is { FirstConquestTurn: { } firstTurn } firstConquest)
         {
             payload["firstConquestUse"] = FirstConquestUse(trigger.SourceObjectId, firstConquest);
             payload["firstConquestTurn"] = firstTurn;
@@ -10060,18 +10043,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         events.Add(movementObservation);
 
         events.AddRange(lethalCleanup.Events);
-
-        var taskAdvance = AdvancePendingBattlefieldTasksAfterStateChange(nextState, intent.PlayerId, state);
-        nextState = taskAdvance.State;
-        events.AddRange(taskAdvance.Events);
-
-        return new ResolutionResult(
-            true,
-            null,
-            nextState,
-            events,
-            ResolutionResult.BuildSnapshots(nextState),
-            BuildCorePrompts(nextState));
+        return new(true, null, nextState, events, ResolutionResult.BuildSnapshots(nextState), BuildCorePrompts(nextState));
     }
 
     private static IReadOnlyList<string> AttachedEquipmentObjectIds(
@@ -10376,18 +10348,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         events.Add(movementObservation);
 
         events.AddRange(lethalCleanup.Events);
-
-        var taskAdvance = AdvancePendingBattlefieldTasksAfterStateChange(nextState, intent.PlayerId, state);
-        nextState = taskAdvance.State;
-        events.AddRange(taskAdvance.Events);
-
-        return new ResolutionResult(
-            true,
-            null,
-            nextState,
-            events,
-            ResolutionResult.BuildSnapshots(nextState),
-            BuildCorePrompts(nextState));
+        return new(true, null, nextState, events, ResolutionResult.BuildSnapshots(nextState), BuildCorePrompts(nextState));
     }
 
     private static ResolutionResult ResolveBaronNestMoveUnit(
@@ -10572,18 +10533,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         events.Add(movementObservation);
 
         events.AddRange(lethalCleanup.Events);
-
-        var taskAdvance = AdvancePendingBattlefieldTasksAfterStateChange(nextState, intent.PlayerId, state);
-        nextState = taskAdvance.State;
-        events.AddRange(taskAdvance.Events);
-
-        return new ResolutionResult(
-            true,
-            null,
-            nextState,
-            events,
-            ResolutionResult.BuildSnapshots(nextState),
-            BuildCorePrompts(nextState));
+        return new(true, null, nextState, events, ResolutionResult.BuildSnapshots(nextState), BuildCorePrompts(nextState));
     }
 
     private static bool TryGetBaronNestMoveDestination(
@@ -10797,18 +10747,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         events.Add(movementObservation);
 
         events.AddRange(lethalCleanup.Events);
-
-        var taskAdvance = AdvancePendingBattlefieldTasksAfterStateChange(nextState, intent.PlayerId, state);
-        nextState = taskAdvance.State;
-        events.AddRange(taskAdvance.Events);
-
-        return new ResolutionResult(
-            true,
-            null,
-            nextState,
-            events,
-            ResolutionResult.BuildSnapshots(nextState),
-            BuildCorePrompts(nextState));
+        return new(true, null, nextState, events, ResolutionResult.BuildSnapshots(nextState), BuildCorePrompts(nextState));
     }
 
     private static ResolutionResult ResolveDeclareBattle(
@@ -11527,9 +11466,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             Status = winnerPlayerId is null ? state.Status : MatchStatuses.Finished,
             WinnerPlayerId = winnerPlayerId ?? state.WinnerPlayerId
         };
-        var taskAdvance = AdvancePendingBattlefieldTasksAfterStateChange(nextState, intent.PlayerId, state);
-        nextState = taskAdvance.State;
-        combatEvents.AddRange(taskAdvance.Events);
         var events = new List<GameEvent>
         {
             new(
@@ -15878,7 +15814,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         };
 
         MatchState nextState;
-        string? pendingBattlefieldTaskCausePlayerId = null;
         if (confirmPermanent || forceResolve) events.Clear();
         if (confirmPermanent || forceResolve || seatPlayerIds.All(passedPlayerIds.Contains))
         {
@@ -15891,7 +15826,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             // above itself. Finish that captured parent before confirming any child.
             var resolvedItem = resolvingStackItemId is null ? state.StackItems[^1]
                 : state.StackItems.Single(s => s.StackItemId == resolvingStackItemId);
-            pendingBattlefieldTaskCausePlayerId = resolvedItem.ControllerId;
             var remainingStack = state.StackItems.Where(s => s.StackItemId != resolvedItem.StackItemId).ToArray();
             var stackResolution = ResolveStackItemEffect(state, resolvedItem, confirmPermanent);
             // A saved pre-354.3 window has no sequence. Let its original continuation finish as declared.
@@ -16108,17 +16042,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     .OrderBy(playerId => playerId, StringComparer.Ordinal)
                     .ToArray()
             };
-        }
-
-        if (nextState.PendingEffectPlay is null && !(confirmPermanent && state.PendingEffectPlay is not null)
-            && !string.IsNullOrWhiteSpace(pendingBattlefieldTaskCausePlayerId))
-        {
-            var taskAdvance = AdvancePendingBattlefieldTasksAfterStateChange(
-                nextState,
-                pendingBattlefieldTaskCausePlayerId,
-                state);
-            nextState = taskAdvance.State;
-            events.AddRange(taskAdvance.Events);
         }
 
         return new ResolutionResult(
@@ -16353,13 +16276,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 !nextState.PendingTaskQueue.Tasks.Any(task =>
                     string.Equals(task.Kind, "START_BATTLE", StringComparison.Ordinal)
                     && string.Equals(task.BattlefieldObjectId, battlefieldObjectId, StringComparison.Ordinal)));
-            if (shouldAdvanceNextBattlefieldTask)
-            {
-                var taskAdvance = AdvancePendingBattlefieldTasksAfterStateChange(nextState, intent.PlayerId, state);
-                nextState = taskAdvance.State;
-                events.AddRange(taskAdvance.Events);
-            }
-            else if (TryResolveStartBattleTask(nextState, completedBattlefieldObjectIds, out var startBattleTask))
+            if (!shouldAdvanceNextBattlefieldTask && TryResolveStartBattleTask(nextState, completedBattlefieldObjectIds, out var startBattleTask))
             {
                 var battleTaskPlayerId = startBattleTask.PlayerId?.Trim() ?? string.Empty;
                 var battlePromptState = nextState with { ActivePlayerId = battleTaskPlayerId };
@@ -16372,10 +16289,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     var battleSkip = SkipStartBattleTaskWithNoLegalCombatants(nextState, startBattleTask);
                     nextState = battleSkip.State;
                     events.AddRange(battleSkip.Events);
-
-                    var taskAdvance = AdvancePendingBattlefieldTasksAfterStateChange(nextState, intent.PlayerId, state);
-                    nextState = taskAdvance.State;
-                    events.AddRange(taskAdvance.Events);
                 }
             }
         }
@@ -16652,23 +16565,30 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static ResolutionResult RecordContests(MatchState previous, ResolutionResult result, string causingPlayerId)
     {
         var state = BattlefieldContestRules.RecordNewContests(
-            MatchState.ClearCompletedMarkersForNewBattlefieldContests(result.State, previous), previous, causingPlayerId);
+            MatchState.ClearCompletedMarkersForNewBattlefieldContests(result.State, previous), previous, causingPlayerId, result.Events);
         return ReferenceEquals(state, result.State) ? result : result with
         {
             State = state, Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state)
         };
     }
 
-    // CN 323.7, 383.3.a.2: a chain is also over when its last trigger was given up or had nothing to choose, and never resolved.
-    // The duel of a battlefield contested meanwhile starts then too. After a trigger that did resolve nothing is left to start.
-    private static ResolutionResult? StartDuelAfterChain(MatchState before, ResolutionResult result, string playerId)
+    // CN 309, 323.5–13, 340.2, 344, 383.3: an empty stack inside a resolver is not
+    // enough. Even the final discard or draw can earn another trigger. Only after
+    // collection may the vacated field lose control and a new duel begin.
+    private static ResolutionResult? AdvanceBattlefieldsAfterChain(MatchState before, ResolutionResult result, string playerId)
     {
         var state = result.State;
-        if (!result.Accepted || state.TimingState != TimingStates.NeutralOpen || IsChainUnfinished(state)
-            || state.EndStep is null && !IsChainUnfinished(before)
-                && result.Events.All(e => e.Kind is not ("TRIGGER_NOT_CONFIRMED" or "BATTLE_CLOSED"))) return null;
-        var advance = AdvancePendingBattlefieldTasksAfterStateChange(state, playerId, before);
-        return advance.State == state ? null : result with
+        if (!result.Accepted || state.PendingBattleResult is not null || IsChainUnfinished(state)
+            || state.TimingState != TimingStates.NeutralOpen || !IsBattlefieldTaskPhase(state)
+            || state.SpellDuelState.IsActive || state.BattleState.IsActive
+            || state.PendingCleanupTasks.Any(task => IsPendingStateBasedCleanupTask(task.Kind)))
+            return null;
+
+        state = MatchState.ClearCompletedMarkersForNewBattlefieldContests(state, before);
+        state = BattlefieldContestRules.RecordNewContests(state, before, playerId, result.Events);
+        state = MatchState.ClearStaleBattlefieldBattleSkippedMarkers(state, before);
+        var advance = AdvancePendingBattlefieldTasksAfterControlCleanup(state);
+        return advance.State == result.State ? null : result with
         {
             State = advance.State, Events = advance.Events,
             Snapshots = ResolutionResult.BuildSnapshots(advance.State), Prompts = BuildCorePrompts(advance.State)
@@ -16679,39 +16599,10 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     internal static bool IsBattlefieldTaskPhase(MatchState state)
         => state.Phase == MatchPhases.Main || state.Phase == MatchPhases.TurnEnd && state.EndStep is not null;
 
-    private static (MatchState State, IReadOnlyList<GameEvent> Events) AdvancePendingBattlefieldTasksAfterStateChange(
-        MatchState state, string? causingPlayerId, MatchState? previousState = null)
-    {
-        if (state.PendingBattleResult is not null) return (state, []);
-        var cleanup = ClearUnoccupiedBattlefieldControl(state);
-        var advanced = AdvancePendingBattlefieldTasksAfterControlCleanup(cleanup.State, causingPlayerId, previousState);
-        return (advanced.State, cleanup.Events.Concat(advanced.Events).ToArray());
-    }
-
     private static (MatchState State, IReadOnlyList<GameEvent> Events) AdvancePendingBattlefieldTasksAfterControlCleanup(
-        MatchState state,
-        string? causingPlayerId,
-        MatchState? previousState = null)
+        MatchState state)
     {
-        if (string.IsNullOrWhiteSpace(causingPlayerId)
-            || !string.Equals(state.Status, MatchStatuses.InProgress, StringComparison.Ordinal)
-            || !IsBattlefieldTaskPhase(state)
-            || !string.Equals(state.TimingState, TimingStates.NeutralOpen, StringComparison.Ordinal)
-            || state.StackItems.Count > 0
-            || state.SpellDuelState.IsActive
-            || state.BattleState.IsActive
-            || state.TriggerQueue.Any(IsImmediateTrigger)
-            || state.PendingHandChoice is not null
-            || state.PendingCardChoice is not null
-            || state.PendingPayment is not null
-            || state.PendingCleanupTasks.Any(task => IsPendingStateBasedCleanupTask(task.Kind)))
-        {
-            return (state, []);
-        }
-
-        state = MatchState.ClearCompletedMarkersForNewBattlefieldContests(state, previousState);
-        state = BattlefieldContestRules.RecordNewContests(state, previousState, causingPlayerId);
-        state = MatchState.ClearStaleBattlefieldBattleSkippedMarkers(state, previousState);
+        if (state.Status != MatchStatuses.InProgress) return (state, []);
 
         if (ResolutionResult.ActiveStartBattleTask(state) is { BattlefieldObjectId.Length: > 0 } activeStartBattleTask)
         {
@@ -16728,7 +16619,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }
 
             var battleSkip = SkipStartBattleTaskWithNoLegalCombatants(state, activeStartBattleTask);
-            var taskAdvance = AdvancePendingBattlefieldTasksAfterStateChange(battleSkip.State, causingPlayerId, state);
+            var taskAdvance = AdvancePendingBattlefieldTasksAfterControlCleanup(battleSkip.State);
             return (
                 taskAdvance.State,
                 battleSkip.Events.Concat(taskAdvance.Events).ToArray());
@@ -16739,7 +16630,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return RequestBattlefieldCombatChoice(state, duels);
 
         return duels.Length == 0
-            ? (RestoreTurnPlayerAsActiveIfOrdinaryMainOpen(state), [])
+            ? (state, [])
             : OpenBattlefieldSpellDuel(state, duels[0]);
     }
 
@@ -16889,7 +16780,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         {
             Tick = state.Tick + (advanceTick ? 1 : 0),
             EndStep = new(state.TurnPlayerId, state.TurnNumber) { Expiring = true },
-            Phase = MatchPhases.TurnEnd, TimingState = TimingStates.NeutralClosed,
+            Phase = MatchPhases.TurnEnd, TimingState = TimingStates.NeutralOpen,
             PlayerZones = turnEndPlayerZones, ObjectLocations = objectLocations,
             TriggerQueue = state.TriggerQueue.Where(trigger => !IsJhinMovementResourceTrigger(trigger))
                 .Concat(stateBasedCleanup.TriggerQueue).ToArray()
@@ -16917,6 +16808,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 : null,
             DepartedTokensThisTurn = null,
             TypeChangesThisTurn = null,
+            BattleWinnersThisTurn = null,
             RuleTextModeUses = null,
             UntilEndOfTurnEffects = [],
             CardObjects = state.CardObjects.ToDictionary(pair => pair.Key, pair =>
@@ -16925,7 +16817,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 StringComparer.Ordinal),
             TimedBanishPlayGrants = TimedBanishPlayRules.BeginNextTurn(state, nextPlayerId),
             ActivePlayerId = nextPlayerId, TurnPlayerId = nextPlayerId,
-            Phase = MatchPhases.TurnStart, TimingState = TimingStates.NeutralClosed,
+            Phase = MatchPhases.TurnStart, TimingState = TimingStates.NeutralOpen,
             RunePools = ClearRunePools(state, resetPaidPower: true),
             DestroyedUnitOwnerIdsThisTurn = [],
             PlayerCardsPlayedThisTurn = new Dictionary<string, int>(StringComparer.Ordinal),
@@ -29248,6 +29140,9 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         DiscardedHandCardThisTurnEffectPrefix, GainedExperienceThisTurnEffectPrefix,
         BattlefieldFriendlySpellDrawUsedEffectPrefix, BattlefieldFirstEntryUsePrefix, BattlefieldPermanentPlayUsePrefix,
         FirstConquestUsePrefix, BattlefieldTaskMarkers.ScoreGainedThisTurnPrefix,
+        // A skipped combat stays skipped through the last 323.11–12 check
+        // of this turn. Ordinary duel completion still expires under 317.2.
+        BattlefieldTaskMarkers.BattleSkippedPrefix,
         P4ActivatedAbilityCatalog.AzirSwiftSwapUsedThisTurnEffectPrefix, "TARGETED_ENEMY_UNIT_THIS_TURN:",
         "EQUIPMENT_ABILITY_PLAYED:", "DRAVEN_FIRST_BATTLE_WIN:", "UNIT_EVENT_ONCE:", "DEATH_OBSERVER_ONCE:"
     ];
@@ -29418,6 +29313,12 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }
         }
 
+        // CN 315.2.b.2, 323.1: holding all controlled fields is one task. A point
+        // on the first field must not end it early. Burnout during a replacement
+        // draw can still end the game immediately (432.3.c).
+        if (winnerPlayerId is null && playerScores.GetValueOrDefault(playerId) > state.PlayerScores.GetValueOrDefault(playerId))
+            winnerPlayerId = RecordBattlefieldPointWin(playerScores, EffectiveWinningScore(playerZones, cardObjects), events);
+
         return new ScoreApplicationResult(
             playerScores,
             winnerPlayerId,
@@ -29495,7 +29396,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         var mutablePlayerScores = ScoresAfterBattlefieldPoint(state.PlayerZones, playerScores, playerId);
-        winnerPlayerId = WinningPlayerId(mutablePlayerScores, winningScore);
         events.Add(new GameEvent(
             "SCORE_GAINED",
             $"{playerId} 获得 1 分",
@@ -29511,6 +29411,16 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 [SourceUnitTokenObservationKey] = CaptureScoringUnitTokens(state, playerZones, cardObjects, playerId, battlefieldObjectId)
             }));
         events[^1] = CaptureOpponentScoringAction(events[^1], state, playerZones, cardObjects, playerId, battlefieldObjectId, reason);
+        if (reason == "BATTLEFIELD_CONQUERED_SCORE")
+            winnerPlayerId = RecordBattlefieldPointWin(mutablePlayerScores, winningScore, events);
+        nextPlayerScores = mutablePlayerScores;
+        return true;
+    }
+
+    private static string? RecordBattlefieldPointWin(IReadOnlyDictionary<string, int> scores, int winningScore,
+        List<GameEvent> events)
+    {
+        var winnerPlayerId = WinningPlayerId(scores, winningScore);
         if (winnerPlayerId is not null)
         {
             events.Add(new GameEvent(
@@ -29523,8 +29433,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }));
         }
 
-        nextPlayerScores = mutablePlayerScores;
-        return true;
+        return winnerPlayerId;
     }
 
     private static bool BattlefieldScoredThisTurn(IReadOnlyList<string> untilEndOfTurnEffects, string battlefieldObjectId, string playerId)

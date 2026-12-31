@@ -858,7 +858,7 @@ public interface IMatchSessionRegistry
     IEnumerable<MatchSession> LiveMatches() => [];
     IEnumerable<MatchSession> LobbySessions() => LiveMatches();
     MatchSession? FindLobbyRoom(string roomId) => null;
-    IEnumerable<MatchSession> LiveRankedMatches() => [];
+    IEnumerable<MatchSession> LiveMatchmakingClocks() => [];
     ValueTask<IReadOnlyList<AdminMatchState>> ListAdminMatchesAsync(CancellationToken cancellationToken) => ValueTask.FromResult<IReadOnlyList<AdminMatchState>>([]);
     ValueTask<string?> FindActiveRoomForPlayerAsync(string playerId, CancellationToken cancellationToken) => ValueTask.FromResult<string?>(null);
     MatchmakingQueueResult? FindActiveMatchmaking(string playerId, string? mode = null, bool unclaimedOnly = false) => null;
@@ -1209,7 +1209,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     private readonly Func<string, bool>? isRoomInUse;
     private readonly TimeSpan finishedSessionRetention;
     private readonly ConcurrentDictionary<string, IMatchSession> sessions = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, MatchSession> rankedSessions = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, MatchSession> matchmakingClocks = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> removedRooms = new(StringComparer.Ordinal);
     // Registry callers can operate directly. Serialize storage for each room and keep
     // the capacity check and publication of a new room atomic across rooms.
@@ -1258,12 +1258,14 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
     public MatchSession? FindLobbyRoom(string roomId) =>
         sessions.GetValueOrDefault(RoomIdentifiers.Canonicalize(roomId)) as MatchSession;
 
-    public IEnumerable<MatchSession> LiveRankedMatches()
+    public IEnumerable<MatchSession> LiveMatchmakingClocks()
     {
-        foreach (var (roomId, session) in rankedSessions)
+        foreach (var (roomId, session) in matchmakingClocks)
         {
-            if (!session.IsUnfinished) rankedSessions.TryRemove(roomId, out _);
-            else if (session.Status == MatchStatuses.InProgress) yield return session;
+            if (!session.IsUnfinished || session is { Mode: MatchModes.Quick, Status: MatchStatuses.InProgress })
+                matchmakingClocks.TryRemove(roomId, out _);
+            else if (session.Status is MatchStatuses.Seating or MatchStatuses.InProgress)
+                yield return session;
         }
     }
 
@@ -1272,8 +1274,8 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
         var canonicalRoomId = RoomIdentifiers.Canonicalize(roomId);
         sessions[canonicalRoomId] = session;
         lock (capacityGate) finishedSessionOfflineSince.Remove(canonicalRoomId);
-        if (session is MatchSession ranked && ranked.Mode == MatchModes.Ranked && ranked.IsUnfinished)
-            rankedSessions[canonicalRoomId] = ranked;
+        if (session is MatchSession { Mode: MatchModes.Quick or MatchModes.Ranked, IsUnfinished: true } match)
+            matchmakingClocks[canonicalRoomId] = match;
     }
 
     public async ValueTask RenamePlayerAsync(string oldPlayerId, string newPlayerId, CancellationToken cancellationToken)
@@ -1481,7 +1483,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
                         || isRoomInUse(roomId))
                         return false;
                     sessions.TryRemove(roomId, out _);
-                    rankedSessions.TryRemove(roomId, out _);
+                    matchmakingClocks.TryRemove(roomId, out _);
                     finishedSessionOfflineSince.Remove(roomId);
                     return true;
                 }
@@ -1799,7 +1801,7 @@ public sealed class InMemoryMatchSessionRegistry : IMatchSessionRegistry
             if (live?.Status == MatchStatuses.Finished || !await delete(token).ConfigureAwait(false)) return false;
             removedRooms.TryAdd(roomId, 0);
             sessions.TryRemove(roomId, out _);
-            rankedSessions.TryRemove(roomId, out _);
+            matchmakingClocks.TryRemove(roomId, out _);
             return true;
         }
 

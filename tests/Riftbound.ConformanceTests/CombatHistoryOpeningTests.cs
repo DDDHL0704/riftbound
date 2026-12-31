@@ -18,7 +18,8 @@ public sealed class CombatHistoryOpeningTests
         var game = await Game.Start("two-battles", "OGN·276/298", "OGN·294/298",
             p1Roles: roles, p1MainCards: [fiora, fiora, fiora],
             p2Roles: roles, p2MainCards: [challenger, challenger, challenger],
-            catalog: await OfficialCardCatalog.LoadRuntimeAsync());
+            catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
+            seed: Game.EarlyPairsSeed);
         IEnumerable<string> Hand(string player, string no) => game.State.PlayerZones[player].Hand
             .Where(id => game.State.CardObjects[id].CardNo == no);
         CardObjectState[] Ready(string player) => game.State.PlayerZones[player].Base.Select(id => game.State.CardObjects[id])

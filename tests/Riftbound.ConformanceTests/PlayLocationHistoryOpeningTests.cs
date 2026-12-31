@@ -15,9 +15,11 @@ public sealed class PlayLocationHistoryOpeningTests
     [InlineData(true, 1)]
     public async Task OnlyPlayingToTheFieldReducesTheCostButEitherLocationUsesTheBoon(bool field, int expected)
     {
+        // Two Cubs and two follow-up spells in the first nine draws.
         var game = await Game.Start("follow-at-field", "OGN·276/298", "OGN·297/298",
             p1Roles: ("RAD·153/167", "RAD·109/167"), catalog: await OfficialCardCatalog.LoadRuntimeAsync(),
-            p1MainCards: [Ally, Ally, Ally, Cub, Cub, Cub, Grant, Grant, Grant, Follow, Follow, Follow]);
+            p1MainCards: [Ally, Ally, Ally, Cub, Cub, Cub, Grant, Grant, Grant, Follow, Follow, Follow],
+            seed: 7349);
         IEnumerable<string> Hand(string no) => game.State.PlayerZones["P1"].Hand
             .Where(id => game.State.CardObjects[id].CardNo == no);
         IEnumerable<string> Ready() => game.State.PlayerZones["P1"].Base.Where(id =>

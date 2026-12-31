@@ -58,11 +58,17 @@ public sealed class ImposedMovementResourceCommitTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PaidStandardGroupUsesActualJournalCoordinatesForItsBattleRoles(bool gold)
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task PaidStandardGroupUsesActualJournalCoordinatesForItsBattleRoles(bool gold, bool faeries)
     {
         var initial = Position("standard");
+        if (!faeries)
+            initial = initial with { CardObjects = new Dictionary<string, CardObjectState>(initial.CardObjects) {
+                ["A"] = OfficialGarenConquestBattlefieldCountTests.Printed("A", "OGN·219/298", "P1"),
+                ["B"] = OfficialGarenConquestBattlefieldCountTests.Printed("B", "OGN·219/298", "P1") } };
         if (gold) initial = AddBase(initial, "GOLD", P4ActivatedAbilityCatalog.GoldTokenUnlCardNo);
         var journal = new Journal();
         var session = new MatchSession(initial, new CoreRuleEngine(), journal);
@@ -82,6 +88,14 @@ public sealed class ImposedMovementResourceCommitTests
         var resource = gold ? request.Options.Single(o => o.Id.StartsWith("RESOURCE:GOLD:", StringComparison.Ordinal)).Id : "RECYCLE_RUNE:RUNE";
         await Submit(new PayCostCommand(request.Id, "RULE_REPLACEMENT", [resource]));
         await Submit(new PayCostCommand(State().PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["PAY"]));
+        // CN 323.7–13, 383.3.d, 466.2.c: the two arrivals must be ordered before roles can be established.
+        var paidTick = State().Tick;
+        if (faeries)
+        {
+            Assert.False(State().SpellDuelState.IsActive);
+            Assert.Equal(["A", "B"], State().TriggerQueue.Select(t => t.SourceObjectId).Order());
+            await Submit(new OrderTriggersCommand(OrderedTriggerIds: CoreRuleEngine.TriggerResolutionOrderIds(State()).Reverse().ToArray()));
+        }
         var state = State(); var sequence = journal.Entries[^1].CompletedEventSequence;
         var commands = journal.Entries.Select(e => new RecoveredCommand(e.PlayerId, e.ClientIntentId, e.CommandType, e.RawCommand,
             e.StartedTick, e.CompletedTick, e.StartedEventSequence, e.CompletedEventSequence, e.Accepted, e.ErrorMessage)
@@ -93,7 +107,7 @@ public sealed class ImposedMovementResourceCommitTests
         var spectator = MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, state.Tick, sequence, [], state);
         var errors = MatchRecoveryValidator.Validate(state.RoomId, sequence, commands, events, views, state, state.Tick, spectator);
         var frame = new MatchRecoveryFrame(state.RoomId, state.Tick, sequence, commands, events, views, errors, state, initial, spectator);
-        await Save("paid-battle-coordinates-" + (gold ? "gold" : "rune"), new {
+        await Save("paid-battle-coordinates-" + (gold ? "gold" : "rune") + (faeries ? "" : "-plain"), new {
             initial, journal.Entries, frame, actualRecoveryErrors = errors,
             scope = "Actual accepted commands from an explicit finite position; no ordinary opening or external services." });
         Assert.Empty(errors);
@@ -104,6 +118,7 @@ public sealed class ImposedMovementResourceCommitTests
         Assert.True(replay.IsMatch, string.Join("; ", replay.Errors));
         var roles = Assert.Single(events, e => e.Event.Kind == "BATTLE_ROLES_ESTABLISHED");
         Assert.Equal(state.Tick, roles.Tick);
+        Assert.Equal(paidTick + (faeries ? 1 : 0), roles.Tick);
         Assert.Equal("FIELD2", state.ObjectLocations["A"].BattlefieldObjectId);
         Assert.Equal("FIELD2", state.ObjectLocations["B"].BattlefieldObjectId);
     }

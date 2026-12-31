@@ -14,7 +14,7 @@ public sealed class MovementDiscardDuelContinuationTests
     [InlineData(1, 1)]
     [InlineData(3, 1)]
     [InlineData(3, 2)]
-    public Task TriggerOnlyArrivalChainKeepsOriginalFocusAfterEveryColdRestore(int handCount, int merchants)
+    public Task ArrivalChainPrecedesDuelFocusAfterEveryColdRestore(int handCount, int merchants)
         => DriveArrival(handCount, merchants, MovementDiscardTests.Merchant, false);
 
     [Theory]
@@ -22,11 +22,11 @@ public sealed class MovementDiscardDuelContinuationTests
     [InlineData("SFD·048/221")]
     [InlineData("UNL-115/219")]
     [InlineData("UNL-127/219")]
-    public Task OtherMovementTriggerConsumersKeepOriginalFocus(string cardNo)
+    public Task OtherMovementTriggersFinishBeforeTheDuel(string cardNo)
         => DriveArrival(0, 1, cardNo, false);
 
     [Fact]
-    public Task ResponseAddedAboveTheMovementTriggerPreservesItsOriginalFocus()
+    public Task ResponseAboveTheMovementTriggerDoesNotStartTheDuel()
         => DriveArrival(3, 1, MovementDiscardTests.Merchant, true);
 
     private static async Task DriveArrival(int handCount, int merchants, string cardNo, bool response)
@@ -111,6 +111,8 @@ public sealed class MovementDiscardDuelContinuationTests
             return result;
         }
         var current = await Submit("P2", new MoveUnitCommand("D", "BASE", "BATTLEFIELD:BF2", [], SourceObjectIds: sources));
+        Assert.False(current.State.SpellDuelState.IsActive);
+        Assert.Null(current.State.FocusPlayerId);
         if (merchants == 2)
             current = await Submit("P2", new OrderTriggersCommand(OrderedTriggerIds:
                 current.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
@@ -121,7 +123,8 @@ public sealed class MovementDiscardDuelContinuationTests
             current = await Submit(current.State.PriorityPlayerId!, new PassPriorityCommand());
             current = await Submit(current.State.PriorityPlayerId!, new PassPriorityCommand());
             Assert.Equal(1, current.State.CardObjects["D"].Damage);
-            Assert.Equal("P2", current.State.DuelChainFocus!.FocusPlayerId);
+            Assert.Null(current.State.DuelChainFocus);
+            Assert.False(current.State.SpellDuelState.IsActive);
         }
         Assert.Equal(merchants, current.State.StackItems.Count);
         for (var index = 0; index < merchants; index++)
@@ -130,8 +133,11 @@ public sealed class MovementDiscardDuelContinuationTests
             current = await Submit(current.State.PriorityPlayerId!, new PassPriorityCommand());
             if (current.State.PendingHandChoice is { } choice)
             {
-                Assert.Equal(TimingStates.SpellDuelClosed, current.State.TimingState);
-                Assert.True(current.State.SpellDuelState.IsActive);
+                // The last item may already have left the stack. Its unanswered choice still blocks play.
+                Assert.False(MatchSession.IsOrdinaryMainOpenPromptState(current.State, choice.PlayerId));
+                Assert.Null(current.State.FocusPlayerId);
+                Assert.Null(current.State.PriorityPlayerId);
+                Assert.False(current.State.SpellDuelState.IsActive);
                 Assert.Equal("P2", choice.PlayerId);
                 current = await Submit("P2", new ChooseHandCardsCommand(choice.ChoiceId, choice.ChoiceWindow,
                     [choice.LegalObjectIds[0]]));
@@ -146,7 +152,8 @@ public sealed class MovementDiscardDuelContinuationTests
         Assert.Empty(current.State.StackItems);
         Assert.Null(current.State.PendingHandChoice);
         Assert.Equal(TimingStates.SpellDuelOpen, current.State.TimingState);
-        // CN 340.2.a / 346.1: a chain opened by a trigger does not pass focus.
+        // CN 323.12 / 466.2.c.1.a: the contester gets the first focus when the chain is over.
+        Assert.Single(Events(), e => e.Event.Kind == "SPELL_DUEL_STARTED");
         Assert.Equal("P2", current.State.FocusPlayerId);
         current = await Submit("P2", new PassFocusCommand());
         Assert.Equal("P1", current.State.FocusPlayerId);
@@ -178,8 +185,9 @@ public sealed class MovementDiscardDuelContinuationTests
         Call("AssertScoreVictory", result);
         Assert.DoesNotContain(journal.Entries, e => !e.Accepted || e.CommandType.StartsWith("DEV_", StringComparison.Ordinal)
             || e.CommandType == CommandTypes.Surrender);
-        var choices = journal.Entries.Select((e, i) => (e, i)).Where(x => x.e.AuthoritativeState.PendingHandChoice is not null
-            && x.e.AuthoritativeState.DuelChainFocus is not null).Select(x => x.i).ToArray();
+        var choices = journal.Entries.Select((e, i) => (e, i))
+            .Where(x => x.e.AuthoritativeState.PendingHandChoice?.MovementObserver is not null)
+            .Select(x => x.i).ToArray();
         Assert.NotEmpty(choices);
         foreach (var index in choices.Append(journal.Entries.Count - 1))
         {

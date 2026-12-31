@@ -10,6 +10,38 @@ public sealed class BattlefieldHoldScoreOpeningTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task WinningHoldCountsBothFieldsBeforeCheckingVictory(bool awayFirst)
+    {
+        const string home = "OGN·294/298", away = "OGN·297/298";
+        var game = await BattlefieldOpening.Start("two-winning-holds", home, away, seed: BattlefieldOpening.EarlyDrawSeed);
+        var fields = new[] { game.Battlefield("P1", home), game.Battlefield("P2", away) };
+        if (awayFirst) Array.Reverse(fields);
+        foreach (var field in fields)
+        {
+            var unit = await game.PlayUnitToBase();
+            await game.Round();
+            await game.MoveToUncontrolledBattlefield(unit, field);
+            await game.PassResponses();
+        }
+        Assert.Equal(3, game.State.PlayerScores["P1"]);
+        await game.Round();
+        await game.Round();
+        Assert.Equal(7, game.State.PlayerScores["P1"]);
+        await game.RestoreFromJournal();
+        await game.Round();
+        Assert.Equal(9, game.State.PlayerScores["P1"]);
+        Assert.Equal("P1", game.State.WinnerPlayerId);
+        var holds = game.LatestEvents.Where(e => e.Kind == "BATTLEFIELD_HELD")
+            .Select(e => (string)e.Payload["battlefieldObjectId"]!);
+        Assert.Equal(fields.Order(), holds.Order());
+        var win = Assert.Single(game.LatestEvents, e => e.Kind == "MATCH_WON");
+        Assert.Equal(2, game.LatestEvents.TakeWhile(e => e != win).Count(e => e.Kind == "SCORE_GAINED"));
+        await game.Replay();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task EnergyHubPaysFourPowerBeforeOpeningTheHoldResponses(bool pay)
     {
         const string cardNo = "SFD·214/221";

@@ -83,7 +83,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
 
         var commands = await LoadCommandsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
         var events = await LoadEventsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
-        var playerViews = await LoadPlayerViewsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
+        var prompts = await LoadLatestPromptsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
+        var playerViews = await LoadPlayerViewsAsync(connection, roomId, prompts, cancellationToken).ConfigureAwait(false);
         var inputErrors = new List<string>();
         long? openingSeed = long.TryParse(metadata.Seed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedSeed)
             && metadata.Seed == parsedSeed.ToString(CultureInfo.InvariantCulture)
@@ -152,7 +153,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             CurrentPlayerHandles = authoritativeState?.Status == MatchStatuses.Finished
                 ? await LoadCurrentPlayerHandlesAsync(connection, roomId, cancellationToken).ConfigureAwait(false) : null
         };
-        return MatchRecoveryValidator.ValidateStored(saved, spectatorEvents);
+        return MatchRecoveryValidator.ValidateStored(saved, spectatorEvents)
+            .WithRebuiltPromptDisplays(prompts.Where(pair => pair.Value.RebuildDisplay).Select(pair => pair.Key).ToArray());
     }
 
     private static string? RuleInputIdentityError(MatchRecoveryMetadata metadata) =>
@@ -321,9 +323,9 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
     private static async Task<IReadOnlyDictionary<string, RecoveredPlayerView>> LoadPlayerViewsAsync(
         NpgsqlConnection connection,
         string roomId,
+        IReadOnlyDictionary<string, RecoveredPrompt> prompts,
         CancellationToken cancellationToken)
     {
-        var prompts = await LoadLatestPromptsAsync(connection, roomId, cancellationToken).ConfigureAwait(false);
         const string sql = """
             -- Pick each seat's last row first: sorting every step together with its payload spilled to disk.
             select coalesce(replay_player_id, player_id), snapshot_tick, last_event_sequence, payload::text
@@ -533,7 +535,8 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
     {
         const string sql = """
             -- Pick each seat's last row first: sorting every step together with its payload spilled to disk.
-            select coalesce(replay_player_id, player_id), prompt_tick, last_event_sequence, payload::text
+            select coalesce(replay_player_id, player_id), prompt_tick, last_event_sequence, payload::text,
+                   coalesce(payload->>'rebuildDisplay' = 'true', false)
             from action_prompts
             where id in (
                 select distinct on (coalesce(replay_player_id, player_id)) id
@@ -553,7 +556,7 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
             prompts[reader.GetString(0)] = new RecoveredPrompt(
                 reader.GetInt64(1),
                 reader.GetInt64(2),
-                Deserialize<ActionPromptDto>(reader.GetString(3)));
+                Deserialize<ActionPromptDto>(reader.GetString(3)), reader.GetBoolean(4));
         }
 
         return prompts;
@@ -641,5 +644,6 @@ public sealed class PostgresMatchRecoveryStore(NpgsqlDataSource dataSource) : IM
     private sealed record RecoveredPrompt(
         long Tick,
         long LastEventSequence,
-        ActionPromptDto Prompt);
+        ActionPromptDto Prompt,
+        bool RebuildDisplay);
 }

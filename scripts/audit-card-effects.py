@@ -3463,9 +3463,11 @@ def held_next_unit_ready_boon_route(card: dict, clause: dict, sources: Sources) 
             '"UNIT_EVENT_TURN_PLAY_GRANT_CREATED"', '"UNIT_EVENT_TURN_PLAY_GRANT_USED"',
             '"UNIT_EVENT_TURN_PLAY_SKILL_CAPTURED"', '"UNIT_EVENT_TURN_PLAY_SKILL_RETIRED"',
             'UnitEventTurnPlaySkills(before)', 'UnitEventTurnPlaySkills(result.State)']),
-        ('CoreRuleEngine.cs', 'ResolveCoreAsync', ['CollectResolutionEffects(state, RecordContests(state, result, intent.PlayerId))']),
+        ('CoreRuleEngine.cs', 'ResolveCoreAsync', ['CollectActionEffects(state, RecordContests(state, result, intent.PlayerId))']),
         ('CoreRuleEngine.BattleResultContinuation.cs', 'CollectResolutionEffects', [
-            'collected = RecordUnitEventTurnPlayHistory(state, collected)', 'AdvanceEndStep(']),
+            'collected = RecordUnitEventTurnPlayHistory(state, collected)']),
+        ('CoreRuleEngine.BattleResultContinuation.cs', 'CollectActionEffects', [
+            'var collected = CollectResolutionEffects(state, result, roleEventOffset)', 'AdvanceEndStep(state, pending, roleEventOffset)']),
         ('MatchRecovery.UnitEventTurnPlayGrants.cs', 'ValidateUnitEventTurnPlayHistory', [
             'CurrentGameAcceptedEventBoundary(state, commands, events)', 'state.PendingRuleChoice?.Origin',
             'command.Accepted', 'expectedGrants.SetEquals(', 'expectedUses.SetEquals(', 'expectedSkills.SetEquals(',
@@ -3485,11 +3487,13 @@ def held_next_unit_ready_boon_route(card: dict, clause: dict, sources: Sources) 
     exact = exact and all(all(token in member(filename, name) for token in tokens)
         for filename, name, tokens in checks)
     collection = member('CoreRuleEngine.BattleResultContinuation.cs', 'CollectResolutionEffects')
+    action = member('CoreRuleEngine.BattleResultContinuation.cs', 'CollectActionEffects')
     ready_grants = 'QueueTurnUnitPlayBoons(state, collected)'
     legacy_ordering = 'DeferCompanionPermanentPlayOrdering(state, collected)'
     history = 'collected = RecordUnitEventTurnPlayHistory(state, collected)'
     exact = exact and ready_grants in collection and legacy_ordering in collection \
-        and collection.index(ready_grants) < collection.index(legacy_ordering) < collection.index(history) < collection.index('AdvanceEndStep(')
+        and collection.index(ready_grants) < collection.index(legacy_ordering) < collection.index(history) \
+        and action.index('CollectResolutionEffects(') < action.index('AdvanceEndStep(')
     factory = member('CoreRuleEngine.UnitEventTurnPlayGrants.cs', 'ResolveUnitEventTurnPlayGrant')
     exact = exact and all(token not in factory for token in ['state.CardObjects[item.SourceObjectId]',
         'IsObjectOnField(', 'CombatMightSourceLocation('])
@@ -4174,7 +4178,7 @@ def armament_conditional_might_route(card: dict, clause: dict, sources: Sources)
                 'OfficialArmamentCatalog.Find(gear.CardNo)?.ConditionalMight?.Condition == "ATTACHED_THIS_TURN"',
                 'gear.UntilEndOfTurnEffects.Append(ArmamentAttachedThisTurn)',
                 'payload[PrivateArmamentAttachmentTurn] = new ObjectBinding(gearId, gear.ObjectGeneration)', '"EQUIPMENT_ATTACHED"']),
-            ('CoreRuleEngine.BattleResultContinuation.cs', 'CollectResolutionEffects', ['return RecordArmamentAttachmentTurnHistory(state, NormalizeTurnEffectMarkers(']),
+            ('CoreRuleEngine.BattleResultContinuation.cs', 'FinishResolutionEffects', ['return RecordArmamentAttachmentTurnHistory(state, NormalizeTurnEffectMarkers(']),
             (filename, 'RecordArmamentAttachmentTurnHistory', [
                 'if (!result.Accepted', 'result.Events.Select(', '!IsObjectOnField(before.PlayerZones, binding.ObjectId)',
                 'IsObjectOnField(result.State.PlayerZones, binding.ObjectId)', 'checked(prior.ObjectGeneration + 1)',

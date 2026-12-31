@@ -390,15 +390,22 @@ internal static class RankedLadderSqlAcceptance
             var closed = await OpenRankedAsync(deadlineVoidRoom);
             var storage = new PostgresDevelopmentMatchStore(dataSource);
             const string banClosure = "OPPONENT_UNAVAILABLE";
-            Check(!await storage.CloseUnstartedRankedAsync(deadlineVoidRoom, banClosure, default),
+            Check(!await storage.CloseUnstartedMatchmakingAsync(deadlineVoidRoom, banClosure, default),
                 "a ban closed a ranked match after play started");
-            await registry.CreatePairAsync(banRoom, MatchSessionOptions.ForRanked(timeoutWinner, timeoutLoser),
+            var pending = await registry.CreatePairAsync(banRoom, MatchSessionOptions.ForRanked(timeoutWinner, timeoutLoser),
                 timeoutWinner, timeoutLoser, default);
             var afterRestart = Registry();
             Check(await afterRestart.CloseUnfinishedRoomAsync(banRoom,
-                    token => storage.CloseUnstartedRankedAsync(banRoom, banClosure, token), default)
+                    token => storage.CloseUnstartedMatchmakingAsync(banRoom, banClosure, token), default)
                 == DevelopmentMatchRemoval.Removed && await results.GetMatchResultAsync(banRoom, default) is null,
                 "a cold pregame ranked closure did not release the seats without settlement");
+            // The database has committed but the original registry still has the live pair.
+            Check(pending.Session.IsUnfinished
+                && !await storage.CloseUnstartedMatchmakingAsync(banRoom, "MATCHMAKING_READY_TIMEOUT", default)
+                && await registry.CloseUnfinishedRoomAsync(banRoom,
+                    token => storage.CloseUnstartedMatchmakingAsync(banRoom, banClosure, token), default)
+                    == DevelopmentMatchRemoval.Removed && !pending.Session.IsUnfinished,
+                "a pregame retry must detach only for the same committed reason");
             try
             {
                 await Registry().GetOrCreateAsync(banRoom, default);
@@ -409,6 +416,9 @@ internal static class RankedLadderSqlAcceptance
             var removal = await storage.FindRemovalCandidateAsync(deadlineVoidRoom, default);
             Check(removal is { IsRanked: true, State: null } && removal.HasParticipant(timeoutLoser),
                 "the manual-removal query did not identify the ranked room without loading its full snapshot");
+            Check(await storage.VoidUnfinishedRankedAsync(deadlineVoidRoom, RankedFinishReasons.SimultaneousDeadline, default)
+                && !await storage.VoidUnfinishedRankedAsync(deadlineVoidRoom, RankedFinishReasons.BothDisconnected, default),
+                "a different ranked void reason was accepted as a retry");
             var voidOutcome = await registry.CloseUnfinishedRoomAsync(deadlineVoidRoom,
                 token => storage.VoidUnfinishedRankedAsync(deadlineVoidRoom, RankedFinishReasons.SimultaneousDeadline, token),
                 default);

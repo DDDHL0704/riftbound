@@ -619,6 +619,7 @@ public sealed partial class GameHubJoinTests
             var surrender = new SurrenderCommand();
             // Commit the game result before the background service can update the room timer.
             Assert.True((await run.Session.SubmitAsync(loser, $"surrender-{game}", surrender, CityRaw(surrender), default)).Accepted);
+            Assert.True((await hubs[loser].GetTournament(run.TournamentId))!.MyMatch!.HasStarted);
         }
 
         var due = clock.GetUtcNow() + TimeSpan.FromMinutes(10);
@@ -694,6 +695,42 @@ public sealed partial class GameHubJoinTests
         Assert.Null(first ? table.FirstDisconnectDeadline : table.SecondDisconnectDeadline);
         var cold = await RecoverTournamentRoom(run, journal);
         Assert.Equal(player, cold.TournamentProgress().Players[first ? 0 : 1]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TournamentDetailsShowOnlyMyCurrentDisconnectGrace(bool closePage)
+    {
+        var run = await CreateTournamentRoom(false, new TournamentRoomJournal());
+        var tournament = new TournamentHubRun(run, run.Registry, new InMemoryMatchResultStore());
+        await tournament.Service.SweepAsync(default);
+        var hubs = await JoinTournamentPlayers(run, tournament);
+        var player = run.Session.Players[0];
+        var opponent = hubs[run.Session.Players[1]];
+        async Task<JsonElement> MyMatch(GameHub hub) =>
+            JsonSerializer.SerializeToElement(await hub.GetTournament(run.TournamentId), JsonSerializerOptions.Web)
+                .GetProperty("myMatch");
+
+        Assert.False((await MyMatch(opponent)).GetProperty("hasStarted").GetBoolean());
+        foreach (var (handle, hub) in hubs)
+            Assert.True((await hub.Ready(run.Session.RoomId, handle, "ready")).Accepted);
+        var lobby = tournament.Hub(player, "-lobby");
+        Assert.False((await MyMatch(lobby)).TryGetProperty("disconnectDeadline", out _));
+        if (closePage) await hubs[player].OnDisconnectedAsync(null);
+        else await hubs[player].LeaveRoom();
+
+        // The first read precedes the sweep. Neither reading nor persisting may restart the grace.
+        var deadline = tournament.Clock.GetUtcNow().AddMinutes(2);
+        var mine = await MyMatch(lobby);
+        Assert.True(mine.GetProperty("hasStarted").GetBoolean());
+        Assert.Equal(deadline, mine.GetProperty("disconnectDeadline").GetDateTimeOffset());
+        Assert.False((await MyMatch(opponent)).TryGetProperty("disconnectDeadline", out _));
+        tournament.Clock.Advance(TimeSpan.FromMinutes(1));
+        await tournament.Service.SweepAsync(default);
+        Assert.Equal(deadline, (await MyMatch(lobby)).GetProperty("disconnectDeadline").GetDateTimeOffset());
+        Assert.NotNull(await lobby.JoinTournamentMatch(await Target(lobby, run.TournamentId)));
+        Assert.False((await MyMatch(lobby)).TryGetProperty("disconnectDeadline", out _));
     }
 
     [Fact]
@@ -815,10 +852,13 @@ public sealed partial class GameHubJoinTests
             tournament = new TournamentHubRun(run, registry, results, tournament.Clock);
         }
 
+        var reconnecting = tournament.Hub(player, "-reconnect");
+        var pending = Assert.IsType<TournamentMatchTargetDto>((await reconnecting.GetTournament(run.TournamentId))!.MyMatch);
+        Assert.Equal(tournament.Clock.GetUtcNow().AddMinutes(2), pending.DisconnectDeadline);
+        if (coldStart) Assert.Null(pending.HasStarted);
         tournament.Clock.Advance(TimeSpan.FromMinutes(2));
         var before = (await run.Store.FindAsync(run.TournamentId, default))!;
         Assert.DoesNotContain(before.Results, result => result.PairingId == run.PairingId);
-        var reconnecting = tournament.Hub(player, "-reconnect");
         Assert.Null((await reconnecting.GetTournament(run.TournamentId))!.MyMatch);
         var caller = Assert.IsType<RecordingHubClients>(reconnecting.Clients).CallerClient;
         const string previousRoomId = "RB-PRIOR-ROOM";

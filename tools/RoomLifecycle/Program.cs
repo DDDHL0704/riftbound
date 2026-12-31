@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -6,14 +7,16 @@ using Npgsql;
 
 var seed = args.Length == 0 ? 20261230 : int.Parse(args[0]);
 var deadlines = args.Length == 2 && args[1] == "deadlines";
-if (args.Length > 1 && !deadlines) throw new ArgumentException("Expected [seed] [deadlines]");
-Console.WriteLine($"RoomLifecycle seed={seed} deadlines={deadlines}");
+var preflight = args.Length == 2 && args[1] == "preflight";
+if (args.Length > 1 && !deadlines && !preflight) throw new ArgumentException("Expected [seed] [deadlines|preflight]");
+var elapsed = Stopwatch.StartNew();
+Console.WriteLine($"RoomLifecycle seed={seed} deadlines={deadlines} preflight={preflight} elapsed={elapsed.Elapsed}");
 var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("ConnectionStrings__Riftbound"));
 if (connection.Database != "room_walk" || connection.Host is not { } host || !Path.IsPathRooted(host))
     throw new InvalidOperationException("Use the disposable local cluster from run.sh.");
 await using var db = NpgsqlDataSource.Create(connection.ConnectionString);
-using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(20));
-await using var api = new TestApi();
+using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(preflight ? 10 : 20));
+await using var api = new TestApi(preflight);
 await api.Start(timeout.Token);
 await using var walk = new Walk(api, db, seed, timeout.Token);
 try
@@ -23,16 +26,25 @@ try
 catch (Exception error)
 {
     // Return normally so the client and API are disposed before run.sh stops PostgreSQL.
-    Console.Error.WriteLine($"FAIL seed={seed} deadlines={deadlines} {error}");
+    Console.Error.WriteLine($"FAIL seed={seed} deadlines={deadlines} preflight={preflight} elapsed={elapsed.Elapsed} {error}");
     return 1;
 }
-Console.WriteLine($"PASS seed={seed} deadlines={deadlines}");
+Console.WriteLine($"PASS seed={seed} deadlines={deadlines} preflight={preflight} elapsed={elapsed.Elapsed}");
 return 0;
 
 // Only the API process is replaced. The PostgreSQL cluster, users and room history survive.
-sealed class TestApi : IAsyncDisposable
+sealed class TestApi(bool preflight) : IAsyncDisposable
 {
+    public const int ReadySeconds = 16;
     private Process? process;
+    public bool Preflight => preflight;
+    public ConcurrentQueue<string> Diagnostics { get; } = new();
+
+    public long WorkingSetMiB()
+    {
+        process!.Refresh();
+        return process.WorkingSet64 / 1048576;
+    }
     public HttpClient Http { get; } = new() { BaseAddress = Address() };
 
     // All pages use the same loopback address. Stay within the normal 30 admissions/minute,
@@ -77,10 +89,30 @@ sealed class TestApi : IAsyncDisposable
         command.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
         command.Environment["Logging__LogLevel__Default"] = "Error";
         command.Environment["Riftbound__Admin__Handles__0"] = "observer";
-        command.Environment["Riftbound__AntiCheat__RankedDisconnectSeconds"] = "5";
-        command.Environment["Riftbound__AntiCheat__RankedIdleSeconds"] = "12";
-        command.Environment["Riftbound__AntiCheat__RankedTotalSeconds"] = "16";
+        if (preflight)
+        {
+            // Inspect the actual console sink in memory. Never echo its input, even on failure.
+            command.RedirectStandardOutput = true;
+            command.Environment["Riftbound__Logging__JsonConsole"] = "true";
+            command.Environment["Logging__LogLevel__Riftbound.Api.Hubs.GameHub"] = "Information";
+        }
+        else
+        {
+            command.Environment["Riftbound__AntiCheat__RankedDisconnectSeconds"] = "5";
+            command.Environment["Riftbound__AntiCheat__RankedIdleSeconds"] = "12";
+            command.Environment["Riftbound__AntiCheat__RankedTotalSeconds"] = "16";
+        }
+        command.Environment["Riftbound__AntiCheat__MatchmakingReadySeconds"] = ReadySeconds.ToString();
         process = Process.Start(command)!;
+        if (preflight)
+        {
+            Diagnostics.Clear();
+            process.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data is { } line && line.Contains("SignalR ", StringComparison.Ordinal)) Diagnostics.Enqueue(line);
+            };
+            process.BeginOutputReadLine();
+        }
         for (int i = 0; i < 240 && !process.HasExited; i++)
         {
             try
