@@ -36,6 +36,8 @@ const within = (x) => (Array.isArray(x) ? x.flatMap(within) : x?.props ? [x, ...
 
 /** The server: bob's conversation with ann, and how much of it she has not read. */
 let said, unread, broken, hub;
+/** While `slow`, the pages asked for, each with its answer as of then: they come in when let go, in any order. */
+let slow = null;
 const say = (text, live = true) => {
   const message = { messageId: said.length + 1, from: "bob", to: "ann", text, sentAtUtc: "2026-12-30T00:00:00Z" };
   said.push(message);
@@ -50,7 +52,8 @@ const answers = {
     if (broken) return Promise.reject(new Error("An unexpected error occurred invoking 'GetDirectMessages' on the server."));
     const older = said.filter((m) => before == null || m.messageId < before);
     const messages = older.slice(-limit);
-    return { messages, nextBeforeMessageId: older.length > limit ? messages[0].messageId : null };
+    const page = { messages, nextBeforeMessageId: older.length > limit ? messages[0].messageId : null };
+    return slow ? new Promise((come) => slow.push({ before, come: () => come(page) })) : page;
   },
   MarkDirectMessagesRead: () => (unread = 0),
 };
@@ -66,6 +69,7 @@ function open() {
   const off = client.subscribe(draw);
   return {
     lines: () => within(drawn).filter((x) => x.type === "li" && x.props.title).map((x) => x.props.children.at(-1)),
+    older: () => within(drawn).find((x) => x.props.className === "dm__older")?.props,
     failed: () => within(drawn).find((x) => x.type.name === "LoadFailed")?.props,
     close: () => (off(), flushSync(() => root.unmount())),
   };
@@ -81,6 +85,7 @@ beforeEach(async () => {
   said = [];
   unread = 0;
   broken = false;
+  slow = null;
   hub = {
     heard: new Map(),
     on: (name, hear) => hub.heard.set(name, hear),
@@ -149,6 +154,55 @@ test("after more messages than a page holds none is left out in between, and the
   await settle();
   assert.deepEqual([chat.lines().length, chat.lines()[0], client.state.conversations.bob.before], [63, "前 1", null]);
   chat.close();
+});
+
+test("older messages are not asked for until what a drop missed is here, so none is left out for good", async () => {
+  for (let i = 1; i <= 100; i++) say(`${i}`, false);
+  const chat = open();
+  await settle();
+  drop();
+  for (let i = 101; i <= 160; i++) say(`${i}`, false);
+  slow = [];
+  await back();
+  assert.equal(chat.older().disabled, true);
+  void client.loadDirect("bob", true);
+  await settle();
+  for (const page of slow.splice(0)) page.come();
+  await settle();
+  // Asked for twice at once, the same page is read once.
+  while (chat.older()) {
+    assert.equal(chat.older().disabled, false);
+    chat.older().onClick();
+    chat.older().onClick();
+    assert.equal(slow.length, 1);
+    slow.pop().come();
+    await settle();
+  }
+  assert.deepEqual(chat.lines(), Array.from({ length: 160 }, (_, i) => `${i + 1}`));
+  chat.close();
+});
+
+test("a message that comes in while the conversation is read for the first time is there with the rest, once", async () => {
+  say("一", false);
+  slow = [];
+  const chat = open();
+  await settle();
+  say("二");
+  say("三");
+  await settle();
+  slow.pop().come();
+  await settle();
+  assert.deepEqual([chat.lines(), unread], [["一", "二", "三"], 0]);
+  chat.close();
+  // The page may have it already.
+  client.set({ conversations: {} });
+  const again = open();
+  await settle();
+  hub.heard.get("DirectMessage")(said[2]);
+  slow.pop().come();
+  await settle();
+  assert.deepEqual(again.lines(), ["一", "二", "三"]);
+  again.close();
 });
 
 test("a conversation that could not be read the first time says so, and keeps its count", async () => {

@@ -534,7 +534,7 @@ export function DirectChat({ state, friend, sets, onOpen, onBack }: { state: Cli
       <ol className="lobbychat__lines" ref={box} role="log" aria-label={`和 ${friendName} 的私聊`} onScroll={onScroll}>
         {conversation?.before != null && (
           <li>
-            <button className="dm__older" onClick={() => void client.loadDirect(friend.handle, true)}>
+            <button className="dm__older" disabled={!whole} onClick={() => void client.loadDirect(friend.handle, true)}>
               更早的消息
             </button>
           </li>

@@ -1,6 +1,6 @@
 // Run from clients/web with node --test scripts/screens.test.mjs.
 // What single screens show and take: the tournaments that could not be read, a report's length, a pack being torn, the
-// table fitted to a phone that is turned, the gear on a full board. The components are run by React without a browser.
+// table fitted to a phone that is turned, the gear on a full board, the record of a replay, the side deck of a single game. The components are run by React without a browser.
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { createElement } from "react";
@@ -34,7 +34,8 @@ const all = {
     id === "\0all"
       ? [
           'export { client } from "/src/net/client.ts"; export { ReportPanel } from "/src/ui/Account.tsx"; export { SealedPack } from "/src/ui/PackOpening.tsx";',
-          'export { TournamentPage, TournamentTray, useTournaments } from "/src/ui/Tournament.tsx"; export { fitViewport } from "/src/ui/table/hooks.ts"; export { ReplayBoard } from "/src/ui/Replay.tsx";',
+          'export { TournamentPage, TournamentTray, useTournaments } from "/src/ui/Tournament.tsx"; export { fitViewport } from "/src/ui/table/hooks.ts"; export { Replay, ReplayBoard } from "/src/ui/Replay.tsx";',
+          'export { SetupScreen } from "/src/ui/Lobby.tsx"; export { CitySetup } from "/src/ui/CitySetup.tsx"; export { rememberDeck } from "/src/ui/DeckShelf.tsx"; export { saveMatchDeck } from "/src/game/matchDeck.ts";',
         ].join("\n")
       : null,
 };
@@ -186,4 +187,71 @@ test("the gear of a full board is looked up once for all its cards, and sits on 
   assert.equal(page.match(/data-oid="U\d+"/g).length, 30);
   assert.deepEqual([...page.matchAll(/data-oid="(U4|U5|U7|U8|G\d)"/g)].map((m) => m[1]), ["U4", "G2", "G1", "U5", "U7", "G3", "U8"]);
   assert.ok(looks < 4 * Object.keys(objects).length, `looked ${looks} times`);
+});
+
+test("while a replay reads a frame again, its record stays with the board still on screen", async (t) => {
+  const pages = [];
+  const frame = (i) => ({ gameNumber: 1, events: [{ kind: "NOTE", description: `第 ${i} 步`, payload: {} }], snapshot: { tick: i, turnNumber: i, players: { ann: { id: "ann", objects: {}, zones: { hand: [] } }, bob: { id: "bob", objects: {}, zones: { hand: [] } } }, stack: [], timing: {} } });
+  t.mock.method(client, "readSigned", async (path) => {
+    if (!path.includes("/frames")) return Response.json({ replayId: "r", selfSeat: "P1", players: [{ seat: "P1", playerId: "ann" }, { seat: "P2", playerId: "bob" }], games: [{ gameNumber: 1, frameCount: 120 }] });
+    const query = new URLSearchParams(path.split("?")[1]);
+    const from = Number(query.get("from"));
+    const page = { frames: Array.from({ length: Number(query.get("limit")) }, (_, k) => ({ index: from + k, frame: frame(from + k) })), nextFrom: null };
+    return new Promise((come) => pages.push(() => come(Response.json(page))));
+  });
+  const come = async () => {
+    for (let i = 0; i < 4; i++) {
+      await new Promise((r) => setTimeout(r, 70));
+      for (const page of pages.splice(0)) page();
+    }
+    await settle();
+  };
+  const replay = run(ui.Replay, { match: { roomId: "RB-1", opponent: "bob", finishedAtUtc: "2026-12-30T00:00:00Z", won: true }, onClose() {}, onRefused() {} });
+  t.after(() => replay.close());
+  const shown = () => {
+    const parts = replay.parts();
+    return [parts.find((x) => x.type.name === "ReplayBoard").props.frame.snapshot.tick, parts.find((x) => x.type.name === "Log").props.entries.at(-1).text];
+  };
+  const seek = (i) => flushSync(() => replay.parts().find((x) => x.type === "input").props.onChange({ target: { value: String(i) } }));
+  await settle();
+  await come();
+  for (const i of [20, 100]) {
+    seek(i);
+    await come();
+    assert.deepEqual(shown(), [i, `第 ${i} 步`]);
+  }
+  seek(20);
+  assert.deepEqual(shown(), [100, "第 100 步"]);
+  await come();
+  assert.deepEqual(shown(), [20, "第 20 步"]);
+});
+
+test("the side deck of a single game starts from the deck that was sent, not from one picked since", async (t) => {
+  const deck = (id) => ({ id, name: id, description: "", legendCardNo: `${id}-L`, championCardNo: `${id}-C`, mainDeck: [`${id}-C`, ...Array(39).fill(`${id}-M`)], runeDeck: Array(12).fill(`${id}-R`), battlefields: [`${id}-F`], sideboard: [`${id}-S`] });
+  t.mock.method(globalThis, "fetch", async (url) => (String(url).endsWith("/decks/preconstructed") ? Response.json([deck("A"), deck("B")]) : Promise.reject(new Error("no server"))));
+  const sent = [];
+  t.mock.method(client, "submit", async (command) => (sent.push(command.cmdType), { accepted: true }));
+  const side = async (roomId) => {
+    ui.rememberDeck("B");
+    const state = { ...client.state, server: "http://side", handle: "ann", phase: "room", roomId };
+    const openingSetup = { stage: "SIDEBOARD", firstPlayerId: "ann", secondPlayerId: "bob", ownBattlefieldCardNo: "A-F", sideboard: ["A-S"] };
+    const snapshot = { tick: 3, openingRule: "S5_CITY_MODE1", openingSetup, players: { ann: { id: "ann", deckSubmitted: true }, bob: { id: "bob", deckSubmitted: true } }, timing: { roomStatus: "SEATING" } };
+    const room = run(ui.SetupScreen, { state, snapshot, prompt: { promptId: "p", candidates: [{ action: "SUBMIT_DECK", enabled: true }, { action: "READY", enabled: true }] } });
+    await settle();
+    const { props } = room.parts().find((x) => x.type === ui.CitySetup);
+    room.close();
+    const page = run(ui.CitySetup, props);
+    t.after(() => page.close());
+    return page;
+  };
+  ui.saveMatchDeck("RB-1", "ann", { cmdType: "SUBMIT_DECK", ...deck("A") });
+  let page = await side("RB-1");
+  const preview = page.parts().find((x) => x.type.name === "DeckPreview").props.deck;
+  assert.deepEqual([preview.legendCardNo, preview.mainDeck, preview.sideboard], ["A-L", deck("A").mainDeck, ["A-S"]]);
+  // Sent from another device, it is not known here: no other deck stands in for it, and the player can still ready.
+  page = await side("RB-2");
+  assert.equal(page.parts().some((x) => x.type.name === "DeckPreview" || x.props.className === "city__swap"), false);
+  page.button("准备开战").onClick();
+  await settle();
+  assert.deepEqual(sent, ["READY"]);
 });

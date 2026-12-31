@@ -44,9 +44,11 @@ export function useAllDecks(server: string, quiet = false) {
 
 // The deck picked in the lobby (or last used in a room); rooms start with it.
 const CHOSEN_KEY = "riftbound.web.deck";
+/** The deck picked where the browser would not keep it (storage refused or full): it counts until the page closes. */
+let unkeptId: string | null = null;
 export function chosenDeckId() {
   try {
-    return localStorage.getItem(CHOSEN_KEY) ?? "";
+    return unkeptId ?? localStorage.getItem(CHOSEN_KEY) ?? "";
   } catch {
     return "";
   }
@@ -54,8 +56,9 @@ export function chosenDeckId() {
 export function rememberDeck(id: string) {
   try {
     localStorage.setItem(CHOSEN_KEY, id);
+    unkeptId = null;
   } catch {
-    /* only for this visit */
+    unkeptId = id;
   }
 }
 

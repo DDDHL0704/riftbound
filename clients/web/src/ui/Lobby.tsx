@@ -16,7 +16,7 @@ import { LEVEL_LABEL, startPractice, usePractice } from "../ai/practice";
 import type { Level } from "../ai/policy";
 import { CitySetup } from "./CitySetup";
 import { sideboardDeckProblem, sideboardSplit, isCityRule, takesSideboard, OPENING_HINT, openingTag, type OpeningRule } from "../game/opening";
-import { deckSignature, sameAsSubmitted, sameCards } from "../game/matchDeck";
+import { deckSignature, loadMatchDeck, sameAsSubmitted, sameCards } from "../game/matchDeck";
 import { PlayOrder, SeriesBattlefield, SeriesScore } from "./Series";
 import { chosenDeckId, DeckGrid, deckProblem, ImportDeck, rememberDeck, useAllDecks, usePreconstructed } from "./DeckShelf";
 import { Avatar, MatchRow, ProfileSheet, seasonName, tierClass, useLobbyRecords, type Friendship } from "./Profile";
@@ -1024,12 +1024,14 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
   const split = deck && sideboarded ? sideboardSplit(deck) : null;
   const changed = !queued && (!submitted || !deck || !sameAsSubmitted(state.roomId, state.handle, { ...deck, mainDeck: split?.mainDeck ?? deck.mainDeck, sideboard: split?.sideboard }));
   const tags = [openingTag(snapshot?.openingRule), bestOf > 1 ? "三局两胜" : null].filter(Boolean).join(" · ");
-  // The server's copy of the registered deck wins (sideboard rooms send it); otherwise the deck this browser sent.
+  // The server's copy of the registered deck wins (a best-of-three sends it); otherwise the deck this browser sent last,
+  // never one only picked since. Null when neither is known.
+  const sent = submitted ? loadMatchDeck(state.roomId, state.handle) : null;
   const registered: PreconstructedDeck | null = queued
     ? { id: `${state.roomId}:queued`, name: "", description: "", ...queued, additionalLegendCardNos: queued.additionalLegendCardNos ?? undefined, sideboard: queued.sideboard ?? [] }
     : setup?.ownDeck
       ? { id: `${state.roomId}:registered`, name: "", description: "", ...setup.ownDeck, additionalLegendCardNos: setup.ownDeck.additionalLegendCardNos ?? undefined, sideboard: setup.sideboard ?? [] }
-      : submitted && deck && !changed ? deck : null;
+      : sent && { id: `${state.roomId}:registered`, name: "", description: "", ...sent, sideboard: setup?.sideboard ?? sent.sideboard ?? [] };
   // The queued deck goes by its name in this browser when one of its decks has the same cards.
   const queuedName = queued && all.find((d) => d.legendCardNo === queued.legendCardNo && sameCards(d, queued))?.name;
   const choosingField = bestOf > 1 && series?.phase === "submitting_decks" && submitted && setup?.stage !== "SIDEBOARD";
@@ -1149,9 +1151,9 @@ export function SetupScreen({ state, snapshot, prompt }: { state: ClientState; s
           />
           {registered && <DeckPreview deck={registered} />}
         </section>
-      ) : sideboarded && setup?.stage === "SIDEBOARD" && (registered ?? deck) ? (
+      ) : sideboarded && setup?.stage === "SIDEBOARD" ? (
         <CitySetup
-          deck={(registered ?? deck)!}
+          deck={registered}
           setup={setup}
           me={state.handle}
           rule={snapshot!.openingRule as OpeningRule}

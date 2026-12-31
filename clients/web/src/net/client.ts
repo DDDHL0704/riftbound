@@ -1765,18 +1765,36 @@ export class GameClient {
    * Reads a conversation from the server: the newest 50 messages the first time and again after a drop, or, with
    * `older`, the 50 before the oldest one read. Messages that arrived meanwhile are kept; each appears once. Should a
    * drop have missed more than the newest page, what was read before it is asked for anew, so nothing is left out in
-   * between. Gives false when it could not be read.
+   * between. Older ones are not read until what a drop missed is here, and no two pages at once: whichever came second
+   * would say where the older ones go on. Gives false when it could not be read.
    */
-  async loadDirect(handle: string, older = false): Promise<boolean> {
-    const connection = this.connection;
+  loadDirect(handle: string, older = false): Promise<boolean> {
+    const { connection } = this;
     const current = this.state.conversations[handle];
-    if (older ? current?.before == null : current && current.missedAfter === undefined) return true;
-    if (!connection) return false;
+    const whole = current !== undefined && current.missedAfter === undefined;
+    if (older ? !whole || current.before === null : whole) return Promise.resolve(whole);
+    if (!connection) return Promise.resolve(false);
+    const now = this.directReads.get(handle);
+    if (now?.connection === connection) return now.done;
+    const read = { connection, arrived: [] as DirectMessage[], done: Promise.resolve(false) };
+    this.directReads.set(handle, read);
+    read.done = this.readDirectPage(connection, handle, older ? current!.before : null, read.arrived).finally(() => {
+      if (this.directReads.get(handle) === read) this.directReads.delete(handle);
+    });
+    return read.done;
+  }
+
+  /** The conversations being read, with what came in meanwhile: one not here yet has no other place for it. */
+  private directReads = new Map<string, { connection: signalR.HubConnection; arrived: DirectMessage[]; done: Promise<boolean> }>();
+
+  /** Reads one page of a conversation: the newest, or the one before message `before`. */
+  private async readDirectPage(connection: signalR.HubConnection, handle: string, before: number | null, arrived: DirectMessage[]) {
+    const older = before !== null;
     const page = await connection
       .invoke<{ messages: DirectMessage[]; nextBeforeMessageId?: number | null; errorCode?: string | null }>(
         "GetDirectMessages",
         handle,
-        older ? current!.before : null,
+        before,
         50,
       )
       .catch(() => null);
@@ -1787,14 +1805,13 @@ export class GameClient {
     const oldest = Math.min(...page.messages.map((m) => m.messageId));
     const gap = !older && missedAfter !== undefined && next !== null && oldest > missedAfter;
     const byId = new Map<number, DirectMessage>();
-    for (const m of [...(latest?.messages ?? []), ...page.messages]) if (!gap || m.messageId >= oldest) byId.set(m.messageId, m);
+    for (const m of [...(latest?.messages ?? []), ...page.messages, ...arrived]) if (!gap || m.messageId >= oldest) byId.set(m.messageId, m);
     const messages = [...byId.values()].sort((a, b) => a.messageId - b.messageId);
-    const before = !older && latest && !gap ? latest.before : next;
-    this.set({ conversations: { ...this.state.conversations, [handle]: { messages, before, ...(older && missedAfter !== undefined ? { missedAfter } : {}) } } });
+    this.set({ conversations: { ...this.state.conversations, [handle]: { messages, before: !older && latest && !gap ? latest.before : next } } });
     return true;
   }
 
-  /** A message to or from this player. It joins its conversation if that one is open; one from a friend counts as unread until read. */
+  /** A message to or from this player. It joins its conversation if that one is open or being read; one from a friend counts as unread until read. */
   private addDirect(m: DirectMessage) {
     if (!m?.text) return;
     const me = this.state.handle;
@@ -1804,7 +1821,7 @@ export class GameClient {
     if (c) {
       if (c.messages.some((x) => x.messageId === m.messageId)) return;
       patch.conversations = { ...this.state.conversations, [other]: { ...c, messages: [...c.messages, m] } };
-    }
+    } else this.directReads.get(other)?.arrived.push(m);
     if (m.from !== me) patch.friends = this.state.friends?.map((f) => (f.handle === other ? { ...f, unread: f.unread + 1 } : f)) ?? null;
     this.set(patch);
   }

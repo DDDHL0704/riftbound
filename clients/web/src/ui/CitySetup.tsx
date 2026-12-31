@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { client } from "../net/client";
 import { cardInfo, cardName, COLOR_HEX, useCards } from "../game/cards";
-import { sideboardSplit, type OpeningRule } from "../game/opening";
+import type { OpeningRule } from "../game/opening";
 import type { OpeningSetup, PreconstructedDeck } from "../game/types";
 import { DeckPreview } from "./DeckPreview";
 
@@ -31,7 +31,8 @@ function grouped(cards: string[]) {
 }
 
 type Props = {
-  deck: PreconstructedDeck;
+  /** The deck as registered; null when this page does not know it (sent from another device), which leaves only readying. */
+  deck: PreconstructedDeck | null;
   setup: OpeningSetup;
   me: string;
   rule: OpeningRule;
@@ -51,8 +52,8 @@ type Props = {
  */
 export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, canUnready, pending }: Props) {
   useCards();
-  const pool = useMemo(() => [...sideboardSplit(deck).mainDeck, ...sideboardSplit(deck).sideboard], [deck]);
-  const registered = setup.sideboard ?? sideboardSplit(deck).sideboard;
+  const pool = useMemo(() => (deck ? [...deck.mainDeck, ...(deck.sideboard ?? [])] : []), [deck]);
+  const registered = setup.sideboard ?? deck?.sideboard ?? [];
   const [side, setSide] = useState<string[]>(registered);
   const [out, setOut] = useState<string | null>(null);
   const main = useMemo(() => without(pool, side), [pool, side]);
@@ -61,7 +62,7 @@ export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, c
   const field = setup.ownBattlefieldCardNo;
 
   // The chosen champion must stay in the main deck (S5CityOpening checks it), so only spare copies can go out.
-  const canGoOut = (no: string, n: number) => no !== deck.championCardNo || n > 1;
+  const canGoOut = (no: string, n: number) => no !== deck?.championCardNo || n > 1;
   const swapIn = (no: string) => {
     // The card picked to go out must still be in the main deck: 还原 may have moved it back to the sideboard.
     if (!out || !main.includes(out)) return;
@@ -74,7 +75,7 @@ export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, c
   };
 
   const confirm = async () => {
-    if (changed && canSubmit) {
+    if (deck && changed && canSubmit) {
       const receipt = await client.submit({
         cmdType: "SUBMIT_DECK",
         legendCardNo: deck.legendCardNo,
@@ -124,7 +125,7 @@ export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, c
             {cardInfo(field)?.image ? <div className="city__art"><img src={cardInfo(field)!.image} alt={cardName(field)} /></div> : cardName(field)}
           </figure>
         )}
-        {side.length > 0 && (
+        {deck && side.length > 0 && (
           <div className="city__swap">
             {list("主牌堆", main, (no) => setOut(out === no ? null : no), out, canGoOut)}
             {list("备牌", side, swapIn, null, () => Boolean(out && main.includes(out)))}
@@ -150,7 +151,7 @@ export function CitySetup({ deck, setup, me, rule, ready, canSubmit, canReady, c
           )}
         </div>
       </div>
-      <DeckPreview deck={{ ...deck, mainDeck: main, sideboard: side }} />
+      {deck && <DeckPreview deck={{ ...deck, mainDeck: main, sideboard: side }} />}
     </section>
   );
 }

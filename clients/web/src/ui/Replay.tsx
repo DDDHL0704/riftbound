@@ -171,7 +171,8 @@ export function Replay({ match, onClose, onRefused }: { match: PlayerMatch; onCl
   const view = shown.current.frame;
   const viewObjects = useMemo(() => (view ? objectsOf(view) : {}), [view]);
 
-  const entries = store?.upTo(at) ?? NO_LINES;
+  // The record goes with the board on screen, which may be one the viewer has just left.
+  const entries = (view && store?.upTo(shown.current.at)) ?? NO_LINES;
 
   // The card preview, the held card and the cards in flight sit outside the board, which a narrow screen scales down.
   const { hoverCard, preview } = useCardPreview(view, viewObjects, meId);
