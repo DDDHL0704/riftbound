@@ -79,6 +79,25 @@ if (args.FirstOrDefault() == "rules")
 
 if (args.FirstOrDefault() == "pairs") return await PairedWalk.Run(args);
 
+// Rotate single, constructed best-of-three and sealed best-of-three.
+if (args.FirstOrDefault() == "resume")
+{
+    if (args is not ["resume", var firstText, var countText] || !int.TryParse(firstText, out var firstSeed)
+        || !int.TryParse(countText, out var total) || firstSeed < 0 || total < 1 || (long)firstSeed + total > int.MaxValue)
+    {
+        Console.Error.WriteLine("Usage: SeriesWalk resume firstSeed count");
+        return 2;
+    }
+    var differences = 0;
+    await Parallel.ForEachAsync(Enumerable.Range(firstSeed, total),
+        new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (seed, _) =>
+    {
+        var audit = new SeriesResumeWalk(seed);
+        if (!await audit.Play()) Interlocked.Increment(ref differences);
+    });
+    return differences == 0 ? 0 : 1;
+}
+
 // Supply a range, or --seeds followed by just the series to reproduce.
 if (args is ["battlefields", var startSeed, var seedCount])
 {
