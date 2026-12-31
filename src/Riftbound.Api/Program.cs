@@ -16,6 +16,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 var useJsonConsoleLogging = builder.Configuration.GetValue("Riftbound:Logging:JsonConsole", !builder.Environment.IsDevelopment());
 builder.Logging.ClearProviders();
+TransportEvents.Register(builder.Logging);
 if (useJsonConsoleLogging)
 {
     builder.Logging.AddJsonConsole(options =>

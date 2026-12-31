@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
+using Riftbound.Api.Hubs;
 using Riftbound.Contracts;
 using System.Threading.RateLimiting;
 
@@ -49,7 +50,7 @@ public sealed record AntiCheatRateLimitSettings(
 internal readonly record struct HubRateLimitDecision(bool Allowed, int RetryAfterSeconds, bool Disconnect);
 
 public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRateLimitSettings settings,
-    ILogger<InMemoryAntiCheatRateLimiter>? logger = null)
+    ILogger<InMemoryAntiCheatRateLimiter>? logger = null, ConnectionDiagnostics? diagnostics = null)
 {
     private sealed class FailureBucket
     {
@@ -179,7 +180,7 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
                 bucket.ExcessSince = now;
             bucket.ExcessSince ??= now;
             bucket.LastRejectedAt = now;
-            LogLimited("hub-method", ip, $"连接 {connectionId} 方法 {methodName}");
+            LogLimited("hub-method", ip, $"连接 {diagnostics?.CorrelationId(connectionId)} 方法 {methodName}");
             var secondWindowWait = recentSecond >= settings.HubMethodsPerSecond
                 ? ExpiryWait(bucket.Calls.First(call =>
                     clock.GetElapsedTime(call, now) < settings.HubMethodSecond), settings.HubMethodSecond, now)
@@ -327,7 +328,7 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
     }
 }
 
-internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : IHubFilter
+internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits, ConnectionDiagnostics? diagnostics = null) : IHubFilter
 {
     private static readonly HashSet<string> ExemptMethods = new(StringComparer.Ordinal)
     {
@@ -356,7 +357,8 @@ internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits) : 
                 if (decision.Disconnect)
                 {
                     limits.LogLimited("hub-disconnect", ip,
-                        $"连接 {invocation.Context.ConnectionId} 方法 {invocation.HubMethodName}");
+                        $"连接 {diagnostics?.CorrelationId(invocation.Context.ConnectionId)} 方法 {invocation.HubMethodName}");
+                    diagnostics?.ServerClosing(invocation.Context.ConnectionId, "rate_limit");
                     invocation.Context.Abort();
                 }
                 throw RateLimited(decision.RetryAfterSeconds);
