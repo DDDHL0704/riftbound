@@ -136,7 +136,12 @@ public sealed partial class CoreRuleEngine
             PassedPriorityPlayerIds = [], TriggerQueue = state.TriggerQueue.Concat(cleanup.TriggerQueue).ToArray(),
             DestroyedUnitOwnerIdsThisTurn = MergeDestroyedUnitOwnerIds(state.DestroyedUnitOwnerIdsThisTurn, cleanup.DestroyedUnitOwnerIds)
         };
-        var advance = AdvancePendingBattlefieldTasksAfterStateChange(next, intent.PlayerId, state);
+        return FinishStandardMove(state, next, intent.PlayerId, events);
+    }
+
+    private static ResolutionResult FinishStandardMove(MatchState before, MatchState next, string player, List<GameEvent> events)
+    {
+        var advance = AdvancePendingBattlefieldTasksAfterStateChange(next, player, before, events);
         events.AddRange(advance.Events);
         return new(true, null, advance.State, events, ResolutionResult.BuildSnapshots(advance.State), BuildCorePrompts(advance.State));
     }

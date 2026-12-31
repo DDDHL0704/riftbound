@@ -77,6 +77,7 @@ public sealed partial class CoreRuleEngine
         public MatchState Origin { get; } = origin;
         public string? CommandType { get; set; }
         public bool SharedKeepScope { get; init; }
+        public bool RecordedEarlyDuel { get; init; }
         // Every question and every answer is a step of the match, so the command ends one step later with each of them.
         // A card kept in private is no step: the others would count it.
         public long CompletionTick { get; set; } = StepAfter(origin, answers);
@@ -155,7 +156,7 @@ public sealed partial class CoreRuleEngine
         => ResolveAsync(state, intent, command, cancellationToken, replayAcceptedCommand: false);
 
     internal async ValueTask<ResolutionResult> ResolveAsync(MatchState state, PlayerIntent intent, GameCommand command,
-        CancellationToken cancellationToken, bool replayAcceptedCommand)
+        CancellationToken cancellationToken, bool replayAcceptedCommand, bool recordedEarlyDuel = false)
     {
         if (!RuleInputIdentity.IsCurrentState(state))
             return RejectWithCorePrompts(state, "对局规则输入身份与当前规则、目录或实现不匹配。", ErrorCodes.RecoveryInconsistent);
@@ -207,7 +208,10 @@ public sealed partial class CoreRuleEngine
 
         while (true)
         {
-            var frame = new RuleChoiceFrame(origin, answers, pending) { CommandType = command.CmdType, SharedKeepScope = sharedKeepScope }; RuleChoices.Value = frame;
+            var frame = new RuleChoiceFrame(origin, answers, pending) {
+                CommandType = command.CmdType, SharedKeepScope = sharedKeepScope, RecordedEarlyDuel = recordedEarlyDuel
+            };
+            RuleChoices.Value = frame;
             var tick = frame.CompletionTick;
             try {
                 var result = await ResolveCoreAsync(frame.BeforeCompletion, originalIntent, command, cancellationToken);
