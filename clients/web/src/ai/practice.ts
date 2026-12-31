@@ -4,6 +4,7 @@ import type { PreconstructedDeck, Prompt } from "../game/types";
 import { anyOf, computerDeck } from "./computerDeck";
 import { asking, decide, keepUndone, paid, takenBack, type Level, type Undone } from "./policy";
 import { sideboardSplit, takesSideboard } from "../game/opening";
+import { matchOver } from "../game/endReason";
 import { movePracticeSetup, NEW_ROOM, practiceSetup, savePracticeSetup, type PracticeSetup } from "../game/practiceRooms";
 import { loadPreconstructed } from "../game/preconstructed";
 
@@ -17,10 +18,11 @@ const HANDLE_KEY = "riftbound.web.practice.handle";
 /** How long the computer waits before it tries again to read the decks. */
 const NO_DECK_MS = 3000;
 
-type Meta = PracticeSetup & { roomId: string };
+/** A practice room and the computer's seat in it. */
+type Meta = PracticeSetup & { roomId: string; handle: string };
 
 /** The computer's handle in this browser, if it has played here. */
-export function practiceHandle() {
+function practiceHandle() {
   try {
     return localStorage.getItem(HANDLE_KEY);
   } catch {
@@ -69,7 +71,7 @@ class PracticeBot {
   /** Another is to take its place: its connection gave up, or its seat did not come back after a drop. */
   lost = false;
 
-  constructor(readonly meta: Meta) {
+  constructor(readonly meta: PracticeSetup & { roomId: string }) {
     this.deck = computerDeck(meta.deckId, () => loadPreconstructed(this.server));
   }
 
@@ -206,6 +208,8 @@ class PracticeBot {
 }
 
 let bot: PracticeBot | null = null;
+/** The practice room the player is in, whether or not the computer has to be there: it does not for a match that is over. */
+let room: Meta | null = null;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
 
@@ -235,21 +239,27 @@ function follow() {
   const { phase, roomId, snapshot, handle, server, connectionNote } = client.state;
   // A reload signs in first; the seat comes after.
   if (phase === "connecting") return;
-  if (bot && (phase !== "room" || roomId !== bot.meta.roomId)) {
-    void bot.stop();
-    bot = null;
+  if (room && (phase !== "room" || roomId !== room.roomId)) {
+    void bot?.stop();
+    room = bot = null;
     notify();
   }
   if (phase !== "room" || snapshot?.mode !== "practice") return;
   // One that lost its seat comes in again, unless the match is over. While this page is cut off itself it waits, and so
   // does one that had just tried in vain.
   if (connectionNote && bot?.stopped) bot.lost = true;
-  if (bot && (!bot.lost || connectionNote || snapshot.timing.winnerPlayerId)) return;
+  const over = matchOver(snapshot);
+  if (room && (over || (bot && (!bot.lost || connectionNote)))) return;
   const before = Object.keys(snapshot.players).find((id) => id !== handle);
   if (!before && !practiceSetup(roomId)) movePracticeSetup(NEW_ROOM, roomId);
   const setup = practiceSetup(roomId) ?? { level: "normal" as const, deckId: "" };
+  if (over) {
+    room = { roomId, ...setup, handle: before ?? "" };
+    return notify();
+  }
   const mine = new PracticeBot({ roomId, ...setup });
   const seat = before ?? botHandle((name) => mine.client.holdsKey(name));
+  room = { roomId, ...setup, handle: seat };
   bot = mine;
   notify();
   // It stays `bot` when it gets no seat: the names still read 电脑, and it is not tried again until the player comes back.
@@ -265,14 +275,14 @@ function follow() {
 }
 client.subscribe(() => follow());
 
-/** The practice room this tab is hosting, if any (for labels such as "电脑 · 普通"). */
+/** The practice room this tab is in, if any (for labels such as "电脑 · 普通"). */
 export function usePractice() {
   return useSyncExternalStore(
     (fn) => {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    () => bot?.meta ?? null,
+    () => room,
   );
 }
 

@@ -23,11 +23,12 @@ import { touchPointer, useFullscreen } from "./table/hooks";
 import { pressed, SHORTCUTS, typing, useShortcutLayer } from "./table/shortcuts";
 import { CardSearch, PinnedCard } from "./table/CardSearch";
 import { canRequestRewind, RewindPicker, RewindRequestBar } from "./Rewind";
-import { practiceHandle, usePractice } from "../ai/practice";
+import { usePractice } from "../ai/practice";
 import type { CardChoice } from "./table/cardChoice";
 import { useDrawnRows } from "./table/drawnRows";
 import type { PointedLink } from "./table/hooks";
 import { useFollow } from "./useFollow";
+import { LoadFailed } from "./lobby/RoomWall";
 import { ChatBox } from "./Danmaku";
 import type { ChatDraft } from "./useChatDraft";
 import { RoomCode } from "./RoomCode";
@@ -37,6 +38,7 @@ import { LogText, PaymentText, RevealedCards } from "./LogLine";
 import { useDisplayName, useNameOf } from "./Name";
 import { itemised } from "../game/logFacts";
 import { fullGroups, logGroups, logRows } from "../game/logGroups";
+import { matchOver } from "../game/endReason";
 import { gameOf } from "../game/plays";
 import { handleIn, renameIn } from "../game/logNames";
 
@@ -140,6 +142,8 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
   const words = ownWords(view?.message || prompt?.reason);
   const message = words === choiceMd?.reason ? undefined : words;
   const [confirmSurrender, setConfirmSurrender] = useState(false);
+  // Asked about one game, on a connection that holds: after a drop, or in another game, the player is asked anew.
+  useEffect(() => setConfirmSurrender(false), [state.restoring, state.roomId, snapshot.series?.gameNumber]);
   const surrender = useRef<HTMLButtonElement>(null);
   const cancelSurrender = () => {
     setConfirmSurrender(false);
@@ -332,7 +336,7 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
           (confirmSurrender ? (
             <span className="rail__confirm">
               确定认输？
-              <button className="btn btn--danger btn--small" onClick={() => void client.submit({ cmdType: "SURRENDER" })}>
+              <button className="btn btn--danger btn--small" disabled={state.pending} onClick={() => void client.submit({ cmdType: "SURRENDER" })}>
                 认输
               </button>
               <button className="btn btn--ghost btn--small" onClick={cancelSurrender}>
@@ -1102,9 +1106,29 @@ export function Records({ state, snapshot, objects }: { state: ClientState; snap
           </button>
         )}
       </div>
+      {tab === "log" && <HistoryNote history={state.history} snapshot={snapshot} />}
       {/* The two readings share no rows, nor do two games: each opens on the newest one. */}
       {tab === "log" ? <Log key={`${full} ${game}`} entries={entries} objects={objects} meId={meId} oppId={Object.keys(snapshot.players).find((id) => id !== meId)} full={full} /> : <Chat lines={state.chat} snapshot={snapshot} meId={meId} draft={draft} focus={focusChat} />}
     </section>
+  );
+}
+
+/** What the record lacks after a reload or a drop, when that is for the player to ask for: a finished match's, or what could not be read. */
+function HistoryNote({ history, snapshot }: { history: ClientState["history"]; snapshot: Snapshot }) {
+  const read = () => void client.fillHistory();
+  if (!history || (history === "reading" && !matchOver(snapshot))) return null;
+  return (
+    <div className="log__missing">
+      {history === "failed" ? (
+        <LoadFailed text="记录没有读全。" onRetry={read} />
+      ) : history === "reading" ? (
+        <span className="muted">正在读取记录…</span>
+      ) : (
+        <button className="btn btn--small" onClick={read}>
+          读取完整记录
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -1128,7 +1152,7 @@ function useLogFollow(change: unknown, tolerance = 1) {
 function Chat({ lines, snapshot, meId, draft, focus }: { lines: ClientState["chat"]; snapshot: Snapshot; meId: string; draft: ChatDraft; focus: number }) {
   const { box, onScroll, jump } = useLogFollow(lines.at(-1)?.id);
   // As in the record, the computer's generated handle reads as "电脑" in practice.
-  const bot = usePractice() ? practiceHandle() : null;
+  const bot = usePractice()?.handle;
   const nameOf = useNameOf();
   const who = (id: string) => (id === meId ? "你" : id === bot ? "电脑" : snapshot.players[id] ? nameOf(id) : id);
   return (
@@ -1178,10 +1202,7 @@ export function Log({
   const meName = useDisplayName(watching ? meId : null);
   // In practice the computer's generated handle reads as "电脑".
   const practice = usePractice();
-  const bot = useMemo(() => {
-    const handle = practice ? practiceHandle() : null;
-    return handle ? handleIn(handle, true) : null;
-  }, [practice]);
+  const bot = useMemo(() => (practice?.handle ? handleIn(practice.handle, true) : null), [practice]);
   const oppNick = useDisplayName(practice ? null : oppId);
   const opp = useMemo(() => (oppId && oppNick && oppNick !== oppId ? handleIn(oppId) : null), [oppId, oppNick]);
   const byName = useMemo(() => {

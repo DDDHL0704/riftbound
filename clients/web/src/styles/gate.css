@@ -111,6 +111,11 @@
   font-weight: 700;
   letter-spacing: 0.08em;
 }
+.setup__wait {
+  margin: auto;
+  font-size: 18px;
+  color: var(--muted);
+}
 .setup__seats {
   display: flex;
   align-items: center;
