@@ -163,16 +163,18 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             if (RuleChoices.Value?.DiscardSlots is { Count: > 0 } slots)
                 result = ConfirmDiscardQueue(result, slots);
             var completed = CollectStandbyCapacityCleanup(CollectActionEffects(state, RecordContests(state, result, intent.PlayerId)));
-            // Each stage's newly produced events are collected once before the
-            // next stage can run. A resulting chain/choice suspends settlement.
-            for (var stage = 0; stage < 3; stage++)
+            // CN 319.5, 323.5, 468.2–7. Clean other fields between chains,
+            // before determining the result, establishing control or closing combat.
+            var beforeStage = state;
+            while (true)
             {
+                completed = ClearUnoccupiedBattlefieldControl(beforeStage, completed);
+                beforeStage = completed.State;
                 var advanced = AdvanceBattleResultContinuation(completed with { Events = [] });
-                if (ReferenceEquals(advanced.State, completed.State)) break;
-                var addition = CollectStandbyCapacityCleanup(CollectActionEffects(completed.State, advanced, completed.Events.Count));
+                if (ReferenceEquals(advanced.State, beforeStage)) break;
+                var addition = CollectStandbyCapacityCleanup(CollectActionEffects(beforeStage, advanced, completed.Events.Count));
                 completed = addition with { Events = completed.Events.Concat(addition.Events).ToArray() };
             }
-            completed = ClearUnoccupiedBattlefieldControl(state, completed);
             if (AdvanceBattlefieldsAfterChain(state, completed, intent.PlayerId) is { } advance)
             {
                 // The duel of a battle also sets off what attacks and defends.
@@ -321,7 +323,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
 
         if (state.Phase == MatchPhases.TurnStart && command is PassPriorityCommand
-            && state.StackItems.Count == 0 && state.TriggerQueue.Count == 0)
+            && state.StackItems.Count == 0 && state.TriggerQueue.Count == 0 && !IsResolvingBattlefield(state))
         {
             if (!string.Equals(state.TurnPlayerId, intent.PlayerId, StringComparison.Ordinal))
             {
@@ -16595,9 +16597,19 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         };
     }
 
-    // CN 323.11–12: an end-step chain can also leave a contest to settle before the turn passes.
+    // CN 310.1, 323.11–12: a chain can leave a contest between turn steps.
     internal static bool IsBattlefieldTaskPhase(MatchState state)
-        => state.Phase == MatchPhases.Main || state.Phase == MatchPhases.TurnEnd && state.EndStep is not null;
+        => state.Phase == MatchPhases.Main
+            || state.Phase == MatchPhases.TurnStart && state.TurnStartStep is not null
+            || state.Phase == MatchPhases.TurnEnd && state.EndStep is not null;
+
+    private static bool IsResolvingBattlefield(MatchState state)
+        => state.PendingBattleResult is not null || state.SpellDuelState.IsActive || state.BattleState.IsActive;
+
+    private static bool MustWaitBeforeTurnStep(MatchState state)
+        => state.Status != MatchStatuses.InProgress || IsChainUnfinished(state) || IsResolvingBattlefield(state)
+            || state.TimingState == TimingStates.NeutralOpen
+                && state.BattlefieldStates.Values.Any(field => IsPendingBattlefieldDuel(state, field));
 
     private static (MatchState State, IReadOnlyList<GameEvent> Events) AdvancePendingBattlefieldTasksAfterControlCleanup(
         MatchState state)
@@ -22827,7 +22839,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (stackItem.LastBreathDraw is not null) return ResolveCapturedLastBreathDraw(state, stackItem);
         var cardNo = stackItem.CardNo;
         var count = UnitDestroyedTriggerSpecRules.TryGetTrigger(cardNo, UnitDestroyedTriggerSpecRules.IsLastBreathDrawOneTrigger, out var spec)
-            ? state.Phase == MatchPhases.TurnStart && state.TurnPlayerId == stackItem.ControllerId && spec.OwnBeginningDrawCount is { } own
+            ? IsOwnBeginningPhase(state, stackItem.ControllerId) && spec.OwnBeginningDrawCount is { } own
                 ? own : spec.DrawCount.GetValueOrDefault(1) : 1;
         return ResolveLastBreathDrawStackItem(state, stackItem, count);
     }

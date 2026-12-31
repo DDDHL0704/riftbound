@@ -1505,6 +1505,8 @@ public sealed partial class MatchSession
                         "P1-BATTLEFIELD-THRONE-OF-POWER",
                         "P1-BATTLEFIELD-OTHER-001",
                         "P1-BATTLEFIELD-OTHER-002",
+                        "P1-GUARD-001",
+                        "P1-GUARD-002",
                         "P1-BATTLEFIELD-DRAW-OTHER-ATTACKER"
                     ],
                     legendZone: ["P1-LEGEND-001"],
@@ -1536,6 +1538,10 @@ public sealed partial class MatchSession
                     tags: [P6TokenFactoryCatalog.BattlefieldCardTag],
                     ownerId: seed.P1,
                     controllerId: seed.P1),
+                ["P1-GUARD-001"] = new("P1-GUARD-001", cardNo: "OGN·219/298", power: 4,
+                    tags: [CardObjectTags.UnitCard], ownerId: seed.P1, controllerId: seed.P1),
+                ["P1-GUARD-002"] = new("P1-GUARD-002", cardNo: "OGN·219/298", power: 4,
+                    tags: [CardObjectTags.UnitCard], ownerId: seed.P1, controllerId: seed.P1),
                 ["P1-BATTLEFIELD-DRAW-OTHER-ATTACKER"] = new(
                     "P1-BATTLEFIELD-DRAW-OTHER-ATTACKER",
                     cardNo: "SFD·125/221",
@@ -1568,6 +1574,8 @@ public sealed partial class MatchSession
             ObjectLocations = new Dictionary<string, ObjectLocationState>
             {
                 ["P1-BATTLEFIELD-THRONE-OF-POWER"] = new(seed.P1, "BATTLEFIELD", "P1-BATTLEFIELD-THRONE-OF-POWER"),
+                ["P1-GUARD-001"] = new(seed.P1, "BATTLEFIELD", "P1-BATTLEFIELD-OTHER-001"),
+                ["P1-GUARD-002"] = new(seed.P1, "BATTLEFIELD", "P1-BATTLEFIELD-OTHER-002"),
                 ["P1-BATTLEFIELD-DRAW-OTHER-ATTACKER"] = new(seed.P1, "BATTLEFIELD", "P1-BATTLEFIELD-THRONE-OF-POWER"),
                 ["P2-BATTLEFIELD-DRAW-OTHER-DEFENDER"] = new(seed.P2, "BATTLEFIELD", "P1-BATTLEFIELD-THRONE-OF-POWER")
             }

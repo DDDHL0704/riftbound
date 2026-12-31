@@ -58,8 +58,9 @@ public sealed class BattlefieldWalkChecks
                     if (e.Payload.GetValueOrDefault("stackItemIds") is IEnumerable<string> items) stack.UnionWith(items);
                     break;
                 case "STACK_ITEM_ADDED": stack.Add(Id("stackItemId")!); break;
-                case "STACK_ITEM_RESOLVED" or "PERMANENT_CONFIRMED": stack.Remove(Id("stackItemId")!); break;
-                case "STACK_ITEM_COUNTERED": stack.Remove(Id("targetStackItemId")!); break;
+                case "STACK_ITEM_RESOLVED" or "PERMANENT_CONFIRMED" or "STACK_ITEM_COUNTERED":
+                    stack.Remove(Id("stackItemId")!);
+                    break;
                 case "TRIGGER_NOT_CONFIRMED": withdrawn++; break; // No private item ID in this event.
                 case "SPELL_DUEL_STARTED":
                     Duels++;

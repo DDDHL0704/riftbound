@@ -9,16 +9,18 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult ClearUnoccupiedBattlefieldControl(
         MatchState before, ResolutionResult result, int eventOffset = 0)
     {
+        // Between combat tasks the response window still says closed. Under
+        // 309.2 the chain itself decides whether cleanup can run there.
         while (result.Accepted && result.State.Status == MatchStatuses.InProgress
-            && result.State.TimingState is TimingStates.NeutralOpen or TimingStates.SpellDuelOpen
+            && (result.State.TimingState is TimingStates.NeutralOpen or TimingStates.SpellDuelOpen
+                || result.State.PendingBattleResult is not null)
             && !IsChainUnfinished(result.State))
         {
             var state = result.State;
             // Only a prearranged test position can already lack a guard in
             // settled play. A chain can end several commands before combat does.
             var settled = before.TimingState is TimingStates.NeutralOpen or TimingStates.SpellDuelOpen
-                && !IsChainUnfinished(before) && !before.SpellDuelState.IsActive
-                && !before.BattleState.IsActive && before.PendingBattleResult is null;
+                && !IsChainUnfinished(before) && !IsResolvingBattlefield(before);
             var lost = state.BattlefieldStates.Values.Where(field => field.ControllerId is { } controller
                 && !field.OccupantControllerIds.Contains(controller)
                 && !BattlefieldContestRules.IsFoughtOver(state, field.BattlefieldObjectId)

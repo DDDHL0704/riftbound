@@ -2048,7 +2048,7 @@
           "path": "src/Riftbound.Engine/CoreRuleEngine.StartPhaseDeathUnitEvents.cs",
           "contains": [
             "CaptureStartPhaseDeathUnitEvents(",
-            "unit.ControllerId != state.TurnPlayerId",
+            "!IsOwnBeginningPhase(state, unit.ControllerId)",
             "!RuleChoices.Value!.CurrentDestructions.Contains(card.ObjectId)",
             "ledger.StartPhaseUnitControllers",
             "if (!seen.Add(player)) continue;",
