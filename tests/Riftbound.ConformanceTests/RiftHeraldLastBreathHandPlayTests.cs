@@ -42,7 +42,7 @@ public sealed class RiftHeraldLastBreathHandPlayTests
         var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
         Assert.Equal(["PAY-UNIT"], pending.Sources.Keys); Assert.Equal("HAND", pending.SourceZone);
         Assert.True(pending.IgnoreBaseMana); Assert.False(pending.IgnoreBasePower); Assert.False(pending.IgnoreAllCosts);
-        Assert.False(pending.Optional); Assert.Equal("BASE", pending.DestinationPolicy);
+        Assert.True(pending.Optional); Assert.Equal("BASE", pending.DestinationPolicy);
         Assert.DoesNotContain("PAY-UNIT", JsonSerializer.Serialize(game.PromptFor("P2")));
         await RadGearTestPosition.Reject(game.State, "P1", new PlayCardCommand("HAND-GEAR", "SFD·022/221", []));
         await RadGearTestPosition.Reject(game.State, "P1", new PlayCardCommand("HAND-SPELL", "OGN·275/298", []));
@@ -83,10 +83,13 @@ public sealed class RiftHeraldLastBreathHandPlayTests
     }
 
     [Fact]
-    public async Task NoUnitInHandCompletesTheMandatoryInstructionWithoutADeadChoice()
+    public async Task NoUnitInHandStillAllowsThePrivateDeclineUnderRule128_6()
     {
         var state = RadGearTestPosition.Put(Position(), "PAY-UNIT", RiftHeraldMovementLookTests.Alternate, "P1", "GRAVEYARD");
         var game = new Driver(state); await Destroy(game); await game.Top();
+        var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        Assert.Empty(pending.Sources);
+        await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
         Assert.Null(game.State.PendingEffectPlay); Assert.Null(game.State.PendingCardChoice);
         Assert.Contains("HAND-GEAR", game.State.PlayerZones["P1"].Hand);
         Assert.Contains("HAND-SPELL", game.State.PlayerZones["P1"].Hand);

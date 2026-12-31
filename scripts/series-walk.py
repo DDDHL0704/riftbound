@@ -8,7 +8,7 @@ import sys
 
 MODES = {'rules single': ['rules', 'single'], 'rules series': ['rules', 'series'],
          'rules sealed': ['rules', 'sealed'], 'rules draft': ['rules', 'draft'],
-         'battlefields': ['battlefields'], 'pairs': ['pairs']}
+         'battlefields': ['battlefields'], 'pairs': ['pairs'], 'prompts': ['prompts']}
 OUTPUT = Path('var/series-walk')
 
 
@@ -19,22 +19,37 @@ def ranges(first, count, shards):
     return [range(first + count * i // shards, first + count * (i + 1) // shards) for i in range(shards)]
 
 
-def check_capacity():
-    api = 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/actions/workflows/backend-l2.yml/runs'
-    active = set()
+def workflow_runs(workflow, query):
+    api = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/workflows/{workflow}/runs"
+    payload = subprocess.check_output(['gh', 'api', f'{api}?{query}&per_page=100'])
+    return json.loads(payload)['workflow_runs']
+
+
+def active_l2_prs():
     for status in ('in_progress', 'queued', 'waiting', 'pending', 'requested'):
-        payload = subprocess.check_output(['gh', 'api', f'{api}?event=pull_request&status={status}&per_page=100'])
-        for run in json.loads(payload)['workflow_runs']:
-            active.add((run['head_repository']['id'], run['head_branch']))
+        for run in workflow_runs('backend-l2.yml', f'event=pull_request&status={status}'):
+            yield run['head_repository']['id'], run['head_branch']
+
+
+def check_capacity(shards, current_id, running_ids, l2_prs):
+    # The plan step itself is already in progress. Pending walks use no runners.
+    others = set(running_ids) - {current_id}
+    if len(others) >= 2:
+        sys.exit('::error::已有 2 批或以上走局正在运行，请等其中一批结束后再试。')
+    if others and shards > 4:
+        sys.exit('::error::已有 1 批走局正在运行，第二批最多 4 个分片。请选择 1–4 个分片或等前一批结束。')
+    active = set()
+    for pr in l2_prs:
+        active.add(pr)
         if len(active) >= 2:
-            sys.exit('至少两个 PR 正在运行或排队等待 L2，本次不启动走局。')
+            sys.exit('::error::至少两个 PR 正在运行或排队等待 L2，请等到只剩一个或没有时再试。')
 
 
 def summarize(mode, seeds, lines):
     seen, problems = set(), []
     for line in lines:
         tag, _, rest = line.strip().partition(' ')
-        if mode.startswith('rules ') and tag in ('DONE', 'STOP'):
+        if (mode.startswith('rules ') or mode == 'prompts') and tag in ('DONE', 'STOP'):
             row, end = json.JSONDecoder().raw_decode(rest)
             seed = row['seed']
             if row['failures']:
@@ -72,11 +87,13 @@ def summarize(mode, seeds, lines):
 def main(action):
     mode = os.environ['WALK_MODE']
     args = MODES[mode]
-    parts = ranges(*(int(os.environ[k]) for k in ('FIRST_SEED', 'SEED_COUNT', 'SHARDS')))
+    shards = int(os.environ['SHARDS'])
+    parts = ranges(int(os.environ['FIRST_SEED']), int(os.environ['SEED_COUNT']), shards)
     if action == 'plan':
         if mode in ('pairs', 'rules sealed', 'rules draft') and f'"{args[-1]}"' not in Path('tools/SeriesWalk/Program.cs').read_text():
             sys.exit(f'当前分支的 SeriesWalk 尚未接入 {mode}，请选择包含该模式的分支。')
-        check_capacity()
+        running = workflow_runs('series-walk.yml', 'status=in_progress')
+        check_capacity(shards, int(os.environ['GITHUB_RUN_ID']), (run['id'] for run in running), active_l2_prs())
         with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
             print('shards=' + json.dumps(list(range(len(parts)))), file=out)
     elif action == 'run':

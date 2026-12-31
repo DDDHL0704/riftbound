@@ -83,12 +83,23 @@ internal sealed partial class PairedWalk
         for (int i = 0; i < events.Count;)
         {
             var first = events[i];
-            if (Lethal(first) && i > 0 && events[i - 1].Kind == "DAMAGE_APPLIED")
+            if (Lethal(first))
             {
+                // 373.1.a: a replacement recall and its cost precede the remaining
+                // simultaneous deaths. Look back past them without reordering them.
+                var lastHit = i - 1;
+                while (lastHit >= 0 && events[lastHit].Kind == "UNIT_RECALLED_TO_BASE"
+                    && events[lastHit].Payload.GetValueOrDefault("destroyReason") is "LETHAL_DAMAGE")
+                {
+                    var recall = events[lastHit--];
+                    if (lastHit >= 0 && events[lastHit].Kind == "COST_PAID"
+                        && recall.Payload.GetValueOrDefault("replacementEffectId") is string effect
+                        && Equals(events[lastHit].Payload.GetValueOrDefault("reason"), effect)) lastHit--;
+                }
                 // 323.4 also applies outside combat. Restrict this comparison to
                 // objects hit by the immediately preceding damage instruction.
                 var hit = new HashSet<string>();
-                for (int k = i - 1; k >= 0 && events[k].Kind == "DAMAGE_APPLIED"; k--)
+                for (int k = lastHit; k >= 0 && events[k].Kind == "DAMAGE_APPLIED"; k--)
                     hit.Add(Identity(events[k], "targetObjectId"));
                 var start = i;
                 while (i < events.Count && Lethal(events[i]) && hit.Remove(Identity(events[i], "targetObjectId")))
@@ -182,11 +193,20 @@ internal sealed partial class PairedWalk
         var translated = mirror?.Translate(menu) ?? menu;
         return JsonSerializer.SerializeToElement(Normalize(translated, ""), Json);
 
-        object Normalize(JsonElement node, string key, string parent = "")
+        object Normalize(JsonElement node, string key, bool unorderedMembers = false)
         {
             if (node.ValueKind == JsonValueKind.Object)
+            {
+                // 371.2, 373: DECLINE lists all affected units. Other payment
+                // choices may encode roles such as [target, source] in order.
+                // PendingPaymentChoiceDtos feeds both metadata and the selection step.
+                var decline = (key is "paymentChoices" or "choices")
+                    && state.PendingRuleChoice?.Request.Kind == "DESTRUCTION_REPLACEMENT"
+                    && node.TryGetProperty("id", out var id) && id.GetString() == "DECLINE";
                 return node.EnumerateObject().Where(p => p.Name is not ("label" or "reason" or "description" or "suggestedDamageByTarget"))
-                    .OrderBy(p => p.Name, StringComparer.Ordinal).ToDictionary(p => p.Name, p => Normalize(p.Value, p.Name, key));
+                    .OrderBy(p => p.Name, StringComparer.Ordinal)
+                    .ToDictionary(p => p.Name, p => Normalize(p.Value, p.Name, key == "modes" || decline));
+            }
             if (node.ValueKind != JsonValueKind.Array) return node;
             var items = node.EnumerateArray().Select(e => Normalize(e, key));
             // Mode members and default reorderable trigger suggestions are
@@ -196,7 +216,7 @@ internal sealed partial class PairedWalk
                 // A revealed hand is unordered (108.7.d), a viewed deck prefix is not.
                 || key == "viewedCards" && state.PendingCardChoice?.HandContext is null
                     && state.PendingEffectPlay?.RevealedHand is null
-                || key == "objectIds" && parent != "modes";
+                || key == "objectIds" && !unorderedMembers;
             return ordered ? items.ToArray()
                 : items.OrderBy(e => JsonSerializer.Serialize(e, Json), StringComparer.Ordinal).ToArray();
         }

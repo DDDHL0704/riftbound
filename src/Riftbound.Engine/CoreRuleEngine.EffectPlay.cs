@@ -138,6 +138,16 @@ public sealed partial class CoreRuleEngine
             ? b.PlaysSourceToBaseAsUnit || b.PlaysSourceToBaseAsEquipment
             : b.PlaysSourceToBaseAsUnit));
 
+    private static bool ValidPrivateHandSources(MatchState state, PendingEffectPlayState pending,
+        PlayerZones zones, CardBehaviorDefinition definition)
+    {
+        if (!pending.Optional || zones.Hand.Count == 0) return false;
+        var expected = zones.Hand.Where(id => state.CardObjects.TryGetValue(id, out var card)
+            && EffectPlaySourceMatches(card, definition)).ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration);
+        return expected.Count == pending.Sources.Count
+            && expected.All(pair => pending.Sources.GetValueOrDefault(pair.Key, -1) == pair.Value);
+    }
+
     internal static bool IsPubliclyRevealedDeckCard(MatchState state, string id)
     {
         if (state.DeckObservationView is { Public: true } view && view.Cards.TryGetValue(id, out var generation)
@@ -331,11 +341,17 @@ public sealed partial class CoreRuleEngine
     internal static readonly string[] EffectResourceActions =
         [CommandTypes.LegendAct, CommandTypes.ActivateAbility, CommandTypes.TapRune, CommandTypes.RecycleRune];
 
+    private const string WaitingForEffectPlay = "等待对手完成效果要求的再次打出";
+
+    private static bool HasNoEligibleHandPlay(PendingEffectPlayState play)
+        => play is { SourceZone: "HAND", RevealedHand: null, Sources.Count: 0 };
+
     internal static IReadOnlyDictionary<string, ActionPromptDto> BuildEffectPlayPrompts(MatchState state)
     {
         var p = state.PendingEffectPlay!;
         if (p.RevealedHand is { Choosing: true }) return BuildRevealedHandPlayPrompts(state, p);
-        if (SelectingEffectCard(p) && !CombinedHandPlay(p)) return EffectSelectionPrompts(state, p);
+        if (HasNoEligibleHandPlay(p) || SelectingEffectCard(p) && !CombinedHandPlay(p))
+            return EffectSelectionPrompts(state, p);
         var own = ActionPromptBuilder.Build(state, p.PlayerId, true,
             EffectPlayReason(p), p.IgnoreAllCosts ? [CommandTypes.PlayCard, CommandTypes.Surrender]
                 : [CommandTypes.PlayCard, .. EffectResourceActions, CommandTypes.Surrender]);
@@ -366,7 +382,7 @@ public sealed partial class CoreRuleEngine
                 0, 0, [], [], p.Optional ? "放弃此次再次打出" : "拒绝支付资源费用或无法完成此次打出，继续结算", p.Parent.SourceObjectId, p.Parent.EffectKind) };
             var decline = ActionPromptBuilder.Build(choiceState, p.PlayerId, true, "继续结算", [CommandTypes.ChooseCards],
                 includePlayReasons: false).Candidates!.Single();
-            decline = decline with { Label = p.Optional ? "放弃再次打出" : "继续结算", Enabled = true,
+            decline = decline with { Label = p.SourceZone == "HAND" ? "不打出" : p.Optional ? "放弃再次打出" : "继续结算", Enabled = true,
                 SelectionSteps = [], CommandTemplate = new(CommandTypes.ChooseCards, [
                     new("choiceId", "candidateMetadata", Required: true, MetadataKey: "choiceId"),
                     new("choiceWindow", "candidateMetadata", Required: true, MetadataKey: "choiceWindow"),
@@ -375,7 +391,7 @@ public sealed partial class CoreRuleEngine
                 Candidates = own.Candidates!.Concat([decline]).ToArray() };
         }
         return state.Seats.Keys.ToDictionary(id => id, id => id == p.PlayerId ? own
-            : ActionPromptBuilder.Build(state, id, false, "等待对手完成效果要求的再次打出" + (p.ViewedCardIds is { } shown && shown.Any(id => IsPubliclyRevealedDeckCard(state, id))
+            : ActionPromptBuilder.Build(state, id, false, WaitingForEffectPlay + (p.ViewedCardIds is { } shown && shown.Any(id => IsPubliclyRevealedDeckCard(state, id))
                 ? "；已公开展示：" + string.Join("、", shown.Select(id => DeckChoiceLabel(state, id))) : ""), ["WAIT", CommandTypes.Surrender]));
     }
 
@@ -521,13 +537,15 @@ public sealed partial class CoreRuleEngine
                     deferCompletion: deferCompletion, repeatDamageDestroyTargets: repeatDamageDestroyTargets);
             return resolved with { Events = events.Concat(resolved.Events).ToArray() };
         }
-        if (sources.Count == 0 && events.Count == 0)
+        // CN 108.7.c/e, 128.6: only the hand size is public. A filtered hand play can always be declined.
+        var fromHand = sourceZone == "HAND";
+        if (sources.Count == 0 && events.Count == 0 && !(fromHand && zones[actor].Hand.Count > 0))
             return ResolveStackItemEffect(state, parent with { EffectPlayCompleted = true },
                 deferCompletion: deferCompletion, repeatDamageDestroyTargets: repeatDamageDestroyTargets);
         var pending = new PendingEffectPlayState($"EFFECT-PLAY:{state.Tick + 1}:{parent.StackItemId}", actor, parent,
             sourceZone, sources.ToDictionary(id => id, id => cards[id].ObjectGeneration, StringComparer.Ordinal),
             behavior.EffectPlayIgnoreBaseMana, behavior.EffectPlayIgnoreBasePower, behavior.EffectPlayManaReduction,
-            behavior.EffectPlayDestination, behavior.EffectPlayOptional,
+            behavior.EffectPlayDestination, fromHand || behavior.EffectPlayOptional,
             IgnoreAllCosts: behavior.EffectPlayIgnoreAllCosts) {
                 OriginalLocation = originalLocation, OriginalBattlefield = originalBattlefield,
                 SourcePlayerId = sourcePlayer };
@@ -608,6 +626,8 @@ public sealed partial class CoreRuleEngine
             result = CapturePlayedArmamentAttachment(result, pending, play);
             return FinishEffectPlay(result.State, intent, pending, result.Events.Concat(RecastPlayedEvents(result.State, pending, play)).ToArray(), play.SourceObjectId);
         }
+        if (HasNoEligibleHandPlay(pending))
+            return RejectWithCorePrompts(state, "没有可打出的手牌，请选择不打出。", ErrorCodes.PhaseNotAllowed);
         if (pending.IgnoreAllCosts) return RejectWithCorePrompts(state, "忽略一切费用时直接完成出牌，无需产费。", ErrorCodes.PhaseNotAllowed);
         if (command is LegendActCommand legendResource
             && TryGetLegendAbility(legendResource.AbilityId, out var legendDefinition)

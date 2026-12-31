@@ -31,9 +31,9 @@ public sealed class AvaStandbyAttackPlayTests
         var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
         Assert.Equal(new[] { "STANDBY" }, pending.Sources.Keys);
         Assert.False(pending.IgnoreAllCosts);
-        Assert.False(pending.Optional);
+        Assert.True(pending.Optional);
         await Reject(game.State, "P2", new PlayCardCommand("STANDBY", card, []));
-        await Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+        await Reject(game.State, "P2", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
         await Reject(game.State, "P1", new PlayCardCommand("STANDBY", card, [], Destination: card == Cub ? "BASE" : "BATTLEFIELD:F"));
         var play = new PlayCardCommand("STANDBY", card, [], Destination: card == Cub ? "BATTLEFIELD:F" : "BASE");
         var quote = new CoreRuleEngine().PreviewPlayCard(game.State, "P1", PlayCostPreviewTests.Request(game.State, play));
@@ -96,7 +96,7 @@ public sealed class AvaStandbyAttackPlayTests
     [InlineData("non-keyword")]
     [InlineData("champion")]
     [InlineData("graveyard")]
-    public async Task AConfirmedAbilityWithNoEligibleHandCardFinishesWithoutAnInventedChoice(string source)
+    public async Task OnlyAnEmptyHandSkipsThePrivateChoiceAfterPayingBlue(string source)
     {
         var initial = Position(source == "non-keyword" ? "OGN·096/298" : Cub);
         if (source != "non-keyword")
@@ -111,6 +111,12 @@ public sealed class AvaStandbyAttackPlayTests
         }
         var game = new Driver(initial);
         await Attack(game); await Pay(game); await game.Top();
+        if (source == "non-keyword")
+        {
+            var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+            Assert.Empty(pending.Sources);
+            await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+        }
         Assert.Null(game.State.PendingEffectPlay);
         Assert.Empty(game.State.StackItems);
         Assert.Equal(0, game.State.RunePools["P1"].TotalPower);
@@ -189,7 +195,7 @@ public sealed class AvaStandbyAttackPlayTests
         var parent = p.Parent;
         var mutations = new[] {
             p with { IgnoreAllCosts = true }, p with { IgnoreBasePower = false }, p with { ManaReduction = 1 },
-            p with { Optional = true }, p with { SourceZone = "GRAVEYARD" }, p with { DestinationPolicy = "ANY" },
+            p with { Optional = false }, p with { SourceZone = "GRAVEYARD" }, p with { DestinationPolicy = "ANY" },
             p with { PlayerId = "P2" }, p with { Sources = new Dictionary<string, long>() },
             p with { Sources = new Dictionary<string, long> { ["STANDBY"] = p.Sources["STANDBY"] + 1 } },
             p with { Parent = parent with { TriggerCost = null } },
