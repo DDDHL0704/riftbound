@@ -14,10 +14,15 @@ export function useSecondsLeft(deadline: number | undefined) {
 
 /**
  * The time left until a moment the server named, in ember for the last `late` seconds, and `over` once it has passed.
- * `children` are words that go with the figures where the place alone does not say what they count.
+ * `children` are words that go with the figures where the place alone does not say what they count. `onEnd` is called
+ * once for each such moment, when it comes or was past already.
  */
-export function Countdown({ until, late = 120, over = null, children }: { until?: string | null; late?: number; over?: ReactNode; children?: ReactNode }) {
+export function Countdown({ until, late = 120, over = null, onEnd, children }: { until?: string | null; late?: number; over?: ReactNode; onEnd?: () => void; children?: ReactNode }) {
   const left = useSecondsLeft(until ? Date.parse(until) : undefined);
+  const ended = Boolean(until) && !left;
+  useEffect(() => {
+    if (ended) onEnd?.();
+  }, [ended, until]);
   if (!until || (!left && !over)) return null;
   const text = clockText(left * 1000);
   return (

@@ -2391,11 +2391,14 @@ export class GameClient {
     this.historyPages = null;
     if (ownedBy(SEATED_KEY, this.owner()) === old) keepFor(SEATED_KEY, this.owner(), null);
     for (const seat of this.asked) seat.withdrawn = true;
+    const table = this.state.tournamentMatch;
     this.set({
       phase: "lobby",
       roomId: "",
       session: null,
       ...EMPTY_ROOM,
+      // Whatever time to be back was read before is of an earlier absence.
+      tournamentMatch: table && sameRoom(table.roomId, old) ? { ...table, disconnectDeadline: null } : table,
       outgoing: old && this.state.outgoing?.rematch === old ? null : this.state.outgoing,
       invites: this.state.invites.filter((i) => !old || i.rematch?.roomId !== old),
     });
@@ -2403,8 +2406,11 @@ export class GameClient {
     // removing it from 未完成的对局 is refused (ADR 0008). The seat and its reconnect token are kept.
     const connection = this.connection;
     void connection?.invoke("LeaveRoom").then(() => {
+      if (connection !== this.connection || this.state.phase !== "lobby") return;
+      // Away from a tournament's table from now on, the player has only so long to be back.
+      void this.checkTournament();
       // Presence only carries status. A finished match may also have changed both players' tiers.
-      if (connection === this.connection && this.state.phase === "lobby") return this.refreshLobby();
+      return this.refreshLobby();
     }).catch(() => undefined);
   }
 

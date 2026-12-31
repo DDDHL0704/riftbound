@@ -742,6 +742,10 @@ export type TournamentMatchTarget = {
   arrivalDeadline?: string | null;
   /** To be ready by, from both players' arrival and again from the end of each game; the server leaves it standing through play. */
   preparationDeadline?: string | null;
+  /** This player has been there and is away now: back by then, or the match is lost (#1724). */
+  disconnectDeadline?: string | null;
+  /** A game of the match has begun; not said until the server has the room loaded. */
+  hasStarted?: boolean;
   /** This player has taken their seat there before: `getTournament` reads it off their pairing. */
   entered?: boolean;
 };

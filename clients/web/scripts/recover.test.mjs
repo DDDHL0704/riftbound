@@ -445,6 +445,37 @@ test("a tournament's table says whether this player has been there, and the time
   assert.deepEqual(table(), [true, "game 2"]);
 });
 
+test("gone from a tournament's table, the lobby knows at once by when to be back", async () => {
+  localStorage.setItem("riftbound.web.tournament", JSON.stringify({ [`ann@${SERVER}`]: "cup" }));
+  let backBy = null;
+  hub.answers.GetTournament = () => ({ tournament: { id: "cup", status: "Running" }, isRegistered: true, standings: [], pairings: [], myMatch: { tournamentId: "cup", round: 1, table: 1, attempt: 1, roomId: ROOM, ...(backBy ? { disconnectDeadline: backBy } : {}) } });
+  hub.answers.LeaveRoom = () => void (backBy = "first");
+  const client = await atTable(board("IN_PROGRESS"));
+  const time = () => client.state.tournamentMatch.disconnectDeadline;
+  client.leaveRoom();
+  await settle();
+  assert.deepEqual([hub.asked("LeaveRoom", "GetTournament"), time()], [["LeaveRoom", "GetTournament"], "first"]);
+  // Back and gone again: the time of the first absence is not shown for the second.
+  hub.answers.JoinTournamentMatch = () => seat(board("IN_PROGRESS"))(ROOM);
+  await client.joinTournamentMatch(client.state.tournamentMatch);
+  const left = later();
+  hub.answers.LeaveRoom = () => left;
+  client.leaveRoom();
+  assert.equal(time(), null);
+  backBy = "second";
+  left.done();
+  await settle();
+  assert.equal(time(), "second");
+  // Another room than the table's leaves it as it stands.
+  await client.joinRoom("RB-9");
+  const away = later();
+  hub.answers.LeaveRoom = () => away;
+  client.leaveRoom();
+  assert.equal(time(), "second");
+  away.done();
+  await settle();
+});
+
 test("a drop is told to the server once, when the seat is back, and the way in for the first time is not one", async (t) => {
   t.after(() => (delete document.hidden, delete navigator.onLine));
   const told = () => hub.calls.filter(([method]) => method === "ReportDisconnect").map(([, ...said]) => said);

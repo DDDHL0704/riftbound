@@ -36,24 +36,40 @@ export function stage(t: TournamentSummary) {
   return cancelled(t) ? "已取消" : "已结束";
 }
 
+const checkTable = () => void client.checkTournament();
+
 /**
- * The room this player is due in: who against, and the way in. The time to arrive counts only until they have been
- * there: after a drop or a look at another page they are simply let back. `onLost`: it cannot be opened any more.
+ * The room this player is due in: who against, the way in, and the one time that counts now. The time to arrive does
+ * until they have been there; away from the table since, they lose unless they are back in time, or ready in time where
+ * that comes first. Once it has run out the way in may be gone: `onEnd` asks the server again. `onLost`: the room cannot
+ * be opened any more.
  */
-export function TournamentCall({ target, disabled, className = "", onLost }: { target: TournamentMatchTarget; disabled?: boolean; className?: string; onLost?: () => void }) {
+export function TournamentCall({ target, disabled, className = "", onEnd = checkTable, onLost }: { target: TournamentMatchTarget; disabled?: boolean; className?: string; onEnd?: () => void; onLost?: () => void }) {
+  const { entered, arrivalDeadline, disconnectDeadline: backBy } = target;
+  // The server leaves it standing while a game is on.
+  const readyBy = target.hasStarted === false ? target.preparationDeadline : null;
+  const readyFirst = readyBy && !(backBy && Date.parse(backBy) <= Date.parse(readyBy));
   return (
     <div className={`tcall ${className}`}>
       <span className="tcall__round">第 {target.round} 轮</span>
       <span>
         对手 <b>{target.opponent ? <Name handle={target.opponent} /> : "—"}</b>
       </span>
-      {!target.entered && (
-        <Countdown until={target.arrivalDeadline} over="到场时间已过">
+      {!entered ? (
+        <Countdown until={arrivalDeadline} over="到场时间已过" onEnd={onEnd}>
           {" 内进房"}
+        </Countdown>
+      ) : readyFirst ? (
+        <Countdown until={readyBy} onEnd={onEnd}>
+          {" 内准备"}
+        </Countdown>
+      ) : (
+        <Countdown until={backBy} late={60} onEnd={onEnd}>
+          {" 内回房，否则判负"}
         </Countdown>
       )}
       <button className="btn btn--primary btn--small" disabled={disabled} onClick={() => void client.joinTournamentMatch(target).then((code) => code === "TOURNAMENT_RECOVERY_INCONSISTENT" && onLost?.())}>
-        {target.entered ? "回到对局" : "进入对局"}
+        {entered ? "回到对局" : "进入对局"}
       </button>
     </div>
   );
@@ -728,7 +744,7 @@ export function TournamentPage({ id, state, deck, onClose }: { id: string; state
         <section className={`library__body${open || swiss ? "" : " tpage__body--wide"}`}>
           <div className="tpage__main">
             {t.status === "Finished" && <Podium standings={detail.standings} me={me} />}
-            {detail.myMatch && <TournamentCall target={detail.myMatch} className="tcall--page" />}
+            {detail.myMatch && <TournamentCall target={detail.myMatch} className="tcall--page" onEnd={() => setTries((n) => n + 1)} />}
             {open && !detail.isRegistered && (
               <Entry t={t} lobbyDeck={deck} busy={busy} onEnter={(deckId) => void enter(deckId)}>
                 {start}
