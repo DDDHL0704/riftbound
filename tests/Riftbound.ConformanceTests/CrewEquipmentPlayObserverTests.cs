@@ -74,8 +74,8 @@ public sealed class CrewEquipmentPlayObserverTests
         Assert.True(game.State.CardObjects["UNIT"].IsExhausted);
         await Drain(game);
         Assert.False(game.State.CardObjects["UNIT"].IsExhausted);
-        // All accepted events, including order and payloads, on 5af63d0ed.
-        Assert.Equal("b5bf3ea657bca63763ff2feb4e9317b4129061d90d4bd207c5b2e2ffff692155", MatchStateHasher.HashValue(game.Events()));
+        // All accepted events, including order and payloads, on main 928d76883.
+        Assert.Equal("f0e2a43a577685cdca8a13bf5c56bd02ffeb9305914f8214b502b5deecb28bbd", MatchStateHasher.HashValue(game.Events()));
         await game.Replay();
     }
 
