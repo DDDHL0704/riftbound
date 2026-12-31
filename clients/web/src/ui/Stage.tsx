@@ -124,6 +124,8 @@ export function Stage({ meId }: { meId: string }) {
           const mine = p.playerId === meId;
           nextMarks.push(...taken(e));
           flash(byOid(p.battlefieldId), "stage-clash", 900);
+          // The layer has them run into each other (fx/battle).
+          if (fresh.some((b) => claim(b, meId).clashes.some((c) => c.field === p.battlefieldId))) continue;
           // Attackers lunge toward the rift: the player's from below, the opponent's from above.
           for (const id of (p.attackerObjectIds as string[] | undefined) ?? []) flash(byOid(id), "stage-lunge", 650, { "--lunge": mine ? "-16px" : "16px" });
           for (const id of (p.defenderObjectIds as string[] | undefined) ?? []) flash(byOid(id), "stage-brace", 650);

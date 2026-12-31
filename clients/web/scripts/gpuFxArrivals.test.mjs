@@ -169,3 +169,23 @@ test("the table has changed with what the server tells and with a command, not w
   assert.equal(changed({}), false);
   for (const next of [{ snapshot: {} }, { batches: [] }, { prompt: {} }, { pending: true }]) assert.equal(changed(next), true, Object.keys(next)[0]);
 });
+
+test("the player reaches for the cards, goes on dragging one or has to choose: what plays is told; pointing at a card is none of that", (t) => {
+  setMotionSpeed("off");
+  const heard = {}, listen = document.addEventListener;
+  t.after(() => (document.addEventListener = listen));
+  document.addEventListener = (type, hear) => (heard[type] = hear);
+  const props = { snapshot: {}, meId: "me", batches: [], prompt: {}, pending: false, quiet: false, game: "room:1" };
+  const fx = new GpuFx(props);
+  let told = [];
+  fx.kinds = [{ used: () => told.push("used"), asked: () => told.push("asked") }];
+  fx.componentDidMount();
+  const tells = (act) => ((told = []), act(), told);
+  assert.deepEqual(tells(() => heard.pointerdown({ buttons: 1 })), ["used"]);
+  // It was dragged already as the battle ended.
+  assert.deepEqual(tells(() => heard.pointermove({ buttons: 1 })), ["used"]);
+  assert.deepEqual(tells(() => heard.pointermove({ buttons: 0 })), []);
+  assert.deepEqual(tells(() => fx.componentDidUpdate(props, null, null)), []);
+  fx.props = { ...props, choosing: true };
+  assert.deepEqual(tells(() => fx.componentDidUpdate(props, null, null)), ["asked"]);
+});

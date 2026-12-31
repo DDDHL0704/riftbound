@@ -22,6 +22,8 @@ export const out = (t: number) => 1 - (1 - clamp(t)) ** 3;
 export const inOut = (t: number) => ((t = clamp(t)), t * t * (3 - 2 * t));
 /** Up from 0 to 1 between `a` and `b`. */
 export const ramp = (t: number, a: number, b: number) => inOut((t - a) / (b - a));
+/** From 0 to 1, as one jumps at something: it draws back a touch first. */
+export const leap = (t: number) => t * t * (2.4 * t - 1.4);
 export const rand = (a: number, b: number) => a + Math.random() * (b - a);
 export const times = (n: number, make: (i: number) => void) => {
   for (let i = 0; i < n; i++) make(i);
