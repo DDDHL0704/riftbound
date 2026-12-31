@@ -33,7 +33,11 @@ public sealed partial record MatchState
             [],
             null,
             [],
-            null) { RecycleShuffleVersion = MainDeckRecycleShuffleVersion.FisherYates };
+            null)
+        {
+            RecycleShuffleVersion = MainDeckRecycleShuffleVersion.FisherYates,
+            RuneRecycleIdentity = RuneRecycleIdentityVersion.AtResourceConfirmation
+        };
     }
 
     private static string InferStatus(IReadOnlyDictionary<string, string> seats)
