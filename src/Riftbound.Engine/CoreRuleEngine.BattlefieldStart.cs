@@ -32,7 +32,7 @@ public sealed partial class CoreRuleEngine
             var controller = source.ControllerId ?? state.TurnPlayerId;
             var context = new BattlefieldStartContext(source.CardNo!, id, damage, source.ObjectGeneration, draw, controller);
             if (!ValidBattlefieldStart(state, context, effect, controller, id)) continue;
-            var trigger = new TriggerQueueItemState($"start-{state.TurnNumber}-{state.Tick}-{id}",
+            var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("start", state.Tick, new { state.TurnNumber, id }),
                 controller, id, effect, "TURN_START_BEGAN") { BattlefieldStart = context };
             queue.Add(trigger);
             events.Add(BuildTriggerQueuedEvent(trigger));

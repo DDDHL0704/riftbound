@@ -273,6 +273,27 @@ public sealed class EmpoweredInsightTests
         await RideTheWindCurrentMovementTests.Replay(initial, driver);
     }
 
+    [Fact]
+    public async Task AReturnedHostsPrivateIdAlsoStaysOutOfTheCopiedInsightBinding()
+    {
+        var (game, initial) = await Capture(1, AttachedRuleTextTests.WithSpell(EmpowerTests.Position("VEN·047"), "P1", "OGN·104/298"));
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: game.State.TriggerQueue.Select(t => t.TriggerId).ToArray()));
+        await game.Act("P1", new PlayCardCommand("SPELL", "OGN·104/298", ["HOST"]));
+        await game.Top();
+        Assert.Contains("HOST", game.State.PlayerZones["P1"].Hand);
+        var copied = Assert.Single(game.State.StackItems, i => i.InsightContext?.Origin is not null);
+        Assert.Equal("HOST", copied.InsightContext!.Origin!.Unit.ObjectId);
+        foreach (var (viewer, snapshot) in ResolutionResult.BuildSnapshots(game.State)
+            .Append(new(ProjectionViewers.Spectator, ResolutionResult.BuildSpectatorSnapshot(game.State))))
+        {
+            var row = Assert.Single(snapshot.Stack.Cast<Dictionary<string, object?>>(), r => Equals(r["stackItemId"], copied.StackItemId));
+            var insight = Assert.IsType<InsightTriggerContext>(row["empoweredInsight"]);
+            Assert.Equal(viewer == "P1" ? "HOST" : "HIDDEN", insight.Origin!.Unit.ObjectId);
+        }
+        await ResolveKeeping(game, 2);
+        await RideTheWindCurrentMovementTests.Replay(initial, game);
+    }
+
     private static async Task ResolveKeeping(StandbyDefendObserverTests.Driver driver, int expected)
     {
         if (driver.State.TriggerQueue.Count > 0) await driver.Act("P1", new OrderTriggersCommand(OrderedTriggerIds:

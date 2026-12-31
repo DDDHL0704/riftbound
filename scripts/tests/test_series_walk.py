@@ -8,6 +8,24 @@ spec.loader.exec_module(walk)
 
 
 class SeriesWalkTests(unittest.TestCase):
+    def test_first_walk_allows_five_shards_even_if_it_is_already_listed(self):
+        walk.check_capacity(5, 10, [], [])
+        walk.check_capacity(5, 10, [10], [])
+
+    def test_second_walk_allows_four_shards_but_not_five(self):
+        walk.check_capacity(4, 10, [9, 10], [(1, 'a/pr')])
+        with self.assertRaisesRegex(SystemExit, '最多 4 个分片'):
+            walk.check_capacity(5, 10, [9], [])
+
+    def test_two_other_walks_block_even_one_shard(self):
+        with self.assertRaisesRegex(SystemExit, '已有 2 批'):
+            walk.check_capacity(1, 10, [8, 9, 10], [])
+
+    def test_l2_counts_distinct_pr_branches_across_running_and_queued_runs(self):
+        walk.check_capacity(5, 10, [], [(1, 'a/pr'), (1, 'a/pr')])
+        with self.assertRaisesRegex(SystemExit, '两个 PR.*L2'):
+            walk.check_capacity(4, 10, [10], [(1, 'a/pr'), (1, 'b/pr')])
+
     def test_ranges_are_contiguous_balanced_and_never_empty(self):
         for count in (1, 3, 40, 301):
             shards = walk.ranges(783, count, 5)

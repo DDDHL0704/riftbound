@@ -58,7 +58,7 @@ public sealed partial class CoreRuleEngine
     }
 
     internal static string DrawHandThresholdTriggerId(DrawHandThresholdContext c)
-        => $"draw-hand-threshold-{c.DrawId}-{c.Source.ObjectId}-{c.RuleTextInstanceId}";
+        => StackObjectRules.TriggerId("draw-hand-threshold", c.CapturedTick, new { c.DrawId, c.Source, c.RuleTextInstanceId });
 
     internal static bool ValidDrawHandThreshold(MatchState state, TriggerQueueItemState item)
         => ValidDrawHandThresholdContext(state, item.DrawHandThreshold, item.EffectKind, item.SourceObjectId,

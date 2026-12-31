@@ -19,7 +19,7 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
 
     private readonly HashSet<string> played = [], fields = [];
     public string Report(int seed, object? limited) => JsonSerializer.Serialize(new { seed, steps, games, legends, colors,
-        counts, failures, examples, limited, played, fields });
+        counts, failures, examples, limited, played, fields, seenCards, samples });
     public bool Passed => failures.Count == 0;
 
     // Enough to replay a failing prefix. Do not log hands, targets, orders or private IDs.
@@ -63,6 +63,7 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
             started.Clear();
             scored.Clear();
             inventory.Clear();
+            ResetKeywords();
             foreach (var (id, d) in after.PlayerDecklists)
             {
                 if (d.LegendCardNo.Length != 0) legends.Add(d.LegendCardNo);
@@ -139,7 +140,10 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
         Sequence();
         Windows(command, result);
         Numbers();
+        Costs();
+        Keywords();
         Combat(command, result);
+        BoardMight(result);
     }
 
     private readonly Dictionary<string, (string? Owner, string? Number)> inventory = [];

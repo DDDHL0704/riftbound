@@ -95,6 +95,20 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
     }
 
     [Fact]
+    public async Task BorrowedReturnPlayStillAsksWhenNoHiddenUnitIsSmaller()
+    {
+        var initial = RadUnitEffectTestFixture.Place(BorrowedReturnPlayPosition(), "PLAY", "P1", "GRAVEYARD");
+        var game = new Driver(initial);
+        await game.Act("P1", new ActivateAbilityCommand("HOST", TemplateId(initial, "免费打出战力更低"), ["TARGET"]));
+        await game.Top();
+        var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        Assert.Empty(pending.Sources);
+        await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+        Assert.Contains("TARGET", game.State.PlayerZones["P1"].Hand);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task BorrowedReturnPlaySkipsTheDependentPlayWhenAResponseReturnsItsTarget()
     {
         var initial = BorrowedReturnPlayPosition();

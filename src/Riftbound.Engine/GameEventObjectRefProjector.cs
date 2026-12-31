@@ -174,10 +174,6 @@ public static class GameEventObjectRefProjector
                 return true;
             }
 
-            var rawSource = ReadText(gameEvent.Payload.GetValueOrDefault("sourceObjectId"));
-            var hideFaceDownSource = rawSource is not null && Hide(rawSource)
-                && state.CardObjects.GetValueOrDefault(rawSource)?.IsFaceDown == true;
-
             var refs = gameEvent.ObjectRefs is { Count: > 0 }
                 ? EnrichEventObjectRefs(gameEvent.ObjectRefs, state, viewer, Hide)
                 : BuildEventObjectRefs(gameEvent.Payload, state, Hide);
@@ -196,11 +192,10 @@ public static class GameEventObjectRefProjector
                 && ReadText(payload.GetValueOrDefault("effectId")) is { } marker
                 && marker.IndexOf('|') != marker.LastIndexOf('|'))
                 payload = new Dictionary<string, object?>(payload) { ["effectId"] = CoreRuleEngine.PublicEffectText(marker) };
-            if (hideFaceDownSource && payload.ContainsKey("effectKind")
-                && ReadText(payload["effectKind"]) is not (CoreRuleEngine.TurnUnitPlayBoonEffect
-                    or CoreRuleEngine.DelayedDestructionEffect or CoreRuleEngine.DamageDestructionEffect
-                    or CoreRuleEngine.GraveyardPlayEffect))
-                payload = new Dictionary<string, object?>(payload) { ["effectKind"] = "HIDDEN" };
+            // 393：结算事件记录的是已公开链项的牌面。来源后来换区，只裁掉对象引用。
+            if (changed && gameEvent.Kind is ("STACK_ITEM_RESOLVED" or "STACK_ITEM_SUSPENDED" or "EFFECT_PLAY_REQUESTED")
+                && gameEvent.Payload.GetValueOrDefault("cardNo") is { } face && payload.GetValueOrDefault("cardNo") is null)
+                payload = new Dictionary<string, object?>(payload) { ["cardNo"] = face };
             if (gameEvent.Kind == "MANA_GAINED" && gameEvent.Payload.ContainsKey("deckRevealHash"))
                 payload = new Dictionary<string, object?>(payload) { ["sourceCardNo"] = gameEvent.Payload["sourceCardNo"] };
             if (gameEvent.Kind == "MULLIGAN_COMPLETED" && ReadText(payload.GetValueOrDefault("playerId")) != viewer)

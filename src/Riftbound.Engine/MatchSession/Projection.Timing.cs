@@ -662,50 +662,45 @@ public sealed partial record ResolutionResult
     internal static DamageDestructionContext PublicDamageDestruction(
         MatchState state, DamageDestructionContext context, string viewer)
     {
-        ObjectBinding Visible(ObjectBinding binding) => binding with
-            { ObjectId = VisiblePublicSkillSourceObjectIdForViewer(state, binding.ObjectId, viewer) };
-        var source = Visible(context.Source);
+        var source = PublicBinding(state, context.Source, viewer);
         return context with
         {
             Source = source,
-            CardNo = source.ObjectId == "HIDDEN" ? "HIDDEN" : context.CardNo,
             CreationStackId = source.ObjectId == "HIDDEN" ? "HIDDEN" : context.CreationStackId,
             InstanceId = source.ObjectId == "HIDDEN" ? "HIDDEN" : context.InstanceId,
-            Unit = context.Unit is { } unit ? Visible(unit) : null,
-            DamagedUnit = context.DamagedUnit is { } damaged ? Visible(damaged) : null
+            Unit = context.Unit is { } unit ? PublicBinding(state, unit, viewer) : null,
+            DamagedUnit = context.DamagedUnit is { } damaged ? PublicBinding(state, damaged, viewer) : null
         };
     }
 
     internal static GraveyardPlayContext PublicGraveyardPlay(
         MatchState state, GraveyardPlayContext context, string viewer)
     {
-        var source = VisiblePublicSkillSourceObjectIdForViewer(state, context.Source.ObjectId, viewer);
-        var destroyed = VisiblePublicSkillSourceObjectIdForViewer(state, context.Destroyed.ObjectId, viewer);
         var cause = context.Attribution;
-        var spell = VisiblePublicSkillSourceObjectIdForViewer(state, cause.Source.ObjectId, viewer);
+        var spell = PublicBinding(state, cause.Source, viewer);
         return context with
         {
-            Source = context.Source with { ObjectId = source },
-            CardNo = source == "HIDDEN" ? "HIDDEN" : context.CardNo,
-            Destroyed = context.Destroyed with { ObjectId = destroyed },
-            Attribution = spell == "HIDDEN" ? cause with { Source = cause.Source with { ObjectId = spell },
+            Source = PublicBinding(state, context.Source, viewer),
+            Destroyed = PublicDestroyedUnit(state, context.Destroyed, viewer),
+            Attribution = spell.ObjectId == "HIDDEN" ? cause with { Source = spell,
                 CardNo = "HIDDEN", InstanceId = "HIDDEN", CapturedSource = null } : cause
         };
     }
 
+    private static DestroyedUnitFact PublicDestroyedUnit(MatchState state, DestroyedUnitFact fact, string viewer)
+    {
+        var binding = PublicBinding(state, new(fact.ObjectId, fact.Generation), viewer);
+        return fact with { ObjectId = binding.ObjectId, Generation = binding.Generation };
+    }
+
     internal static DelayedDestructionContext PublicDelayedDestruction(
         MatchState state, DelayedDestructionContext context, string viewer)
-    {
-        var source = VisiblePublicSkillSourceObjectIdForViewer(state, context.Source.ObjectId, viewer);
-        var unit = VisiblePublicSkillSourceObjectIdForViewer(state, context.Unit.ObjectId, viewer);
-        return context with
+        => context with
         {
-            Source = context.Source with { ObjectId = source },
-            CardNo = source == "HIDDEN" ? "HIDDEN" : context.CardNo,
-            Unit = context.Unit with { ObjectId = unit },
-            Destroyed = context.Destroyed is { } fact ? fact with { ObjectId = unit } : null
+            Source = PublicBinding(state, context.Source, viewer),
+            Unit = PublicBinding(state, context.Unit, viewer),
+            Destroyed = context.Destroyed is { } fact ? PublicDestroyedUnit(state, fact, viewer) : null
         };
-    }
 
     internal static TurnUnitPlayBoonContext? PublicTurnUnitPlayBoonContext(
         MatchState state,
@@ -714,13 +709,12 @@ public sealed partial record ResolutionResult
     {
         if (context is null) return null;
 
-        var unitObjectId = VisiblePublicSkillSourceObjectIdForViewer(state, context.Unit.ObjectId, viewerPlayerId);
-        var sourceObjectId = VisiblePublicSkillSourceObjectIdForViewer(state, context.Grant.Source.ObjectId, viewerPlayerId);
-        var sourceIsHidden = sourceObjectId == "HIDDEN";
+        var unit = PublicBinding(state, context.Unit, viewerPlayerId);
+        var source = PublicBinding(state, context.Grant.Source, viewerPlayerId);
+        var sourceIsHidden = source.ObjectId == "HIDDEN";
         var grant = context.Grant with
         {
-            Source = context.Grant.Source with { ObjectId = sourceObjectId },
-            CardNo = sourceIsHidden ? "HIDDEN" : context.Grant.CardNo,
+            Source = source,
             StackItemId = sourceIsHidden ? "HIDDEN" : VisibleMetadataIdForViewer(state, context.Grant.StackItemId, viewerPlayerId) ?? context.Grant.StackItemId,
             Marker = context.Grant.UnitEventOrigin is not null ? "TURN_UNIT_PLAY_GRANT_HASH:" + MatchStateHasher.HashValue(context.Grant)
                 : sourceIsHidden ? "HIDDEN" : context.Grant.Marker,
@@ -729,8 +723,8 @@ public sealed partial record ResolutionResult
         return context with
         {
             Grant = grant,
-            Unit = context.Unit with { ObjectId = unitObjectId, Generation = unitObjectId == "HIDDEN" ? -1 : context.Unit.Generation },
-            UnitCardNo = unitObjectId == "HIDDEN" ? "HIDDEN" : context.UnitCardNo
+            Unit = unit,
+            UnitCardNo = unit.ObjectId == "HIDDEN" ? "HIDDEN" : context.UnitCardNo
         };
     }
 

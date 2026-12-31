@@ -265,7 +265,7 @@ public sealed class MatchViewingTests
             var frame = ResolutionResult.BuildViewingFrame(game.State, events, 1, game.State.Tick, selfPlayerId: player);
             var row = JsonSerializer.SerializeToElement(Assert.Single(frame.Snapshot!.Stack), Json);
             Assert.Equal("HIDDEN", row.GetProperty("sourceObjectId").GetString());
-            Assert.Null(row.GetProperty("cardNo").GetString());
+            Assert.Equal(Assert.Single(game.State.StackItems).CardNo, row.GetProperty("cardNo").GetString());
             Assert.DoesNotContain("SMITH", JsonSerializer.Serialize(frame, Json));
         }
     }

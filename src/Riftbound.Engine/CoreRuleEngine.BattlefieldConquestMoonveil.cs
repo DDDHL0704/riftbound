@@ -42,7 +42,7 @@ public sealed partial class CoreRuleEngine
                 BattlefieldTriggerSpecRules.IsBattlefieldConquerReadyEquipmentTrigger, out var spec)) return [];
         var context = new BattlefieldConquestReadyEquipmentContext(new(id, card.ObjectGeneration), card.CardNo!,
             controller, conquestSourceObjectId, tick);
-        return [new($"CONQUEST-READY-EQUIPMENT:{tick}:{id}", controller, id, spec.Kind, "BATTLEFIELD_CONQUERED")
+        return [new(StackObjectRules.TriggerId("CONQUEST-READY-EQUIPMENT", tick, id), controller, id, spec.Kind, "BATTLEFIELD_CONQUERED")
         { SourceCardNo = card.CardNo, EnqueuedAtTick = tick, BattlefieldConquestReadyEquipment = context }];
     }
 

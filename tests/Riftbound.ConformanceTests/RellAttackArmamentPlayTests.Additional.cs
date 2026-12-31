@@ -216,7 +216,9 @@ public sealed partial class RellAttackArmamentPlayTests
         var initial = RadGearTestPosition.Put(Position("SFD·059/221"), "FORGE", "SFD·213/221", "P1", "BATTLEFIELD", "FORGE");
         initial = RadUnitEffectTestFixture.Place(initial, "ALLY", "P1", "BATTLEFIELD", "FORGE");
         var game = new Driver(initial); await Attack(game); await game.Top();
-        Assert.Null(game.State.PendingEffectPlay);
+        var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        Assert.Empty(pending.Sources);
+        await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
         Assert.Contains("GEAR", game.State.PlayerZones["P1"].Hand);
         Assert.DoesNotContain(game.Events(), entry => entry.Event.Kind == "PLAYED_ARMAMENT_ATTACHMENT_CREATED");
         await game.ColdCheckpoint();
@@ -242,11 +244,10 @@ public sealed partial class RellAttackArmamentPlayTests
     }
 
     [Fact]
-    public async Task AnAlreadyAcceptedZeroCostPlayIsNotASecondOptionalConfirmation()
+    public async Task DecliningAHandSelectionIsSeparateFromRefusingAZeroCostPayment()
     {
         var game = new Driver(Position()); await Permission(game);
-        var pending = game.State.PendingEffectPlay!;
-        await RadGearTestPosition.Reject(game.State, "P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+        await RadGearTestPosition.Reject(game.State, "P1", new RefusePlayPaymentCommand("GEAR", Shield, []));
         await game.Act("P1", new PlayCardCommand("GEAR", Shield, [])); await game.Top();
         Assert.Equal("RELL", game.State.CardObjects["GEAR"].AttachedToObjectId);
         await game.ColdCheckpoint();

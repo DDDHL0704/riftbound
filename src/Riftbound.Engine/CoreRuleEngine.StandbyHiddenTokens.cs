@@ -20,7 +20,7 @@ public sealed partial class CoreRuleEngine
         var field = BattlefieldLocalRules.Battlefield(result.State, battlefield);
         if (!result.Accepted || result.State.Status != MatchStatuses.InProgress || StandbyHiddenTokenSpec(field?.CardNo) is null)
             return result;
-        var trigger = new TriggerQueueItemState($"standby-hidden-{result.State.Tick}-{battlefield}", player,
+        var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("standby-hidden", result.State.Tick, battlefield), player,
             field!.ObjectId, StandbyHiddenTokenEffect, "CARD_HIDDEN") {
             SourceCardNo = field.CardNo,
             StandbyObserver = new(field.CardNo!, new(field.ObjectId, field.ObjectGeneration), BattlefieldId: battlefield) };

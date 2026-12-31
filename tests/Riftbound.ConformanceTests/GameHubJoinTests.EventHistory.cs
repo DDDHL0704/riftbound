@@ -9,11 +9,13 @@ namespace Riftbound.ConformanceTests;
 public sealed partial class GameHubJoinTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task TranspositionMageKeepsHandEligibilityOutOfOpponentHistoryAndPassReceipt(bool foreignTarget)
+    [InlineData(false, 4)]
+    [InlineData(true, 4)]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    public async Task TranspositionMageKeepsHandEligibilityOutOfOpponentHistoryAndPassReceipt(bool foreignTarget, int power)
     {
-        var state = TranspositionMageActivatedAbilityTests.Position(targetOwnedByOpponent: foreignTarget, targetPower: 4);
+        var state = TranspositionMageActivatedAbilityTests.Position(targetOwnedByOpponent: foreignTarget, targetPower: power);
         var journal = new RecordingMatchJournal();
         var session = new MatchSession(state, new CoreRuleEngine(), journal);
         var ability = new ActivateAbilityCommand("MAGE", P4ActivatedAbilityCatalog.TranspositionMageAbilityId, ["TARGET"]);
@@ -29,11 +31,19 @@ public sealed partial class GameHubJoinTests
         var opponent = EventsFor(clients, "P2");
         var controller = EventsFor(clients, "P1");
         var entry = journal.Entries[^1];
-        var reason = Assert.Single(entry.Events, e => e.Kind == "ABILITY_NO_EFFECT");
-        Assert.Equal("NO_ELIGIBLE_HAND_UNIT", reason.Payload["reason"]);
-        Assert.Equal(reason.Description, Assert.Single(controller, e => e.Kind == reason.Kind).Description);
         Assert.Contains("TARGET", entry.AuthoritativeState.PlayerZones[foreignTarget ? "P2" : "P1"].Hand);
-        Assert.Null(entry.AuthoritativeState.PendingEffectPlay);
+        if (power == 0)
+        {
+            var reason = Assert.Single(entry.Events, e => e.Kind == "ABILITY_NO_EFFECT");
+            Assert.Equal("NO_ELIGIBLE_HAND_UNIT", reason.Payload["reason"]);
+            Assert.Equal(reason.Description, Assert.Single(controller, e => e.Kind == reason.Kind).Description);
+            Assert.Null(entry.AuthoritativeState.PendingEffectPlay);
+        }
+        else
+        {
+            Assert.Empty(Assert.IsType<PendingEffectPlayState>(entry.AuthoritativeState.PendingEffectPlay).Sources);
+            Assert.DoesNotContain(entry.Events, e => e.Kind == "ABILITY_NO_EFFECT");
+        }
         Assert.Null(entry.AuthoritativeState.PriorityPlayerId);
         Assert.Equal(opponent.Count, receipt.Followup!.EventCount);
         Assert.Equal(opponent.Select(e => e.Kind), receipt.Followup.EventKinds);
@@ -45,11 +55,11 @@ public sealed partial class GameHubJoinTests
         var stored = JsonSerializer.Deserialize<GameEvent[]>(JsonSerializer.Serialize(entry.Events))!;
         var spectator = MatchReplayRedactor.BuildSpectatorFrame(entry with { Events = stored });
         Assert.Equal(entry.CompletedEventSequence, spectator.EventSequence);
-        Assert.Contains(GameEventObjectRefProjector.ProjectEvents(stored, entry.AuthoritativeState, "P1"),
-            e => e.Description == reason.Description);
+        Assert.Equal(controller.Select(e => e.Description),
+            GameEventObjectRefProjector.ProjectEvents(stored, entry.AuthoritativeState, "P1").Select(e => e.Description));
         foreach (var visible in new[] { opponent, spectator.Events })
         {
-            Assert.Equal(entry.Events.Where(e => e != reason).Select(e => e.Kind), visible.Select(e => e.Kind));
+            Assert.Equal(entry.Events.Where(e => e.Kind != "ABILITY_NO_EFFECT").Select(e => e.Kind), visible.Select(e => e.Kind));
             Assert.Contains(visible, e => e.Kind == "UNIT_RETURNED_TO_HAND");
             Assert.DoesNotContain(visible, e => e.Description.Contains("符合战力限制", StringComparison.Ordinal));
             Assert.DoesNotContain("NO_ELIGIBLE_HAND_UNIT", JsonSerializer.Serialize(visible), StringComparison.Ordinal);

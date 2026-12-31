@@ -18,7 +18,7 @@ public sealed partial class CoreRuleEngine
         definition = new(parent.CardNo, "从手牌打出单位并无视基础法力费用", 0, parent.EffectKind, 0, 0,
             EffectPlaySourceZone: "HAND", EffectPlayIgnoreBaseMana: true,
             EffectPlayIgnoreBasePower: false, EffectPlayIgnoreAllCosts: false,
-            EffectPlayDestination: "BASE", EffectPlayOptional: false);
+            EffectPlayDestination: "BASE");
         return true;
     }
 
@@ -30,15 +30,12 @@ public sealed partial class CoreRuleEngine
             || parent.TriggerCost is not null || parent.EffectPlayCompleted || parent.TargetObjectIds.Count != 0
             || pending.PlayerId != parent.ControllerId || !state.PlayerZones.TryGetValue(pending.PlayerId, out var zones)
             || pending.SourceZone != "HAND" || !pending.IgnoreBaseMana || pending.IgnoreBasePower || pending.IgnoreAllCosts
-            || pending.ManaReduction != 0 || pending.Optional || pending.DestinationPolicy != "BASE"
+            || pending.ManaReduction != 0 || pending.DestinationPolicy != "BASE"
             || pending.SourcePlayerId is not null || pending.SourceOwners is not null
             || pending.SourceReplay is not null || pending.RevealedHand is not null
             || pending.OriginalLocation is not null || pending.OriginalBattlefield is not null
             || pending.MaximumUnitPower is not null || pending.ViewedCardIds is not null
             || !TryGetEffectPlayDefinition(parent, out var definition)) return false;
-        var expected = zones.Hand.Where(id => state.CardObjects.TryGetValue(id, out var card)
-            && EffectPlaySourceMatches(card, definition)).ToDictionary(id => id, id => state.CardObjects[id].ObjectGeneration);
-        return expected.Count > 0 && expected.Count == pending.Sources.Count
-            && expected.All(p => pending.Sources.GetValueOrDefault(p.Key, -1) == p.Value);
+        return ValidPrivateHandSources(state, pending, zones, definition);
     }
 }

@@ -58,7 +58,7 @@ public sealed partial class CoreRuleEngine
         var source = state.CardObjects[sourceId];
         var tokenFactories = targets.Where(id => TokenObjectRules.IsToken(state.CardObjects[id]))
             .ToDictionary(id => id, id => state.CardObjects[id].TokenFactoryCardNo ?? state.CardObjects[id].CardNo!, StringComparer.Ordinal);
-        var item = new StackItemState($"STACK-{state.Tick + 1}-{sourceId}-LEGEND-EQUIPMENT", player, sourceId,
+        var item = new StackItemState(StackObjectRules.ActivationId(state.Tick + 1, sourceId, "LEGEND-EQUIPMENT"), player, sourceId,
             ability.EffectKind, cardNo, targets, optionalCosts: optionalCosts, timingContext: StackTimingContextForNewStackItem(state)) {
             LegendEquipmentReady = new(ability.AbilityId, source.ObjectGeneration, source.IsEmpowered, spellshieldTax,
                 tokenFactories.Count == 0 ? null : tokenFactories),

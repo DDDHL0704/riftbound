@@ -49,9 +49,6 @@ public sealed partial class CoreRuleEngine
         return instances.SelectMany(context => repetitions.Select(repetition => context with { Repetition = repetition })).ToArray();
     }
 
-    internal static InsightTriggerContext? PublicInsightContext(InsightTriggerContext? context)
-        => context is null ? null : context with { Repetition = null };
-
     internal static string LastBreathInsightInstanceId(InsightTriggerContext context, string source)
         => context.Origin is { Equipment: not null } origin
             ? $"ATTACHED:{origin.Equipment.ObjectId}:{origin.Equipment.Generation}:{origin.Revision}"
@@ -121,7 +118,10 @@ public sealed partial class CoreRuleEngine
             && ValidInsightRuleTextSource(state, context, source);
 
     internal static bool ValidInsightTrigger(InsightTriggerContext context, string effect, string controller, string? cardNo = null)
-        => effect == InsightTriggerEffect && context.ControllerId == controller && context.SourceGeneration >= 0
+        => context.SourceGeneration >= 0 && ValidInsightFields(context, effect, controller, cardNo);
+
+    internal static bool ValidInsightFields(InsightTriggerContext context, string effect, string controller, string? cardNo = null)
+        => effect == InsightTriggerEffect && context.ControllerId == controller
             && (context.Repetition is null || context.Kind == "LAST_BREATH")
             && (context.Kind == "EXHAUSTED" ? context.SourceFaceRevision is >= 0 && context.SourceCapturedTick is > 0
                 : context.SourceFaceRevision is null && context.SourceCapturedTick is null && context.CeasedSource is null)
@@ -155,7 +155,7 @@ public sealed partial class CoreRuleEngine
     {
         if(!TryGetBattlefieldCardObject(zones,cards,battlefield,out var source,out var card)
             || ConquestLookSpec(card.CardNo) is not { } spec)return [];
-        return [new TriggerQueueItemState($"conquest-look-{tick}-{source}",player,source,InsightTriggerEffect,"BATTLEFIELD_CONQUERED") {
+        return [new TriggerQueueItemState(StackObjectRules.TriggerId("conquest-look", tick, source),player,source,InsightTriggerEffect,"BATTLEFIELD_CONQUERED") {
             InsightContext=new(card.CardNo!,player,spec.RevealCount!.Value,card.ObjectGeneration,"CONQUEST_LOOK",source) }];
     }
 

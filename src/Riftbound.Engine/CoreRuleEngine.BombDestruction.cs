@@ -119,7 +119,7 @@ public sealed partial class CoreRuleEngine
     }
 
     private static string BombDestructionTriggerId(BombDestructionOrigin origin)
-        => $"bomb-death-{origin.CapturedTick}-{origin.Bomb.ObjectId}-{origin.Bomb.Generation}{LastBreathOccurrenceSuffix(origin.Repetition)}";
+        => StackObjectRules.TriggerId("bomb-death", origin.CapturedTick, origin.Bomb) + LastBreathOccurrenceSuffix(origin.Repetition);
 
     internal static bool ValidBombDestructionTrigger(TriggerQueueItemState item)
         => item.FieldContext?.Kind != BombDestructionKind || item.FieldContext.BombDestruction is { } origin

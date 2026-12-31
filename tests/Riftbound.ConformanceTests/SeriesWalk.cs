@@ -467,7 +467,9 @@ public sealed partial class SeriesWalk(int seed)
     private async Task<GameCommand> Next(MatchState state, ActionPromptDto prompt)
     {
         var actions = prompt.EnabledActions();
-        if (state.PendingHandChoice is { } hand)
+        // A discard replacement suspends the original hand choice (CN 370, 371.2).
+        // Answer the current payment prompt before returning to hand selection.
+        if (actions.Contains(CommandTypes.ChooseHandCards) && state.PendingHandChoice is { } hand)
             return new ChooseHandCardsCommand(hand.ChoiceId, hand.ChoiceWindow,
                 hand.LegalObjectIds.OrderBy(_ => random.Next()).Take(hand.RequiredCount).ToArray());
         var moves = TokenRecoveryWalkTests.Moves(prompt).Where(m => m.Destination != "BASE").ToArray();

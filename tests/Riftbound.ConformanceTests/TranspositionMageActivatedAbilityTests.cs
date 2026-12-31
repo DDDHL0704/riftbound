@@ -98,6 +98,9 @@ public sealed class TranspositionMageActivatedAbilityTests
         var game = new ResponseContinuation(changed);
         await game.Top();
         Assert.Contains("TARGET", game.State.PlayerZones["P1"].Hand);
+        var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        Assert.Empty(pending.Sources);
+        await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
         Assert.Empty(game.State.StackItems);
         Assert.Null(game.State.PendingEffectPlay);
         await game.Replay();
@@ -323,18 +326,37 @@ public sealed class TranspositionMageActivatedAbilityTests
         await game.Replay();
     }
 
-    [Fact]
-    public async Task NoEligibleHandUnitStillReturnsTargetAndDoesNotOpenPlayChoice()
+    private static async Task DeclineEmptySelection(Driver game)
     {
-        var game = new Driver(Position(eligibleHandUnit: false));
+        var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        Assert.Empty(pending.Sources);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "ABILITY_NO_EFFECT");
+        await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+        Assert.Null(game.State.PendingEffectPlay);
+    }
+
+    [Fact]
+    public async Task NoEligibleHandUnitStillReturnsTargetAndWaitsForThePlayersDecision()
+    {
+        var game = new Driver(Position(targetPower: 4));
         await game.Act("P1", new ActivateAbilityCommand("MAGE", AbilityId, ["TARGET"]));
         await game.Top();
-        Assert.Null(game.State.PendingEffectPlay);
         Assert.Contains("TARGET", game.State.PlayerZones["P1"].Hand);
+        await DeclineEmptySelection(game);
         Assert.Empty(game.State.StackItems);
-        Assert.Contains(game.Events(), item => item.Event.Kind == "ABILITY_NO_EFFECT"
-            && Equals(item.Event.Payload["reason"], "NO_ELIGIBLE_HAND_UNIT"));
         await game.Replay();
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task NoHiddenCardsBeforeTheReturnNeedsNoChoiceForAnIneligibleTarget(bool foreign)
+    {
+        var state = RadUnitEffectTestFixture.Place(Position(targetOwnedByOpponent: foreign), "PLAY", "P1", "GRAVEYARD");
+        var game = new Driver(state);
+        await game.Act("P1", new ActivateAbilityCommand("MAGE", AbilityId, ["TARGET"]));
+        await game.Top();
+        Assert.Contains("TARGET", game.State.PlayerZones[foreign ? "P2" : "P1"].Hand);
+        Assert.Null(game.State.PendingEffectPlay);
+        await game.ColdCheckpoint();
     }
 
     [Fact]
@@ -368,10 +390,14 @@ public sealed class TranspositionMageActivatedAbilityTests
         await game.Act("P1", new ActivateAbilityCommand("MAGE", AbilityId, ["TARGET"]));
         await game.Top();
 
-        Assert.Null(game.State.PendingEffectPlay);
         Assert.Contains("TARGET", game.State.PlayerZones["P1"].Hand);
-        Assert.Contains(game.Events(), item => item.Event.Kind == "ABILITY_NO_EFFECT"
-            && Equals(item.Event.Payload["reason"], "NO_ELIGIBLE_HAND_UNIT"));
+        if (targetPower == 0)
+        {
+            Assert.Null(game.State.PendingEffectPlay);
+            Assert.Contains(game.Events(), item => item.Event.Kind == "ABILITY_NO_EFFECT"
+                && Equals(item.Event.Payload["reason"], "NO_ELIGIBLE_HAND_UNIT"));
+        }
+        else await DeclineEmptySelection(game);
         await game.Replay();
     }
 
@@ -399,7 +425,7 @@ public sealed class TranspositionMageActivatedAbilityTests
             Assert.Contains("TARGET", game.State.PlayerZones["P1"].Base);
             Assert.Equal(originalPower - 1, game.State.CardObjects["TARGET"].Power);
         }
-        else Assert.Null(game.State.PendingEffectPlay);
+        else await DeclineEmptySelection(game);
         await game.Replay();
     }
 

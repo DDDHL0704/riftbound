@@ -94,35 +94,31 @@ public sealed partial record ResolutionResult
 
     internal static IReadOnlyList<IReadOnlyDictionary<string, object?>> OrderTriggerViews(
         MatchState state,
-        string viewerPlayerId)
+        string viewerPlayerId,
+        List<ActionPromptChoiceDto>? choices = null)
     {
         var groups = CoreRuleEngine.TriggerOrderGroups(state);
         return state.TriggerQueue
-            .Select(trigger => (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>
+            .Select(trigger =>
             {
-                ["triggerId"] = trigger.TriggerId,
-                ["orderGroup"] = Array.FindIndex(groups, group => group.Contains(trigger.TriggerId)),
-                ["sourceObjectId"] = OrderTriggerSourceObjectIdForViewer(state, trigger, viewerPlayerId),
-                ["sourceVisibility"] = OrderTriggerSourceObjectIdForViewer(state, trigger, viewerPlayerId) == "HIDDEN" ? "HIDDEN" : "VISIBLE",
-                ["controllerId"] = trigger.ControllerId,
-                ["effectKind"] = OrderTriggerEffectKindForViewer(state, trigger, viewerPlayerId),
-                ["triggeredByEventKind"] = trigger.TriggeredByEventKind,
-                ["summary"] = OrderTriggerSummary(state, trigger, viewerPlayerId),
-                ["visibleText"] = OrderTriggerVisibleText(state, trigger, viewerPlayerId)
+                var source = SkillSourceForViewer(state, trigger.SourceObjectId, viewerPlayerId);
+                var summary = OrderTriggerSummary(state, trigger, viewerPlayerId, source);
+                var text = OrderTriggerVisibleText(state, trigger, viewerPlayerId, source);
+                choices?.Add(new(trigger.TriggerId, summary, text,
+                    TargetSelectionSubjectObjects(state, trigger.UnitEvent, viewerPlayerId)));
+                return (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>
+                {
+                    ["triggerId"] = trigger.TriggerId,
+                    ["orderGroup"] = Array.FindIndex(groups, group => group.Contains(trigger.TriggerId)),
+                    ["sourceObjectId"] = source.ObjectId,
+                    ["sourceVisibility"] = source.Visibility,
+                    ["controllerId"] = trigger.ControllerId,
+                    ["effectKind"] = trigger.EffectKind,
+                    ["triggeredByEventKind"] = trigger.TriggeredByEventKind,
+                    ["summary"] = summary,
+                    ["visibleText"] = text
+                };
             })
-            .ToArray();
-    }
-
-    internal static IReadOnlyList<ActionPromptChoiceDto> OrderTriggerChoices(
-        MatchState state,
-        string viewerPlayerId)
-    {
-        return state.TriggerQueue
-            .Select(trigger => new ActionPromptChoiceDto(
-                trigger.TriggerId,
-                OrderTriggerSummary(state, trigger, viewerPlayerId),
-                OrderTriggerVisibleText(state, trigger, viewerPlayerId),
-                TargetSelectionSubjectObjects(state, trigger.UnitEvent, viewerPlayerId)))
             .ToArray();
     }
 

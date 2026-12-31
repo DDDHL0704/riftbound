@@ -9,7 +9,7 @@ public sealed partial class CoreRuleEngine
         string player, string field, long tick) => zones[player].LegendZone
         .Where(id => cards.TryGetValue(id, out var c) && c.ControllerId == player && !c.IsFaceDown
             && LegendCardHasIdentity(c.CardNo, LeblancLegendIdentityId))
-        .Select(id => new TriggerQueueItemState($"conquest-image-{tick}-{field}-{id}", player, id,
+        .Select(id => new TriggerQueueItemState(StackObjectRules.TriggerId("conquest-image", tick, new { field, id }), player, id,
             "HOLD_LEBLANC_DISCARD", "BATTLEFIELD_CONQUERED") {
             HeldContext = new(cards[id].CardNo!, field, "LEBLANC_DISCARD", 1, cards[id].ObjectGeneration) });
 
