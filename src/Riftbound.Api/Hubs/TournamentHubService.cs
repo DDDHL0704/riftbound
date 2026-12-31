@@ -59,7 +59,7 @@ public sealed class TournamentHubService(
     public async Task<TournamentState> WithdrawAsync(Guid id, string handle, Func<bool> authenticated, CancellationToken cancellationToken)
     {
         TournamentState updated;
-        ResolutionResult? verdict = null;
+        var verdicts = new List<ResolutionResult>();
         while (true)
         {
             var before = await FindAsync(id, cancellationToken);
@@ -79,7 +79,14 @@ public sealed class TournamentHubService(
                 {
                     var match = await OpenAsync(current, room, cancellationToken);
                     if (match.IsUnfinished)
-                        verdict = await AdjudicateAsync(match, handle, TournamentResultReason.Withdrawal, false, cancellationToken);
+                    {
+                        // A withdrawal can arrive after the deadline but before the next sweep.
+                        // Settle that table first, then apply the drop to any remaining rounds.
+                        var progress = match.TournamentProgress();
+                        var (loser, reason, both) = DeadlineDecision(WithDisconnectDeadlines(room, progress), progress)
+                            ?? (handle, TournamentResultReason.Withdrawal, false);
+                        verdicts.Add(await AdjudicateAsync(match, loser, reason, both, cancellationToken));
+                    }
                     updated = await SettleAsync(current, pairing, room, match, cancellationToken);
                     // A previously completed table keeps its result. If the next round
                     // has already paired this entrant, acquire that table's accounts first.
@@ -99,7 +106,7 @@ public sealed class TournamentHubService(
 
         await using var sends = new ClientSends(logger);
         await ReleaseWaitingPlayersAsync(updated, sends);
-        if (verdict is not null) await PublishVerdictAsync(verdict);
+        foreach (var verdict in verdicts) await PublishVerdictAsync(verdict);
         await PublishUpdatedAsync(updated);
         await UpdateTablesAsync(id, cancellationToken);
         return await FindAsync(id, cancellationToken);

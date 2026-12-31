@@ -209,6 +209,33 @@ public sealed partial class GameHubJoinTests
     }
 
     [Theory]
+    [InlineData(119, TournamentResultReason.Withdrawal)]
+    [InlineData(120, TournamentResultReason.Disconnect)]
+    public async Task WithdrawalBeforeNextSweepHonoursOpponentDisconnectDeadline(int seconds, TournamentResultReason reason)
+    {
+        var run = await CreateTournamentRoom(false, new TournamentRoomJournal());
+        var results = new InMemoryMatchResultStore();
+        var tournament = new TournamentHubRun(run, run.Registry, results);
+        await tournament.Service.SweepAsync(default);
+        var hubs = await JoinTournamentPlayers(run, tournament);
+        var leaving = run.Session.Players[0];
+        var absent = run.Session.Players[1];
+        await hubs[absent].OnDisconnectedAsync(null);
+        tournament.Clock.Advance(TimeSpan.FromSeconds(seconds));
+
+        Assert.NotNull(await hubs[leaving].WithdrawTournament(run.TournamentId));
+        await tournament.Service.SweepAsync(default);
+        var state = (await run.Store.FindAsync(run.TournamentId, default))!;
+        var decision = Assert.Single(state.Results, result => result.PairingId == run.PairingId).Decision;
+        var winner = reason == TournamentResultReason.Disconnect ? leaving : absent;
+        Assert.Equal(reason, decision.Reason);
+        Assert.Equal(state.Entries.Single(entry => entry.Handle == winner).Id, decision.WinnerEntryId);
+        Assert.Equal(winner, (await results.GetMatchResultAsync(run.Session.RoomId, default))!.WinnerPlayerId);
+        Assert.NotNull(state.Entries.Single(entry => entry.Handle == leaving).WithdrawnAt);
+        Assert.Null(state.Entries.Single(entry => entry.Handle == absent).WithdrawnAt);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task TournamentNoShowSettlesRoundAndSkipsRankedQualification(bool bestOfThree)
