@@ -137,7 +137,7 @@ public sealed class BeginningRuneConditionTests
         }
         Restore(state);
         var resolved = await Top(state);
-        Assert.DoesNotContain("SOURCE", JsonSerializer.Serialize(resolved.Events));
+        PrivateObjectIdAudit.AssertPrivateEvents(resolved.State, resolved.Events, "SOURCE");
         var replay = MatchReplayRedactor.BuildSpectatorFrame(state.RoomId, resolved.State.Tick, 0, resolved.Events, resolved.State);
         Assert.DoesNotContain("SOURCE", JsonSerializer.Serialize(replay.Events));
     }

@@ -169,8 +169,7 @@ public sealed class TwistedFateRuneRevealTests
             Assert.Equal(rune == "OGN·214/298", game.State.CardObjects["BASE_ENEMY"].UntilEndOfTurnEffects.Contains("STUNNED"));
             Assert.Equal(hand + (rune == "OGN·089/298" ? 1 : 0), game.State.PlayerZones["P1"].Hand.Count);
         }
-        Assert.DoesNotContain(game.Events().Skip(departure), e => e.Event.Kind == "STACK_ITEM_RESOLVED"
-            && Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "UNIT"));
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(departure), "UNIT");
         await game.Replay();
     }
 

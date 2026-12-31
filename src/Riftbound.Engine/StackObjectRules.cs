@@ -35,7 +35,7 @@ internal static class StackObjectRules
     internal static long? ActivationTick(StackItemState item)
         => ActivationTick(item.StackItemId);
 
-    private static long? ActivationTick(string id)
+    internal static long? ActivationTick(string id)
     {
         const string prefix = "STACK-";
         if (!id.StartsWith(prefix, StringComparison.Ordinal)) return null;

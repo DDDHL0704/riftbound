@@ -44,8 +44,10 @@ public static class PrivateObjectIdAudit
 
     // 日志保留完整来源。检查实际下发的事件，不能把权威日志当作对手收到的内容。
     internal static void AssertPrivateEvents(MatchState state, IEnumerable<RecoveredEvent> entries, string id)
+        => AssertPrivateEvents(state, entries.Select(e => e.Event).ToArray(), id);
+
+    internal static void AssertPrivateEvents(MatchState state, IReadOnlyList<GameEvent> events, string id)
     {
-        var events = entries.Select(e => e.Event).ToArray();
         foreach (var viewer in state.Seats.Keys.Append(ProjectionViewers.Spectator))
         {
             if (viewer != ProjectionViewers.Spectator && state.PlayerZones[viewer].Hand.Contains(id)) continue;

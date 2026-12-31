@@ -95,8 +95,7 @@ public sealed class HeldEquipmentTokenTests
         var offset = game.Events().Length;
         await game.Top(); Assert.Equal(3, Bombs(game.State).Length);
         Assert.All(Bombs(game.State), id => Assert.DoesNotContain("HOST", id));
-        foreach (var entry in game.Events().Skip(offset))
-            Assert.False(entry.Event.Payload.TryGetValue("sourceObjectId", out var source) && Equals(source, "HOST"));
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(offset), "HOST");
         await game.Replay();
     }
 

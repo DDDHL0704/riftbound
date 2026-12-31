@@ -64,7 +64,7 @@ public sealed class ArmamentHoldScoreTests
         await game.Act("P1", new PlayCardCommand("RETURN", no, host ? ["HOST"] : ["HOST", "TRINITY0"])); await game.Top();
         Assert.Null(game.State.CardObjects["TRINITY0"].AttachedToObjectId);
         var start = game.Events().Length; await game.Top(); Assert.Equal(2, game.State.PlayerScores["P1"]);
-        if (host) Assert.DoesNotContain(game.Events().Skip(start), e => Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "HOST"));
+        if (host) PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(start), "HOST");
         await game.Replay();
     }
 

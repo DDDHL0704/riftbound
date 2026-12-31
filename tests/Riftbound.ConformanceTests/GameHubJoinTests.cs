@@ -8786,11 +8786,12 @@ public sealed partial class GameHubJoinTests
         Assert.Contains(battleEvents, gameEvent =>
             string.Equals(gameEvent.Kind, "BATTLEFIELD_TRIGGER_RESOLVED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["trigger"] as string, "BATTLEFIELD_CONQUERED_RECYCLE_RUNE", StringComparison.Ordinal)
-            && string.Equals(gameEvent.Payload["targetObjectId"] as string, "P1-BATTLEFIELD-RECYCLE-RUNE-001", StringComparison.Ordinal));
+            && string.Equals(gameEvent.Payload["targetObjectId"] as string, "HIDDEN", StringComparison.Ordinal));
         var recycleEvent = Assert.Single(battleEvents, gameEvent =>
             string.Equals(gameEvent.Kind, "CARDS_RECYCLED", StringComparison.Ordinal)
             && string.Equals(gameEvent.Payload["sourceObjectId"] as string, "P1-BATTLEFIELD-THUNDER-RUNE", StringComparison.Ordinal));
-        Assert.Equal(["P1-BATTLEFIELD-RECYCLE-RUNE-001"], Assert.IsAssignableFrom<IReadOnlyList<string>>(recycleEvent.Payload["cardIds"]));
+        Assert.Equal(["HIDDEN"], Assert.IsAssignableFrom<IReadOnlyList<string>>(recycleEvent.Payload["cardIds"]));
+        Assert.DoesNotContain("P1-BATTLEFIELD-RECYCLE-RUNE-001", JsonSerializer.Serialize(battleEvents));
 
         var battleSnapshot = SnapshotFor(completed.Clients, "P1");
         var p1 = Assert.IsType<Dictionary<string, object?>>(battleSnapshot.Players["P1"]);
