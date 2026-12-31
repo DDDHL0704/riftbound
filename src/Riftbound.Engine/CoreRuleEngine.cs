@@ -21549,7 +21549,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
         else if (behavior.DiscardsAllPlayersHandsThenDraws)
         {
-            var players = SeatPlayerIds(state);
+            // CN 303.2.a: the same turn order applies to both instructions, including any burnout during the draws.
+            var players = ControllerAndOtherPlayerIds(state, state.TurnPlayerId);
             var discards = ResolveHandDiscards(state, playerZones, cardObjects, runePools,
                 players.Select(player => (player, playerZones[player].Hand)), events);
             foreach (var discardPlayerId in players)
@@ -21586,7 +21587,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             }
 
             var perPlayerDrawCount = ResolveDrawCount(state, playerZones, cardObjects, stackItem.ControllerId, behavior, resolvedObjectLocations);
-            foreach (var drawPlayerId in SeatPlayerIds(state))
+            foreach (var drawPlayerId in players)
             {
                 var drawApplication = ApplyDrawToPlayer(
                     state,
