@@ -303,20 +303,24 @@ async function inLobby() {
 }
 
 test("going back to an unfinished game can be called off, and its seat does not turn up later", async () => {
-  // A room where the player waits alone is not left: that would close it, under another page of the account too.
-  for (const [alone, leaves] of [[false, ["LeaveRoom"]], [true, []]]) {
-    const client = await inLobby();
-    const seated = later();
-    hub.answers.JoinRoom = (roomId) => seated.then(() => seat(board("IN_PROGRESS"))(roomId));
-    const entry = client.enterUnfinished(ROOM, false, alone);
-    assert.equal(client.state.entering.roomId, ROOM);
-    await settle();
-    client.cancelEntry();
-    assert.deepEqual([client.state.entering, hub.asked("LeaveRoom")], [null, leaves]);
-    seated.done();
-    await entry;
-    assert.deepEqual([client.state.phase, client.state.roomId, client.state.toast], ["lobby", "", null]);
-  }
+  const client = await inLobby();
+  const seated = later();
+  hub.answers.JoinRoom = (roomId) => seated.then(() => seat(board("IN_PROGRESS"))(roomId));
+  hub.answers.JoinSpectator = () => seated.then(() => ({ data: { roomId: "RB-9", watchId: "w1", seq: 1, reset: true, frame: { snapshot: board("IN_PROGRESS"), events: [] } } }));
+  const entry = client.enterUnfinished(ROOM, false);
+  assert.equal(client.state.entering.roomId, ROOM);
+  await settle();
+  client.cancelEntry();
+  assert.equal(client.state.entering, null);
+  // LeaveRoom would close a room where the player waits alone, under another page of the account too. The connection is
+  // out of the room before anything asked for next, so a match can be watched at once.
+  void client.watchRoom("RB-9");
+  await settle();
+  assert.deepEqual(hub.asked("JoinRoom", "LeaveRoom", "LeaveRoomConnection", "JoinSpectator"), ["JoinRoom", "LeaveRoomConnection", "JoinSpectator"]);
+  seated.done();
+  await entry;
+  await settle();
+  assert.deepEqual([client.state.phase, client.state.roomId, client.state.toast, client.state.watching?.watch.watchId], ["lobby", "", null, "w1"]);
   // Called off while the new room is still being made: its seat is not asked for.
   for (const act of [(c) => c.cancelEntry(), (c) => void c.createRoom()]) {
     const client = await inLobby();
