@@ -130,17 +130,21 @@ public sealed partial class FullGameEndToEndTests
 
         public string Battlefield(string owner, string cardNo) => BattlefieldObjectIdForCardNo(State, owner, cardNo);
 
+        // Same first player and battlefield slots as seed 7. The first three
+        // p1MainCards are drawn at positions 4, 5 and 10 instead of 17, 32 and 35.
+        internal const long EarlyDrawSeed = 24635;
+
         public static async Task<BattlefieldOpening> Start(string room, string p1Field, string p2Field,
             string firstPlayer = "P1", (string Legend, string Champion)? p1Roles = null,
             IReadOnlyList<string>? p1MainCards = null, IReadOnlyList<string>? p2MainCards = null,
             OfficialCardCatalog? catalog = null, (string Legend, string Champion)? p2Roles = null,
-            string p2Id = "P2")
+            string p2Id = "P2", long? seed = null)
         {
             catalog ??= await OfficialCardCatalog.LoadDefaultAsync();
             var deck = BuildLowCurveOfficialDeck(catalog);
             // These seeds assign opposite first players and select the same deck slots.
             var game = new BattlefieldOpening(MatchReplayInitialStateBuilder.FromSeats(room,
-                new Dictionary<string, string> { ["P1"] = "P1", [p2Id] = "P2" }) with { Seed = firstPlayer == "P1" ? 7 : 20 });
+                new Dictionary<string, string> { ["P1"] = "P1", [p2Id] = "P2" }) with { Seed = seed ?? (firstPlayer == "P1" ? 7 : 20) });
             string[] reserves = ["OGN·296/298", "OGN·297/298", "OGN·276/298"];
             var (legend, champion) = p1Roles ?? (JhinLegendCardNo, JhinChampionCardNo);
             var p1Deck = (p1Roles is not null || p1MainCards is not null

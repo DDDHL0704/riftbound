@@ -26,7 +26,9 @@ public sealed class GlascBartenderOpeningTests
         var game = await BattlefieldOpening.Start($"glasc-opening-{destination ?? "decline"}", OwnField, OtherField,
             p1Roles: ("UNL-203/219", "UNL-116/219"),
             p1MainCards: [EligibleUnit, EligibleUnit, EligibleUnit, TooMuchPower, TooMuchPower, TooMuchPower,
-                Bartender, Bartender, Bartender, DestroySpell, DestroySpell, DestroySpell]);
+                Bartender, Bartender, Bartender, DestroySpell, DestroySpell, DestroySpell],
+            // Same fields and first player, with all three destruction spells by draw nine.
+            seed: 358010);
         var field = game.Battlefield("P1", OwnField);
         var other = game.Battlefield("P2", OtherField);
         var anchor = await game.PlayUnitToBase();
