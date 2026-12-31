@@ -17,6 +17,30 @@ internal sealed partial class RuleAudit
         state.PlayerZones.Values.SelectMany(z => z.Battlefields)
             .Where(id => state.CardObjects[id].Tags.Contains("CARD_TYPE:BATTLEFIELD"));
 
+    // Evaluate the field at channel, after start and hold triggers. CN 719.1
+    // adds each attached copy separately, even when the host now has another face.
+    private int ChannelCount(string player)
+    {
+        var count = expectedRunes;
+        var field = after.PlayerZones.Values.SelectMany(z => z.Base.Concat(z.Battlefields))
+            .Select(id => after.CardObjects[id]).ToArray();
+        foreach (var unit in field.Where(Unit))
+        {
+            var face = unit.AttachmentUnitCopies?.Effects.LastOrDefault()?.Traits.CardNo
+                ?? unit.CardNo ?? unit.TokenFactoryCardNo;
+            var texts = field.Where(c => !c.IsFaceDown && c.AttachedToObjectId == unit.ObjectId
+                    && c.AttachedRuleText?.Unit.Generation == unit.ObjectGeneration)
+                .Select(c => c.AttachedRuleText!.CardNo).Prepend(face);
+            foreach (var text in texts)
+            {
+                // The battlefield cap applies to both players, including replacement extras.
+                if (text == "VEN·036" && after.ObjectLocations[unit.ObjectId].Zone == "BATTLEFIELD") return 1;
+                if (text == "RAD·092/167" && unit.ControllerId == player) count++;
+            }
+        }
+        return count;
+    }
+
     // CN 315-317, 487.7, 488.7. A trigger may interrupt a phase across commands.
     private void Sequence()
     {
@@ -51,8 +75,9 @@ internal sealed partial class RuleAudit
                     // A start trigger can channel from the same deck before 315.3.b.
                     if (p == turn && !main && !e.Payload.ContainsKey("sourceObjectId"))
                     {
-                        Check("channel", !called && !drew && Number(e,"count") == Math.Min(expectedRunes, remaining[p]),
-                            $"{Number(e,"count")}/{expectedRunes}/{remaining[p]}");
+                        var expected = ChannelCount(p);
+                        Check("channel", !called && !drew && Number(e,"count") == Math.Min(expected, remaining[p]),
+                            $"{Number(e,"count")}/{expected}/{remaining[p]}");
                         called = true;
                     }
                     remaining[p] -= Number(e,"count");
@@ -239,8 +264,8 @@ internal sealed partial class RuleAudit
                     // This event removes one item but intentionally omits its private ID.
                     unconfirmed++;
                     break;
-                case "STACK_ITEM_COUNTERED":
-                    chain.Remove(Text(e,"targetStackItemId")!);
+                case "STACK_ITEM_COUNTERED" when item != null:
+                    chain.Remove(item);
                     break;
                 case "BATTLE_ROLES_ESTABLISHED" or "SPELL_DUEL_STARTED" or "BATTLE_DECLARED" or "BATTLEFIELD_CONTROL_LOST":
                     if (e.Kind == "SPELL_DUEL_STARTED") duel = Text(e,"battlefieldObjectId");

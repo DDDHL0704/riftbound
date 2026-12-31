@@ -70,16 +70,22 @@ public sealed class OfficialHoldSequenceTests
     }
 
     [Theory]
-    [InlineData("OTHER", "P1")]
-    [InlineData("F", "P2")]
-    public async Task BlueAtAnotherLocationOrControlledByOpponentCannotAmplifyOwnHold(string field, string owner)
+    [InlineData("P1", 2)]
+    [InlineData("P2", 0)]
+    public async Task BlueAtAnotherLocationOrControlledByOpponentCannotAmplifyOwnHold(string owner, int ownPower)
     {
-        var start = await Start(AddUnit(State("OGN·280/298"), "BLUE", "UNL-087/219", field, owner));
-        Assert.Single(start.State.StackItems);
-        Assert.Empty(start.State.DelayedResourceGains);
+        // CN 323.7–12: opposing units cannot still be contesting F at Hold.
+        // Blue doubles its own delayed gain only when P1 also holds OTHER.
+        var state = AddUnit(State("OGN·280/298"), "GUARD", "OGN·219/298", "F", "P1");
+        state = CommonTriggerTimingTests.Change(state, "OTHER", card => card with { ControllerId = owner });
+        var start = await Start(AddUnit(state, "BLUE", "UNL-087/219", "OTHER", owner));
+        Assert.Equal("F", Assert.Single(start.State.StackItems).SourceObjectId);
+        Assert.Equal(ownPower, start.State.DelayedResourceGains.Count);
+        Assert.All(start.State.DelayedResourceGains, gain =>
+            Assert.Equal(("P1", "OTHER", "BLUE"), (gain.ControllerId, gain.BattlefieldObjectId, gain.SourceObjectId)));
         var result = await Drain(start.State);
         Assert.Equal(2, result.State.PlayerZones["P1"].Hand.Count);
-        Assert.Equal(0, result.State.RunePools["P1"].Power);
+        Assert.Equal(ownPower, result.State.RunePools["P1"].Power);
     }
 
     [Theory]
@@ -234,6 +240,7 @@ public sealed class OfficialHoldSequenceTests
     public async Task BoonChoiceCannotTargetUnrelatedBattlefield()
     {
         var state = AddUnit(AddUnit(State("OGN·283/298"), "HERE", "SFD·125/221", "F", "P1"), "ELSEWHERE", "SFD·125/221", "OTHER", "P1");
+        state = CommonTriggerTimingTests.Change(state, "OTHER", field => field with { ControllerId = "P1" });
         var response = await Start(state);
         var choice = response.State.PendingCardChoice!;
         Assert.Equal(new[] { "HERE" }, choice.LegalObjectIds);

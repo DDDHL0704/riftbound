@@ -732,14 +732,7 @@ public sealed partial class ConformanceFixtureRunnerTests
         var playerZones = baseState.PlayerZones.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         playerZones["P1"] = playerZones["P1"] with
         {
-            Battlefields =
-            [
-                "P1-BATTLEFIELD-THRONE-OF-POWER",
-                "P1-BATTLEFIELD-DIRTY-P2-OTHER",
-                "P1-BATTLEFIELD-OTHER-001",
-                "P1-BATTLEFIELD-OTHER-002",
-                "P1-BATTLEFIELD-DRAW-OTHER-ATTACKER"
-            ]
+            Battlefields = ["P1-BATTLEFIELD-DIRTY-P2-OTHER", .. playerZones["P1"].Battlefields]
         };
         var cardObjects = baseState.CardObjects.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         cardObjects["P1-BATTLEFIELD-DIRTY-P2-OTHER"] = new(
