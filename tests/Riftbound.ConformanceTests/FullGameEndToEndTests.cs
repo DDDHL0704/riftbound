@@ -28158,7 +28158,7 @@ public sealed partial class FullGameEndToEndTests
         };
     }
 
-    private static MatchState BuildBattlefieldFirstTurnReplayInitialState(MatchState state, string sourceBattlefieldCardNo,
+    internal static MatchState BuildBattlefieldFirstTurnReplayInitialState(MatchState state, string sourceBattlefieldCardNo,
         bool preserveBattlefieldUnits = false)
     {
         _ = BattlefieldObjectIdForCardNo(
@@ -28206,6 +28206,8 @@ public sealed partial class FullGameEndToEndTests
         {
             Status = MatchStatuses.InProgress,
             TurnNumber = 1,
+            // Rewind both personal turns too. P2 has yet to start their first turn (CN 487.7).
+            PlayerTurnsStarted = new Dictionary<string, int> { ["P1"] = 1, ["P2"] = 0 },
             ActivePlayerId = "P1",
             TurnPlayerId = "P1",
             OpeningSecondActionPlayerId = "P2",

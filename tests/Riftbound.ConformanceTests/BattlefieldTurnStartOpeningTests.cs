@@ -119,28 +119,34 @@ public sealed class BattlefieldTurnStartOpeningTests
     }
 
     [Theory]
-    [InlineData("OGN·276/298")]
-    [InlineData("OGN·276a/298")]
-    public async Task AscendantSpireRaisesTheWinningScoreWhileUncontrolled(string cardNo)
+    [InlineData("OGN·276/298", "P1")]
+    [InlineData("OGN·276/298", "P2")]
+    [InlineData("OGN·276a/298", "P1")]
+    public async Task AscendantSpireRaisesTheWinningScoreWhileUncontrolled(string cardNo, string first)
     {
-        var game = await BattlefieldOpening.Start("ascendant-spire-win-from-opening", OtherField, cardNo);
+        var game = await BattlefieldOpening.Start("ascendant-spire-win-from-opening", OtherField, cardNo, first);
         var spire = game.Battlefield("P2", cardNo);
         var other = game.Battlefield("P1", OtherField);
-        var unit = await game.PlayUnitToBase();
-        await game.Round();
-        await game.MoveToUncontrolledBattlefield(unit, other);
+        var unit = await game.PlayUnitToBase(first);
+        async Task Round()
+        {
+            await game.Act(first, new EndTurnCommand());
+            await game.Act(first == "P1" ? "P2" : "P1", new EndTurnCommand());
+        }
+        await Round();
+        await game.MoveToUncontrolledBattlefield(unit, other, first);
         for (var score = 2; score <= 8; score++)
         {
-            await game.Round();
-            Assert.Equal(score, game.State.PlayerScores["P1"]);
+            await Round();
+            Assert.Equal(score, game.State.PlayerScores[first]);
             Assert.Equal(MatchStatuses.InProgress, game.State.Status);
             Assert.Null(game.State.BattlefieldStates[spire].ControllerId);
         }
 
-        await game.Round();
+        await Round();
 
-        Assert.Equal(9, game.State.PlayerScores["P1"]);
-        Assert.Equal("P1", game.State.WinnerPlayerId);
+        Assert.Equal(9, game.State.PlayerScores[first]);
+        Assert.Equal(first, game.State.WinnerPlayerId);
         Assert.Equal(MatchStatuses.Finished, game.State.Status);
         await game.ReplayWithColdRestarts();
     }

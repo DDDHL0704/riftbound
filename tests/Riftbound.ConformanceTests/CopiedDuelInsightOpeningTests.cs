@@ -113,10 +113,27 @@ public sealed class CopiedDuelInsightOpeningTests(ITestOutputHelper output)
             await run.Submit("P1", new PayCostCommand(observation.Request.Id, "RULE_REPLACEMENT", ["KEEP"]));
     }
 
-    internal static async Task<Opening> CaptureAsync(int songs, OfficialDeckFormat format)
+    [Fact]
+    public async Task FirstCopiedDuelOrdersAndDeclinesBothSkillsFromLivePrompts()
+    {
+        var run = new Opening(1, OfficialDeckFormat.ChinaStandard20260724);
+        await CopiedDuelInsightOpening.PlayFirstDuel(await OpeningRow(1), () => run.State, run.Submit);
+        Assert.Empty(run.State.StackItems);
+        Assert.Empty(run.State.TriggerQueue);
+        Assert.Null(run.State.PendingPayment);
+        Assert.Equal(TimingStates.SpellDuelOpen, run.State.TimingState);
+        Assert.Equal("P1", run.State.FocusPlayerId);
+    }
+
+    private static async Task<JsonElement> OpeningRow(int songs)
     {
         using var fixture = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "copied-duel-insight-openings.json")));
-        var row = fixture.RootElement.GetProperty("branches").EnumerateArray().Single(b => b.GetProperty("songs").GetInt32() == songs);
+        return fixture.RootElement.GetProperty("branches").EnumerateArray().Single(b => b.GetProperty("songs").GetInt32() == songs).Clone();
+    }
+
+    internal static async Task<Opening> CaptureAsync(int songs, OfficialDeckFormat format)
+    {
+        var row = await OpeningRow(songs);
         var run = new Opening(songs, format);
         await CopiedDuelInsightOpening.Play(row, () => run.State, run.Submit, run.Cold);
         Assert.Equal(songs == 1 ? 36 : 49, run.Frame().Commands.Count);
