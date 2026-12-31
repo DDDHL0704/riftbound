@@ -50,7 +50,7 @@ public sealed record AntiCheatRateLimitSettings(
 internal readonly record struct HubRateLimitDecision(bool Allowed, int RetryAfterSeconds, bool Disconnect);
 
 public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRateLimitSettings settings,
-    ILogger<InMemoryAntiCheatRateLimiter>? logger = null)
+    ILogger<InMemoryAntiCheatRateLimiter>? logger = null, ConnectionDiagnostics? diagnostics = null)
 {
     private sealed class FailureBucket
     {
@@ -174,15 +174,13 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
                 return new(true, 0, false);
             }
 
-            if (methodName == nameof(GameHub.ReportDisconnect)) return new(false, 0, false);
-
             // Rejected calls affect the excess timer but never consume rolling-window permits.
             if (bucket.LastRejectedAt is not { } previousRejection
                 || clock.GetElapsedTime(previousRejection, now) > settings.HubMethodTenSeconds)
                 bucket.ExcessSince = now;
             bucket.ExcessSince ??= now;
             bucket.LastRejectedAt = now;
-            LogLimited("hub-method", ip, $"连接 {connectionId} 方法 {methodName}");
+            LogLimited("hub-method", ip, $"连接 {diagnostics?.CorrelationId(connectionId)} 方法 {methodName}");
             var secondWindowWait = recentSecond >= settings.HubMethodsPerSecond
                 ? ExpiryWait(bucket.Calls.First(call =>
                     clock.GetElapsedTime(call, now) < settings.HubMethodSecond), settings.HubMethodSecond, now)
@@ -225,10 +223,7 @@ public sealed class InMemoryAntiCheatRateLimiter(TimeProvider clock, AntiCheatRa
             if (lastLogByKey.TryGetValue(logKey, out var last)
                 && clock.GetElapsedTime(last, now) < TimeSpan.FromMinutes(1)) return;
             lastLogByKey[logKey] = now;
-            if (type is "hub-connect" or "hub-method" or "hub-disconnect")
-                logger?.LogWarning("Rate limit {RateLimitType} for {ObjectType}", type, objectType);
-            else
-                logger?.LogWarning("Rate limit {RateLimitType} for {ObjectType} {Key}", type, objectType, key);
+            logger?.LogWarning("Rate limit {RateLimitType} for {ObjectType} {Key}", type, objectType, key);
         }
     }
 
@@ -358,12 +353,11 @@ internal sealed class AntiCheatHubFilter(InMemoryAntiCheatRateLimiter limits, Co
             var decision = limits.TryHubMethod(invocation.Context.ConnectionId, ip, invocation.HubMethodName);
             if (!decision.Allowed)
             {
-                if (invocation.HubMethodName == nameof(GameHub.ReportDisconnect)) return null;
                 // The filter runs before the Hub method body, leaving application state untouched on rejection.
                 if (decision.Disconnect)
                 {
                     limits.LogLimited("hub-disconnect", ip,
-                        $"连接 {invocation.Context.ConnectionId} 方法 {invocation.HubMethodName}");
+                        $"连接 {diagnostics?.CorrelationId(invocation.Context.ConnectionId)} 方法 {invocation.HubMethodName}");
                     diagnostics?.ServerClosing(invocation.Context.ConnectionId, "rate_limit");
                     invocation.Context.Abort();
                 }

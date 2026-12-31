@@ -48,8 +48,10 @@ public sealed partial class GameHubJoinTests
         await first.StopAsync();
         var closed = await log.Next();
         Assert.Equal(LogLevel.Information, closed.Level);
-        Assert.Equal("normal", closed["Reason"]);
-        Assert.Equal(oldId, closed["ConnectionId"]);
+        Assert.Equal("no_error", closed["Reason"]);
+        var firstTag = Assert.IsType<string>(closed["CorrelationId"]);
+        Assert.Matches("^[0-9A-F]{16}$", firstTag);
+        Assert.NotEqual(oldId, firstTag);
         Assert.Equal("alice", closed["PlayerId"]);
         Assert.Equal(room, closed["RoomId"]);
         Assert.Equal(true, closed["InProgress"]);
@@ -58,8 +60,10 @@ public sealed partial class GameHubJoinTests
         var phoneId = phone.ConnectionId;
         await phone.InvokeAsync("Reconnect", room, "alice", token);
         var resumed = await log.Next();
-        Assert.Equal(oldId, resumed["PreviousConnectionId"]);
-        Assert.Equal(phoneId, resumed["ConnectionId"]);
+        Assert.Equal(firstTag, resumed["PreviousCorrelationId"]);
+        var phoneTag = Assert.IsType<string>(resumed["CorrelationId"]);
+        Assert.NotEqual(firstTag, phoneTag);
+        Assert.NotEqual(phoneId, phoneTag);
         Assert.True((long)resumed["GapMs"]! >= 0);
         Assert.Equal("Reconnect", resumed["Method"]);
         await phone.InvokeAsync("ReportDisconnect", new string('x', 257), 1500, true, false, 1);
@@ -67,20 +71,23 @@ public sealed partial class GameHubJoinTests
         await phone.InvokeAsync("ReportDisconnect", "other", 1500, true, false, 2);
         var report = await log.Next();
         Assert.Equal("WebSocket closed with status code: 1006 (no reason given).", report["CloseReason"]);
-        Assert.Equal(phoneId, report["ConnectionId"]);
+        Assert.Equal(phoneTag, report["CorrelationId"]);
         Assert.Equal(true, report["WasHidden"]);
         Assert.Equal(1, report["RetryCount"]);
         await phone.StopAsync();
-        Assert.Equal("normal", (await log.Next())["Reason"]);
+        var phoneClosed = await log.Next();
+        Assert.Equal("no_error", phoneClosed["Reason"]);
+        Assert.Equal(phoneTag, phoneClosed["CorrelationId"]);
 
         await using var next = await Login(app, "alice", key, register: false);
         await next.InvokeAsync("JoinRoom", room, "alice", (string?)null);
         var rejoined = await log.Next();
         Assert.Equal("JoinRoom", rejoined["Method"]);
-        Assert.Equal(phoneId, rejoined["PreviousConnectionId"]);
+        Assert.Equal(phoneTag, rejoined["PreviousCorrelationId"]);
         await next.InvokeAsync("ReportDisconnect", "transport failed at https://example.invalid/?id=" + token, 3000, false, true, 2);
         Assert.Equal("other", (await log.Next())["CloseReason"]);
-        Assert.DoesNotContain(log.All, entry => entry.Values.Contains(token) || entry.Values.Contains(key));
+        Assert.DoesNotContain(log.All, entry => entry.Values.Contains(token) || entry.Values.Contains(key)
+            || entry.Values.Contains(oldId) || entry.Values.Contains(phoneId));
     }
 
     [Theory]
@@ -131,24 +138,47 @@ public sealed partial class GameHubJoinTests
         var closed = await log.Next();
         Assert.Equal(LogLevel.Warning, closed.Level);
         Assert.Equal(reason, closed["Reason"]);
-        Assert.Equal(id, closed["ConnectionId"]);
+        Assert.NotEqual(id, Assert.IsType<string>(closed["CorrelationId"]));
         Assert.Equal("alice", closed["PlayerId"]);
         Assert.Single(log.All);
     }
 
     [Fact]
-    public async Task ConnectionDiagnosticsDropsExcessReportsButIdentifiesRateLimitAbort()
+    public async Task ConnectionDiagnosticsSeparatesHostShutdownFromClientStop()
+    {
+        var log = new ConnectionLog();
+        await using var app = await StartDiagnosticServer(log);
+        await using var client = await Login(app, "alice", Guid.NewGuid().ToString("N"));
+        await app.StopAsync();
+        Assert.Equal("server_stopping", (await log.Next())["Reason"]);
+        Assert.Single(log.All);
+    }
+
+    [Fact]
+    public async Task ConnectionDiagnosticsReportsFollowNormalRejectionAndDisconnectLimits()
     {
         var log = new ConnectionLog();
         await using var app = await StartDiagnosticServer(log, limit: true);
         await using var client = await Login(app, "alice", Guid.NewGuid().ToString("N"));
-        await client.InvokeAsync("ReportDisconnect", "other", 1000, true, true, 1);
+        var id = client.ConnectionId!;
+        Task Report() => client.InvokeAsync("ReportDisconnect", "other", 1000, true, true, 1);
+        var rejected = await Assert.ThrowsAsync<HubException>(Report);
+        Assert.Contains(ErrorCodes.RateLimited, rejected.Message);
         Assert.Empty(log.All);
-        Assert.NotNull(await Record.ExceptionAsync(() => client.InvokeAsync<bool>("AmIAdmin")));
+        await Task.Delay(200);
+        Assert.NotNull(await Record.ExceptionAsync(Report));
         var closed = await log.Next();
         Assert.Equal(LogLevel.Warning, closed.Level);
         Assert.Equal("rate_limit", closed["Reason"]);
         Assert.Single(log.All);
+        Assert.Equal(new[] { "hub-method", "hub-disconnect" }, log.Limits.Select(entry => (string)entry["RateLimitType"]!));
+        Assert.All(log.Limits, entry =>
+        {
+            Assert.Equal(IPAddress.Loopback.ToString(), entry["Key"]);
+            var source = Assert.IsType<string>(entry["ObjectType"]);
+            Assert.Contains(Assert.IsType<string>(closed["CorrelationId"]), source);
+            Assert.DoesNotContain(id, source);
+        });
     }
 
     private static async Task<HubConnection> Login(WebApplication app, string handle, string key, bool register = true)
@@ -172,7 +202,7 @@ public sealed partial class GameHubJoinTests
         builder.Services.AddSingleton<PlayerConnections>();
         builder.Services.AddSingleton<IMatchSessionRegistry>(new InMemoryMatchSessionRegistry(new CoreRuleEngine(), NoopMatchJournal.Instance));
         var settings = AntiCheatRateLimitSettings.From(builder.Configuration);
-        if (limit) settings = settings with { HubMethodsPerTenSeconds = 1, HubDisconnectAfterExcess = TimeSpan.Zero };
+        if (limit) settings = settings with { HubMethodsPerTenSeconds = 1, HubDisconnectAfterExcess = TimeSpan.FromMilliseconds(100) };
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<InMemoryAntiCheatRateLimiter>();
@@ -192,9 +222,12 @@ public sealed partial class GameHubJoinTests
         }
 
         public ConcurrentQueue<Entry> All { get; } = new();
+        public ConcurrentQueue<Entry> Limits { get; } = new();
         private readonly System.Threading.Channels.Channel<Entry> entries = System.Threading.Channels.Channel.CreateUnbounded<Entry>();
         public Task<Entry> Next() => entries.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(55));
-        public ILogger CreateLogger(string categoryName) => categoryName == typeof(GameHub).FullName ? this : NullLogger.Instance;
+        public ILogger CreateLogger(string categoryName) =>
+            categoryName == typeof(GameHub).FullName || categoryName == typeof(InMemoryAntiCheatRateLimiter).FullName
+                ? this : NullLogger.Instance;
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel level) => true;
         public void Dispose() { }
@@ -202,6 +235,7 @@ public sealed partial class GameHubJoinTests
         {
             if (state is not IEnumerable<KeyValuePair<string, object?>> fields) return;
             var entry = new Entry(level, fields);
+            if (entry.ContainsKey("RateLimitType")) Limits.Enqueue(entry);
             if (entry["{OriginalFormat}"] is not string format || !format.StartsWith("SignalR ", StringComparison.Ordinal)) return;
             All.Enqueue(entry);
             entries.Writer.TryWrite(entry);

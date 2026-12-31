@@ -102,7 +102,8 @@ public sealed partial class GameHub(
     TournamentService? tournamentService = null,
     LobbyActivity? lobbyActivity = null,
     SpectatorSubscriptions? spectators = null,
-    ConnectionDiagnostics? diagnostics = null) : Hub<IGameClient>
+    ConnectionDiagnostics? diagnostics = null,
+    IHostApplicationLifetime? lifetime = null) : Hub<IGameClient>
 {
     private AccountOperations PlayerOperations => accountOperations ?? sessions.AccountOperations;
 
@@ -700,7 +701,7 @@ public sealed partial class GameHub(
             }
             catch (Exception exception)
             {
-                logger?.LogWarning(exception, "Could not notify connection {ConnectionId} for {PlayerId}", connectionId, handle);
+                logger?.LogWarning(exception, "Could not notify connection {CorrelationId} for {PlayerId}", diagnostics?.CorrelationId(connectionId), handle);
             }
             finally
             {
@@ -944,11 +945,11 @@ public sealed partial class GameHub(
     public Task ReportDisconnect(string? reason, int durationMs, bool wasHidden, bool wasOffline, int retryCount)
     {
         if (reason is { Length: > 256 } || durationMs is < 0 or > 86_400_000 || retryCount is < 1 or > 30_000
-            || !IsCurrentConnectionAuthenticated(out var handle) || diagnostics?.StartReport(Context.ConnectionId) != true)
+            || !IsCurrentConnectionAuthenticated(out var handle) || diagnostics?.StartReport(Context.ConnectionId) is not { } correlationId)
             return Task.CompletedTask;
 
-        logger?.LogInformation("SignalR client disconnect {ConnectionId} {PlayerId} {RoomId} {CloseReason} duration={DurationMs} ms hidden={WasHidden} offline={WasOffline} retries={RetryCount}",
-            Context.ConnectionId, handle, JoinedRoomId, ConnectionDiagnostics.BrowserReason(reason),
+        logger?.LogInformation("SignalR client disconnect {CorrelationId} {PlayerId} {RoomId} {CloseReason} duration={DurationMs} ms hidden={WasHidden} offline={WasOffline} retries={RetryCount}",
+            correlationId, handle, JoinedRoomId, ConnectionDiagnostics.BrowserReason(reason),
             durationMs, wasHidden, wasOffline, retryCount);
         return Task.CompletedTask;
     }
@@ -957,7 +958,8 @@ public sealed partial class GameHub(
     {
         // Read the bound handle even when the transport has already been revoked.
         Context.Items.TryGetValue(AuthenticatedHandleItemKey, out var bound);
-        diagnostics?.Disconnected(Context.ConnectionId, bound as string, JoinedRoomId, exception, logger);
+        diagnostics?.Disconnected(Context.ConnectionId, bound as string, JoinedRoomId, exception,
+            lifetime?.ApplicationStopping.IsCancellationRequested == true, logger);
         if (bound is string handle)
         {
             var registeredHandle = Context.Items.TryGetValue(RegisteredAccountItemKey, out var account) ? account as string : null;

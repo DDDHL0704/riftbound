@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net.WebSockets;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Http.Connections.Features;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Caching.Memory;
@@ -13,6 +14,8 @@ public sealed class ConnectionDiagnostics : IDisposable
 {
     private sealed class Connection(string? transport)
     {
+        // With legacy negotiation the SignalR connection ID itself may authorize a transport.
+        public readonly string CorrelationId = RandomNumberGenerator.GetHexString(16);
         public readonly string? Transport = transport;
         public readonly long Started = Stopwatch.GetTimestamp();
         public long LastReceived = Stopwatch.GetTimestamp();
@@ -28,6 +31,8 @@ public sealed class ConnectionDiagnostics : IDisposable
 
     internal void Connected(HubCallerContext context) =>
         live[context.ConnectionId] = new(context.Features.Get<IHttpTransportFeature>()?.TransportType.ToString());
+
+    internal string? CorrelationId(string id) => live.TryGetValue(id, out var connection) ? connection.CorrelationId : null;
 
     internal void ServerClosing(string id, string reason)
     {
@@ -55,18 +60,18 @@ public sealed class ConnectionDiagnostics : IDisposable
         // After a server restart the credential still works but there is no local timestamp.
         if (previous is null && !reconnect) return;
         long? gap = previous is null ? null : (long)Stopwatch.GetElapsedTime(previous.At).TotalMilliseconds;
-        logger?.LogInformation("SignalR seat resumed {ConnectionId} {PlayerId} {RoomId} via {Method} after {GapMs} ms from {PreviousConnectionId}",
-            id, player, session.RoomId, reconnect ? nameof(GameHub.Reconnect) : nameof(GameHub.JoinRoom), gap, previous?.Id);
+        logger?.LogInformation("SignalR seat resumed {CorrelationId} {PlayerId} {RoomId} via {Method} after {GapMs} ms from {PreviousCorrelationId}",
+            connection.CorrelationId, player, session.RoomId, reconnect ? nameof(GameHub.Reconnect) : nameof(GameHub.JoinRoom), gap, previous?.Id);
     }
 
-    internal void Disconnected(string id, string? player, string? room, Exception? exception, ILogger? logger)
+    internal void Disconnected(string id, string? player, string? room, Exception? exception, bool stopping, ILogger? logger)
     {
         if (!live.TryRemove(id, out var connection)) return;
         var now = Stopwatch.GetTimestamp();
         if (player is not null && room is not null)
         {
             lock (departures)
-                departures.Set((room, player), new Departure(id, now), new MemoryCacheEntryOptions
+                departures.Set((room, player), new Departure(connection.CorrelationId, now), new MemoryCacheEntryOptions
                     { Size = 1, AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24) });
         }
 
@@ -74,16 +79,17 @@ public sealed class ConnectionDiagnostics : IDisposable
             && session.RoomId == room && session.Status == MatchStatuses.InProgress;
         var error = exception ?? connection.TransportError;
         var timeout = error is OperationCanceledException && error.Message.Contains("ClientTimeoutInterval", StringComparison.Ordinal);
-        var reason = connection.ServerClose ?? (timeout ? "heartbeat_timeout"
-            : error is null ? "normal"
+        var reason = connection.ServerClose ?? (stopping ? "server_stopping"
+            : timeout ? "heartbeat_timeout"
+            : error is null ? "no_error"
             : connection.TransportError is not null || error is WebSocketException or IOException ? "transport_error"
             : "connection_error");
         // A client CloseMessage or a binding error can contain arbitrary private data.
         var message = error is null || timeout || error is WebSocketException { WebSocketErrorCode: WebSocketError.ConnectionClosedPrematurely }
             ? error?.Message : "[redacted]";
         logger?.Log(error is null && connection.ServerClose is null ? LogLevel.Information : LogLevel.Warning,
-            "SignalR disconnected {ConnectionId} {PlayerId} {RoomId} playing={InProgress} {Transport} duration={DurationMs} ms lastReceive={LastReceiveMs} ms {Reason} {ExceptionType} {ExceptionMessage}",
-            id, player, room, playing, connection.Transport, (long)Stopwatch.GetElapsedTime(connection.Started, now).TotalMilliseconds,
+            "SignalR disconnected {CorrelationId} {PlayerId} {RoomId} playing={InProgress} {Transport} duration={DurationMs} ms lastReceive={LastReceiveMs} ms {Reason} {ExceptionType} {ExceptionMessage}",
+            connection.CorrelationId, player, room, playing, connection.Transport, (long)Stopwatch.GetElapsedTime(connection.Started, now).TotalMilliseconds,
             (long)Stopwatch.GetElapsedTime(Volatile.Read(ref connection.LastReceived), now).TotalMilliseconds,
             reason, error?.GetType().Name, message);
     }
@@ -101,11 +107,11 @@ public sealed class ConnectionDiagnostics : IDisposable
         return "other";
     }
 
-    internal bool StartReport(string id)
+    internal string? StartReport(string id)
     {
-        if (!live.TryGetValue(id, out var connection) || connection.Reported) return false;
+        if (!live.TryGetValue(id, out var connection) || connection.Reported) return null;
         connection.Reported = true;
-        return true;
+        return connection.CorrelationId;
     }
 
     public void Dispose() => departures.Dispose();
