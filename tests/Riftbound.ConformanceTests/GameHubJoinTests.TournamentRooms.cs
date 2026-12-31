@@ -505,6 +505,35 @@ public sealed partial class GameHubJoinTests
     }
 
     [Theory]
+    [InlineData(0, 200)]
+    [InlineData(1, 200)]
+    [InlineData(0, -200)]
+    [InlineData(1, 0)]
+    public async Task TournamentSweepRespectsTheEarlierPreparationOrDisconnectDeadline(int seat, int offsetMs)
+    {
+        var run = await CreateTournamentRoom(false, new TournamentRoomJournal());
+        var tournament = new TournamentHubRun(run, run.Registry, new InMemoryMatchResultStore());
+        await tournament.Service.SweepAsync(default);
+        var hubs = await JoinTournamentPlayers(run, tournament);
+        var players = run.Session.Players;
+        var ready = players[seat];
+        Assert.True((await hubs[ready].Ready(run.Session.RoomId, ready, "ready")).Accepted);
+
+        // The ready player drops close enough to minute eight for both
+        // deadlines to land inside the same one-second sweep interval.
+        tournament.Clock.Advance(TimeSpan.FromMinutes(8) + TimeSpan.FromMilliseconds(offsetMs));
+        await hubs[ready].OnDisconnectedAsync(null);
+        tournament.Clock.Advance(TimeSpan.FromMinutes(2) + TimeSpan.FromMilliseconds(500));
+        await tournament.Service.SweepAsync(default);
+
+        var state = (await run.Store.FindAsync(run.TournamentId, default))!;
+        var result = Assert.Single(state.Results, item => item.PairingId == run.PairingId);
+        var winner = offsetMs > 0 ? ready : players[1 - seat];
+        Assert.Equal(offsetMs > 0 ? TournamentResultReason.NoShow : TournamentResultReason.Disconnect, result.Decision.Reason);
+        Assert.Equal(state.Entries.Single(entry => entry.Handle == winner).Id, result.Decision.WinnerEntryId);
+    }
+
+    [Theory]
     [InlineData(2)]
     [InlineData(3)]
     public async Task TournamentBetweenGamesPreparationGetsTenMinutesAndSurvivesRecovery(int nextGame)

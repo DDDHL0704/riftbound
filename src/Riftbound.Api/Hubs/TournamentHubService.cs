@@ -429,17 +429,22 @@ public sealed class TournamentHubService(
 
         var firstExpired = room.FirstDisconnectDeadline <= now;
         var secondExpired = room.SecondDisconnectDeadline <= now;
+        // A single sweep can see both limits expire. A later disconnect must
+        // not reverse a preparation loss. Keep the disconnect verdict on a tie.
+        if (progress is { Status: MatchStatuses.Seating, PendingPreparationPlayers.Count: > 0 }
+            && WithPreparationDeadline(room, progress).PreparationDeadline is { } preparation
+            && preparation <= now
+            && (!firstExpired || preparation < room.FirstDisconnectDeadline)
+            && (!secondExpired || preparation < room.SecondDisconnectDeadline))
+        {
+            var pending = progress.PendingPreparationPlayers;
+            return (pending[0], TournamentResultReason.NoShow, pending.Count == 2);
+        }
         if (firstExpired || secondExpired)
         {
             var both = firstExpired && secondExpired && room.FirstDisconnectDeadline == room.SecondDisconnectDeadline;
             var loser = firstExpired && (!secondExpired || room.FirstDisconnectDeadline <= room.SecondDisconnectDeadline) ? first : second;
             return (loser, TournamentResultReason.Disconnect, both);
-        }
-        if (progress is { Status: MatchStatuses.Seating, PendingPreparationPlayers.Count: > 0 }
-            && WithPreparationDeadline(room, progress).PreparationDeadline <= now)
-        {
-            var pending = progress.PendingPreparationPlayers;
-            return (pending[0], TournamentResultReason.NoShow, pending.Count == 2);
         }
         return null;
     }
