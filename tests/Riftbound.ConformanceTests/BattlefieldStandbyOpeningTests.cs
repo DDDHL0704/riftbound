@@ -79,8 +79,7 @@ public sealed class BattlefieldStandbyOpeningTests
                 var paymentId = Assert.IsType<string>(paid.Payload["paymentId"]);
                 Assert.EndsWith(":HIDDEN", paymentId, StringComparison.Ordinal);
                 Assert.Equal(paymentId, recycled.Payload["paymentId"]);
-                Assert.Equal("HIDDEN", recycled.Payload["sourceObjectId"]?.ToString());
-                Assert.DoesNotContain(runeId, JsonSerializer.Serialize(events));
+                Assert.Equal(runeId, recycled.Payload["sourceObjectId"]?.ToString());
             }
         }
         Assert.Equal(capacity, game.State.PlayerZones["P1"].Battlefields.Count(id =>

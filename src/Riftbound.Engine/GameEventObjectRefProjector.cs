@@ -56,6 +56,8 @@ public static class GameEventObjectRefProjector
     {
         var eventState = CoreRuleEngine.VisibleRuleChoiceState(RoomMatchSeries.EventState(state), null);
         var view = new EventView(eventState, viewerPlayerId ?? ProjectionViewers.Spectator);
+        foreach (var item in events)
+            view.RecordPublicRuneRecycle(item);
         view.RecordHiddenTimingAliases(events);
 
         var projected = new List<GameEvent>(events.Count);
@@ -86,6 +88,7 @@ public static class GameEventObjectRefProjector
     private sealed class EventView(MatchState state, string viewer, IReadOnlySet<string>? viewingObjects = null)
     {
         private readonly Dictionary<string, bool> hidden = new(StringComparer.Ordinal);
+        private readonly HashSet<string> publicRecycledRunes = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> timingAliases = new(StringComparer.Ordinal);
 
         public void RecordHiddenTimingAliases(IReadOnlyList<GameEvent> events)
@@ -120,6 +123,18 @@ public static class GameEventObjectRefProjector
             if (safe != alias) timingAliases[alias] = safe;
         }
 
+        public void RecordPublicRuneRecycle(GameEvent gameEvent)
+        {
+            // These events pay with a rune already face up in the base.
+            // Its move into the rune deck is itself public.
+            var payload = gameEvent.Payload;
+            if (gameEvent.Kind == "RUNE_RECYCLED" && ReadText(payload.GetValueOrDefault("sourceObjectId")) is { } rune)
+                publicRecycledRunes.Add(rune);
+            if (gameEvent.Kind == "CARDS_RECYCLED" && ReadText(payload.GetValueOrDefault("sourceZone")) == "BASE"
+                && ReadText(payload.GetValueOrDefault("destinationZone")) == "RUNE_DECK")
+                publicRecycledRunes.UnionWith(ReadStringList(payload.GetValueOrDefault("cardIds")));
+        }
+
         private bool IsHidden(string id)
         {
             if (id == "HIDDEN") return true;
@@ -136,6 +151,7 @@ public static class GameEventObjectRefProjector
                     : location?.Zone switch
                     {
                         "HAND" => location.PlayerId != viewer && !CoreRuleEngine.IsPubliclyRevealedHandCard(state, id),
+                        "RUNE_DECK" when publicRecycledRunes.Contains(id) => false,
                         "MAIN_DECK" or "RUNE_DECK" => !CoreRuleEngine.CanViewObservedDeckCard(state, id, viewer)
                             && !CoreRuleEngine.IsPubliclyRevealedDeckCard(state, id),
                         _ => false

@@ -7,6 +7,23 @@ namespace Riftbound.ConformanceTests;
 
 internal static class EventPrivacyGuard
 {
+    // 107.1.d：回收前在基地公开。只有本步事件能用这些编号关联付款和符文牌面。
+    internal static HashSet<string> PublicRecycledRunes(IReadOnlyList<GameEvent> events)
+    {
+        var runes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in events)
+        {
+            if (item.Kind == "RUNE_RECYCLED" && item.Payload.GetValueOrDefault("sourceObjectId") is string id)
+                runes.Add(id);
+            if (item.Kind == "CARDS_RECYCLED"
+                && Equals(item.Payload.GetValueOrDefault("sourceZone"), "BASE")
+                && Equals(item.Payload.GetValueOrDefault("destinationZone"), "RUNE_DECK")
+                && item.Payload.GetValueOrDefault("cardIds") is IEnumerable<string> ids)
+                runes.UnionWith(ids);
+        }
+        return runes;
+    }
+
     internal static void AssertJournal(IEnumerable<MatchJournalEntry> entries)
     {
         foreach (var entry in entries)
@@ -14,10 +31,13 @@ internal static class EventPrivacyGuard
             if (entry.Events.Count == 0) continue;
             var state = RoomMatchSeries.EventState(entry.AuthoritativeState);
             var recovered = JsonSerializer.Deserialize<GameEvent[]>(JsonSerializer.Serialize(entry.Events))!;
+            var publicRunes = PublicRecycledRunes(entry.Events);
+
             foreach (var viewer in state.Seats.Keys)
             {
                 Assert.True(entry.Snapshots.TryGetValue(viewer, out var snapshot));
                 var visible = VisibleObjects(snapshot!);
+                visible.UnionWith(publicRunes);
                 var live = GameEventObjectRefProjector.ProjectEvents(entry.Events, state, viewer);
                 var cold = GameEventObjectRefProjector.ProjectEvents(recovered, state, viewer);
                 Assert.Equal(JsonSerializer.Serialize(live), JsonSerializer.Serialize(cold));

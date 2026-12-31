@@ -16,14 +16,17 @@ public static class PrivateObjectIdAudit
     public static IEnumerable<string> Leaks(int game, ResolutionResult result)
     {
         var room = result.State;
+        var publicRunes = EventPrivacyGuard.PublicRecycledRunes(result.Events);
         var completed = room.LastCompletedSeriesGame?.GameNumber == game;
         foreach (var viewer in room.Seats.Keys.Append(ProjectionViewers.Spectator))
         {
             var self = viewer == ProjectionViewers.Spectator ? null : viewer;
             var state = CoreRuleEngine.VisibleRuleChoiceState(room, self);
-            var privateIds = SearchValues.Create(Hidden(state, viewer), StringComparison.Ordinal);
+            var hidden = Hidden(state, viewer);
+            var privateIds = SearchValues.Create(hidden, StringComparison.Ordinal);
             var board = completed ? CoreRuleEngine.VisibleRuleChoiceState(room.LastCompletedSeriesGame!.State, self) : state;
-            var frameIds = completed ? SearchValues.Create(Hidden(board, viewer), StringComparison.Ordinal) : privateIds;
+            var boardHidden = completed ? Hidden(board, viewer) : hidden;
+            var frameIds = completed ? SearchValues.Create(boardHidden, StringComparison.Ordinal) : privateIds;
             var label = self ?? "spectator";
             var snapshot = self is null ? ResolutionResult.BuildSpectatorSnapshot(room) : result.Snapshots[self];
             if (Find(snapshot, privateIds) is { } snapshotPath) yield return $"{label} snapshot{snapshotPath}";
@@ -31,12 +34,14 @@ public static class PrivateObjectIdAudit
                 yield return $"{label} prompt{promptPath}";
             var frame = ResolutionResult.BuildViewingFrame(room, result.Events, game, result.ServerTick, completed, self);
             if (Find(frame, frameIds) is { } framePath) yield return $"{label} frame{framePath}";
-            // 只检查本步发出的事件。425.1 的公开展示仅豁免展示事件本身。
+            // 基地符文的公开移动限于本批事件。425.1 的公开展示仅豁免展示事件本身。
+            var eventIds = publicRunes.Count == 0 ? frameIds
+                : SearchValues.Create(boardHidden.Except(publicRunes).ToArray(), StringComparison.Ordinal);
             foreach (var item in GameEventObjectRefProjector.ProjectEvents(result.Events, room, self))
             {
                 var shown = GameEventObjectRefProjector.PublicReveals(item);
-                var ids = shown.Count == 0 ? frameIds
-                    : SearchValues.Create(Hidden(board, viewer).Except(shown).ToArray(), StringComparison.Ordinal);
+                var ids = shown.Count == 0 ? eventIds
+                    : SearchValues.Create(boardHidden.Except(publicRunes).Except(shown).ToArray(), StringComparison.Ordinal);
                 if (Find(item, ids) is { } eventPath) yield return $"{label} {item.Kind}{eventPath}";
             }
         }
@@ -118,16 +123,30 @@ public sealed class PrivateObjectIdAuditTests
     }
 
     [Fact]
-    public async Task RecycledRuneIsPublicBeforePaymentButPrivateInTheNewBatch()
+    public async Task RecycledRuneIsPublicInThisEventBatchOnly()
     {
-        const string rune = "SPENT-RUNE";
-        var game = new Driver(Put(Create(), rune, "UNL-R03", "P1", "BASE"));
+        const string rune = "SPENT-RUNE", face = "UNL-R03";
+        var game = new Driver(Put(Put(Create(), rune, face, "P1", "BASE"), "OTHER-RUNE", face, "P1", "BASE"));
         Assert.Contains(rune, JsonSerializer.Serialize(game.SnapshotFor("P2")));
         var result = await game.TryAct("P1", new RecycleRuneCommand(rune));
         Assert.True(result.Accepted, result.ErrorMessage);
         Assert.Contains(rune, game.State.PlayerZones["P1"].RuneDeck);
-        Assert.Equal(rune, Assert.Single(result.Events, e => e.Kind == "RUNE_RECYCLED").Payload["sourceObjectId"]);
+        foreach (var viewer in new[] { "P1", "P2" })
+        {
+            var events = GameEventObjectRefProjector.ProjectEvents(result.Events, result.State, viewer);
+            var recycled = Assert.Single(events, e => e.Kind == "RUNE_RECYCLED");
+            Assert.Equal(rune, recycled.Payload["sourceObjectId"]);
+            Assert.Equal(face, recycled.Payload["cardNo"]);
+            Assert.Equal(rune, Assert.Single(events, e => e.Kind == "POWER_GAINED").Payload["sourceObjectId"]);
+            Assert.DoesNotContain(rune, JsonSerializer.Serialize(result.Snapshots[viewer]));
+            Assert.DoesNotContain(rune, JsonSerializer.Serialize(result.Prompts[viewer]));
+        }
         Assert.Empty(PrivateObjectIdAudit.Leaks(1, result));
+
+        var next = await game.TryAct("P1", new RecycleRuneCommand("OTHER-RUNE"));
+        Assert.True(next.Accepted, next.ErrorMessage);
+        Assert.DoesNotContain(rune, EventPrivacyGuard.PublicRecycledRunes(next.Events));
+        Assert.Empty(PrivateObjectIdAudit.Leaks(1, next));
     }
 
     [Fact]
