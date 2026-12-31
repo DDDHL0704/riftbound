@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Riftbound.Contracts;
 
-sealed class Page(HttpClient http, string name, CancellationToken ct) : IAsyncDisposable
+sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDisposable
 {
     private readonly string key = Guid.NewGuid().ToString("N");
     private HubConnection hub = null!;
@@ -22,7 +22,7 @@ sealed class Page(HttpClient http, string name, CancellationToken ct) : IAsyncDi
 
     private async Task ConnectAs(bool register, string accountKey)
     {
-        hub = new HubConnectionBuilder().WithUrl(new Uri(http.BaseAddress!, "/hubs/game"))
+        hub = new HubConnectionBuilder().WithUrl(new Uri(api.Http.BaseAddress!, "/hubs/game"))
             .AddJsonProtocol(options =>
             {
                 options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -47,7 +47,7 @@ sealed class Page(HttpClient http, string name, CancellationToken ct) : IAsyncDi
             { error = ((JsonElement)message.Payload!).GetProperty("code").GetString(); });
         hub.On<RoomClosedDto>("RoomClosed", message => { Closed = message.RoomId; });
         hub.On<SpectatorEndedDto>("SpectatorEnded", message => { Revoked = message.WatchId; });
-        await hub.StartAsync(ct);
+        await api.Connect(hub, ct);
         var result = await Call<AuthResultDto>(register ? "Register" : "SignIn", name, accountKey);
         Check(result.Authenticated && result.Handle == name, $"login {name}: {result.Status}");
     }
@@ -104,7 +104,7 @@ sealed class Page(HttpClient http, string name, CancellationToken ct) : IAsyncDi
 
     public async Task SecondTab(string room)
     {
-        await using var other = new Page(http, name, ct);
+        await using var other = new Page(api, name, ct);
         await other.ConnectAs(false, key);
         await other.Join(room);
         Check((await other.Read(room)).Tick == (await Read(room)).Tick, "tabs disagree on tick");
@@ -116,7 +116,7 @@ sealed class Page(HttpClient http, string name, CancellationToken ct) : IAsyncDi
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/dev/matches/{room}/resume")
             { Content = JsonContent.Create(new { playerId = name }) };
         request.Headers.Authorization = new("Bearer", key);
-        using var response = await http.SendAsync(request, ct);
+        using var response = await api.Http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("roomId").GetString()!;
     }
@@ -126,7 +126,7 @@ sealed class Page(HttpClient http, string name, CancellationToken ct) : IAsyncDi
         using var request = new HttpRequestMessage(HttpMethod.Put, $"/players/{name}/privacy")
             { Content = JsonContent.Create(new PlayerPrivacyUpdateDto(FriendsMaySpectate: allow)) };
         request.Headers.Authorization = new("Bearer", key);
-        using var response = await http.SendAsync(request, ct);
+        using var response = await api.Http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
         Check((await response.Content.ReadFromJsonAsync<PlayerPrivacyDto>(ct))!.FriendsMaySpectate == allow,
             "privacy did not change");
