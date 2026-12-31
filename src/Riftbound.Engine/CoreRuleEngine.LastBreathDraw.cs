@@ -131,7 +131,7 @@ public sealed partial class CoreRuleEngine
         if (UnitDestroyedTriggerSpecRules.IsLastBreathDiscardDrawTrigger(spec))
             return ResolveDiscardDrawStackItem(state, item, spec.DiscardCount!.Value, spec.DrawCount!.Value,
                 spec.Kind, UndercoverAgentHandChoiceWindow, TriggerTimings.UnitDestroyed);
-        var count = state.Phase == MatchPhases.TurnStart && state.TurnPlayerId == item.ControllerId
+        var count = IsOwnBeginningPhase(state, item.ControllerId)
             && spec.OwnBeginningDrawCount is { } own ? own : spec.DrawCount!.Value;
         return ResolveLastBreathDrawStackItem(state, item, count);
     }

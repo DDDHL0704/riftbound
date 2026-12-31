@@ -74,10 +74,23 @@ public sealed class BoundedQuantityParentPaymentTests
         else
         {
             Assert.DoesNotContain(state.StackItems, item => item.StackItemId == parent.ResolvingStackItemId);
-            var declined = events.FindIndex(e => e.Kind == (parentKind == "held" ? "TRIGGER_PAYMENT_DECLINED" : "TRIGGER_NOT_CONFIRMED"));
-            Assert.True(declined >= 0); Assert.True(declined < events.FindIndex(e => e.Kind == "RUNE_POOL_CLEARED"));
             if (parentKind == "held") Assert.Equal(1, state.PlayerScores["P1"]);
             else Assert.DoesNotContain(CardObjectTags.Boon, state.CardObjects["ENEMY"].Tags);
+        }
+        if (parentKind == "ward")
+        {
+            // CN 323.11, 348, 316.3. The enemy ward unit contests F before pools clear.
+            Assert.Equal("F", state.SpellDuelState.BattlefieldObjectId);
+            Assert.Equal("P2", state.FocusPlayerId);
+            Assert.DoesNotContain(events, e => e.Kind == "RUNE_POOL_CLEARED");
+            await Act(new PassFocusCommand(), "P2");
+            await Act(new PassFocusCommand(), "P1");
+            Assert.Equal("P2", state.BattlefieldStates["F"].ControllerId);
+        }
+        if (!pay)
+        {
+            var declined = events.FindIndex(e => e.Kind == (parentKind == "held" ? "TRIGGER_PAYMENT_DECLINED" : "TRIGGER_NOT_CONFIRMED"));
+            Assert.True(declined >= 0); Assert.True(declined < events.FindIndex(e => e.Kind == "RUNE_POOL_CLEARED"));
         }
         Assert.Equal(MatchPhases.Main, state.Phase); Assert.All(state.RunePools.Values, pool => Assert.Equal(RunePool.Empty, pool));
         Assert.Single(events, e => e.Kind == "RUNE_POOL_CLEARED"); Assert.Single(events, e => e.Kind == "RESOURCE_SKILL_RESOLVED");
