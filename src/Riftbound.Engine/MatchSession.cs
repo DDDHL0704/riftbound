@@ -6000,6 +6000,7 @@ public sealed partial class MatchSession : IMatchSession
     private readonly Dictionary<string, string> seats = new();
     private readonly Dictionary<string, string?> reconnectTokens = new();
     private readonly Dictionary<string, CachedResolution> intentCache = new();
+    private (string Key, CachedResolution Retry)? previousStep;
     private MatchState state;
     private long lastEventSequence;
     private bool removed;
@@ -7210,11 +7211,24 @@ public sealed partial class MatchSession : IMatchSession
             result = await RecordCommandAsync(normalizedPlayerId, normalizedIntentId, command.CmdType, rawCommand, typedInput,
                 result, cancellationToken, nextRequest, command).ConfigureAwait(false);
 
-            if (result.Accepted && result.ServerTick == startedTick) RenewCachedViews(result);
-            var retry = ruleEngine is CoreRuleEngine && result.Accepted && result.State.Status == MatchStatuses.InProgress
-                && result.OnlyFor is null && result.ServerTick != startedTick
-                ? DeferRetryViews(result, rewindFrame, stopSeats) : result;
-            intentCache[cacheKey] = new CachedResolution(command.CmdType, rawCommandHash, retry);
+            var entry = new CachedResolution(command.CmdType, rawCommandHash, result);
+            if (result.Accepted)
+            {
+                // Immediate retries return the same objects. Only retire views after a later step commits.
+                if (result.ServerTick == startedTick)
+                {
+                    RenewCachedViews(result);
+                    previousStep = null; // The private answer replaced some of the pending views.
+                }
+                else
+                {
+                    if (previousStep is { } previous) intentCache[previous.Key] = previous.Retry;
+                    previousStep = ruleEngine is CoreRuleEngine && result.State.Status == MatchStatuses.InProgress
+                        && result.OnlyFor is null
+                        ? (cacheKey, entry with { Result = DeferRetryViews(result, rewindFrame, stopSeats) }) : null;
+                }
+            }
+            intentCache[cacheKey] = entry;
             return result;
         }
         finally

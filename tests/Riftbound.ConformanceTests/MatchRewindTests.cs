@@ -147,6 +147,7 @@ public sealed class MatchRewindTests
         Accepted(await Send(session, actor, "stop", new SetStopAtEveryWindowCommand(true)));
         var keep = new MulliganCommand([]);
         var first = Accepted(await Send(session, actor, "keep", keep));
+        Assert.Equal(first with { IsDuplicate = true }, await Send(session, actor, "keep", keep));
         Assert.True(first.Prompts[actor].StopAtEveryWindow);
         Assert.NotNull(first.Snapshots[actor].Clock);
         Accepted(await Send(session, actor, "resume", new SetStopAtEveryWindowCommand(false)));
