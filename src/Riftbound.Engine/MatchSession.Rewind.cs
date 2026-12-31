@@ -10,6 +10,10 @@ public sealed partial class MatchSession
 
     private sealed record RewindPoint(RewindTargetDto Target, MatchState Before,
         bool Selectable, string? ActorDescription);
+    // A deferred receipt must not keep a version of the entire rewind index alive.
+    private readonly record struct RewindSummary(long Tick, long TickOffset, RewindRequestDto? Request,
+        bool HasPoints, int TargetCount, long? LastTargetStep);
+
     private sealed record RewindFrame(MatchState State, long TickOffset, RewindRequestDto? Request,
         ImmutableSortedDictionary<long, RewindPoint> Points, int TargetCount = 0, long? LastTargetStep = null)
     {
@@ -17,6 +21,9 @@ public sealed partial class MatchSession
             => new(state, 0, null, ImmutableSortedDictionary<long, RewindPoint>.Empty);
 
         public long Tick => State.Tick + TickOffset;
+        public RewindSummary Summary => CanRewind(State)
+            ? new(Tick, TickOffset, Request, !Points.IsEmpty, TargetCount, LastTargetStep)
+            : new(Tick, TickOffset, Request, false, 0, null);
     }
     private RewindFrame? rewindFrame;
 
@@ -187,7 +194,8 @@ public sealed partial class MatchSession
         var (clock, rankedPlayerElapsedTicks) = result.Accepted
             ? CompleteClockCommand(result, completedAt, recordedAt)
             : (matchClock?.Checkpoint, null);
-        var stored = ProjectRewindResult(result, next, includeSummary: false);
+        var summary = next?.Summary;
+        var stored = ProjectRewindResult(result, summary, includeSummary: false);
         var eventMessages = BuildEventMessages(commandType, stored, startedSequence + 1);
         stored = stored with { Snapshots = WithClock(stored.Snapshots, clock) };
         await journal.RecordAsync(new MatchJournalEntry(RoomId, playerId, intentId, commandType, raw,
@@ -239,16 +247,16 @@ public sealed partial class MatchSession
                 prompt => WithWindowPreference(prompt, seatsAtStep, stops)) };
         }
         stored = stored with { EventMessages = eventMessages };
-        return next is null ? stored : stored with
+        return summary is null ? stored : stored with
         {
             Snapshots = DeferredResolutionViews.Project(stored.Snapshots,
-                snapshot => ProjectRewindSnapshot(snapshot, next, includeSummary: true))
+                snapshot => ProjectRewindSnapshot(snapshot, summary, includeSummary: true))
         };
     }
 
     // Keep the original state and receipt but not two fully projected boards per intent.
     // Capture only immutable inputs. Reading a retry later must not consult the live session.
-    private static ResolutionResult DeferRetryViews(ResolutionResult result, RewindFrame? frame,
+    private static ResolutionResult DeferRetryViews(ResolutionResult result, RewindSummary? summary,
         ImmutableHashSet<string> stops)
     {
         var position = result.State;
@@ -257,11 +265,11 @@ public sealed partial class MatchSession
         {
             Snapshots = DeferredResolutionViews.ForRetry(result.Snapshots.Count, () =>
                 ResolutionResult.BuildSnapshots(position).ToDictionary(pair => pair.Key,
-                    pair => ProjectRewindSnapshot(pair.Value with { Clock = clock }, frame, includeSummary: true),
+                    pair => ProjectRewindSnapshot(pair.Value with { Clock = clock }, summary, includeSummary: true),
                     StringComparer.Ordinal)),
             Prompts = DeferredResolutionViews.ForRetry(result.Prompts.Count, () =>
                 ResolutionResult.BuildPrompts(position).ToDictionary(pair => pair.Key,
-                    pair => ProjectRewindPrompt(pair.Value, frame) with
+                    pair => ProjectRewindPrompt(pair.Value, summary) with
                     {
                         StopAtEveryWindow = stops.Contains(position.Seats[pair.Key])
                     }, StringComparer.Ordinal))
@@ -269,15 +277,14 @@ public sealed partial class MatchSession
     }
 
     private ResolutionResult Rejected(MatchState frame, string error, string errorCode)
-        => ProjectRewindResult(ResolutionResult.Rejected(frame, error, errorCode), rewindFrame, includeSummary: true);
+        => ProjectRewindResult(ResolutionResult.Rejected(frame, error, errorCode), rewindFrame?.Summary, includeSummary: true);
 
-    private static ResolutionResult ProjectRewindResult(ResolutionResult result, RewindFrame? frame, bool includeSummary)
+    private static ResolutionResult ProjectRewindResult(ResolutionResult result, RewindSummary? summary, bool includeSummary)
     {
-        if (frame is null) return result;
-        var tick = result.State.Tick + frame.TickOffset;
+        if (summary is not { } frame) return result;
         return result with
         {
-            TimelineTick = tick,
+            TimelineTick = result.State.Tick + frame.TickOffset,
             Snapshots = DeferredResolutionViews.Project(result.Snapshots,
                 snapshot => ProjectRewindSnapshot(snapshot, frame, includeSummary)),
             Prompts = DeferredResolutionViews.Project(result.Prompts, prompt => ProjectRewindPrompt(prompt, frame))
@@ -301,25 +308,24 @@ public sealed partial class MatchSession
             point.Target.PlayerId == viewerPlayerId && point.ActorDescription is { } description
                 ? point.Target with { Description = description } : point.Target);
 
-    private static SnapshotDto ProjectRewindSnapshot(SnapshotDto snapshot, RewindFrame? frame, bool includeSummary)
+    private static SnapshotDto ProjectRewindSnapshot(SnapshotDto snapshot, RewindSummary? summary, bool includeSummary)
     {
-        if (frame is null) return snapshot;
-        var visible = includeSummary && CanRewind(frame.State);
+        if (summary is not { } frame) return snapshot;
         return snapshot with
         {
             Tick = frame.Tick,
             RewindRequest = frame.Request,
-            RewindTargetCount = includeSummary ? (visible ? frame.TargetCount : 0) : null,
-            LastRewindTargetStep = visible ? frame.LastTargetStep : null
+            RewindTargetCount = includeSummary ? frame.TargetCount : null,
+            LastRewindTargetStep = includeSummary ? frame.LastTargetStep : null
         };
     }
 
-    private static ActionPromptDto ProjectRewindPrompt(ActionPromptDto prompt, RewindFrame? frame)
+    private static ActionPromptDto ProjectRewindPrompt(ActionPromptDto prompt, RewindSummary? summary)
     {
-        if (frame is null) return prompt;
+        if (summary is not { } frame) return prompt;
         var tick = frame.Tick;
         IReadOnlyList<RewindCandidateDto>? candidates = null;
-        if (CanRewind(frame.State) && frame.Points.Count != 0)
+        if (frame.HasPoints)
         {
             candidates = frame.Request switch
             {

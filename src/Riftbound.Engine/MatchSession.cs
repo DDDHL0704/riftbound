@@ -6533,7 +6533,7 @@ public sealed partial class MatchSession : IMatchSession
         RequirePlayer(normalizedPlayerId);
         var (current, frame, clock, rankedClock) = ReadSnapshotState();
         var snapshot = ProjectRewindSnapshot(ResolutionResult.BuildSnapshots(current)[normalizedPlayerId] with { Clock = clock },
-            frame, includeSummary: true);
+            frame?.Summary, includeSummary: true);
         return (snapshot, rankedClock);
     }
 
@@ -6602,7 +6602,7 @@ public sealed partial class MatchSession : IMatchSession
         var normalizedPlayerId = NormalizePlayerId(playerId);
         RequirePlayer(normalizedPlayerId);
         var frame = Volatile.Read(ref rewindFrame);
-        var prompt = ProjectRewindPrompt(ResolutionResult.BuildPrompts(frame?.State ?? state)[normalizedPlayerId], frame);
+        var prompt = ProjectRewindPrompt(ResolutionResult.BuildPrompts(frame?.State ?? state)[normalizedPlayerId], frame?.Summary);
         return WithWindowPreference(prompt);
     }
 
@@ -6930,7 +6930,7 @@ public sealed partial class MatchSession : IMatchSession
                 {
                     CommittedRankedClock = rankedClock
                 };
-                current = ProjectRewindResult(current, frame, includeSummary: true);
+                current = ProjectRewindResult(current, frame?.Summary, includeSummary: true);
                 intentCache[cacheKey] = new CachedResolution("READY", rawCommandHash, current);
                 return current;
             }
@@ -7225,20 +7225,21 @@ public sealed partial class MatchSession : IMatchSession
             var entry = new CachedResolution(command.CmdType, rawCommandHash, result);
             if (result.Accepted)
             {
-                // Immediate retries return the same objects. Only retire views after a later step commits.
+                // A private answer commits without advancing the tick. Retire the original
+                // views first so the answering seat can be replaced without rebuilding them.
+                if (previousStep is { } previous) intentCache[previous.Key] = previous.Retry;
                 if (result.ServerTick == startedTick)
                 {
                     RenewCachedViews(result);
-                    previousStep = null; // The private answer replaced some of the pending views.
+                    previousStep = null;
                 }
                 else
                 {
-                    if (previousStep is { } previous) intentCache[previous.Key] = previous.Retry;
                     // Replay already defers these views. Preparing a second copy would read every snapshot for its clock.
                     previousStep = !DeferredResolutionViews.Replaying && ruleEngine is CoreRuleEngine
                         && result.State.Status == MatchStatuses.InProgress
                         && result.OnlyFor is null
-                        ? (cacheKey, entry with { Result = DeferRetryViews(result, rewindFrame, stopSeats) }) : null;
+                        ? (cacheKey, entry with { Result = DeferRetryViews(result, rewindFrame?.Summary, stopSeats) }) : null;
                 }
             }
             intentCache[cacheKey] = entry;
@@ -7263,7 +7264,7 @@ public sealed partial class MatchSession : IMatchSession
 
         IReadOnlyDictionary<string, T> Renew<T>(IReadOnlyDictionary<string, T> views, IReadOnlyDictionary<string, T> current)
             => latest.OnlyFor is not { } player ? current
-                : new Dictionary<string, T>(views, StringComparer.Ordinal) { [player] = current[player] };
+                : DeferredResolutionViews.ReplacePlayer(views, current, player);
     }
 
     private sealed record CachedResolution(string CommandType, string? InputHash, ResolutionResult Result);

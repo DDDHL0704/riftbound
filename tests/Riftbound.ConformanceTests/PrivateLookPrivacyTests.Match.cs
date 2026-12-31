@@ -87,6 +87,36 @@ public sealed partial class PrivateLookPrivacyTests
         Assert.Empty((await match.Answer("KEEP")).Events);
     }
 
+    [Fact]
+    public async Task PrivateAnswersKeepTheEarlierReceiptDeferredInMemoryAndAfterRecovery()
+    {
+        var match = await Match.Open(Nocturne, Rewinds);
+        var opponent = match.Seen("P2");
+        var setting = new SetStopAtEveryWindowCommand(true);
+        await match.Send("P1", "stop", setting);
+        await match.Answer("KEEP");
+        await match.Answer("KEEP");
+        foreach (var room in new[] { match.Session, match.Restore() })
+        {
+            var retry = await room.SubmitAsync("P2", "pass-2", new PassPriorityCommand(), null, default);
+            Assert.True(retry.IsDuplicate);
+            Assert.Equal(2, retry.Snapshots.Count);
+            Assert.Equal(2, retry.Prompts.Count);
+            var views = DeferredResolutionViews.Materialize(retry);
+            Assert.NotSame(retry.Snapshots, views.Snapshots);
+            Assert.NotSame(retry.Prompts, views.Prompts);
+            Assert.Equal(opponent, Seen("P2"));
+            Assert.Equal(match.Seen("P1"), Seen("P1"));
+            var preference = await room.SubmitAsync("P1", "stop", setting, null, default);
+            Assert.True(preference.IsDuplicate);
+            Assert.Equal("P1", Assert.Single(preference.Prompts).Key);
+            Assert.Equal("P1", Assert.Single(preference.Snapshots).Key);
+
+            string Seen(string player) => JsonSerializer.Serialize(new
+                { Snapshot = views.Snapshots[player], Prompt = views.Prompts[player] });
+        }
+    }
+
     private const int RecordingMs = 40;
     private static readonly MatchSessionOptions Rewinds = MatchSessionOptions.Default with { RewindAllowed = true };
 

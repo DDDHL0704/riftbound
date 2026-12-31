@@ -574,6 +574,10 @@ public sealed class MatchRewindTests
         await SealedSubmittedOpeningTests.OpenCurrentGame(run, 3);
         var old = Assert.Single(run.Live.ReadRewindTargets("alice").Targets);
         Assert.Equal(1, old.GameNumber);
+        var ask = new RequestRewindCommand(old.Step);
+        var first = Accepted(await Send(run.Live, "alice", "game-one", ask));
+        var request = first.Snapshots["alice"].RewindRequest!;
+        Accepted(await Send(run.Live, "alice", "cancel-one", new CancelRewindCommand(request.RequestStep)));
         await run.Act("alice", new SurrenderCommand());
         Assert.Equal(ErrorCodes.MatchNotStarted,
             (await Send(run.Live, "alice", "between-games", new RequestRewindCommand(old.Step))).ErrorCode);
@@ -593,6 +597,10 @@ public sealed class MatchRewindTests
         Assert.Equal(MatchStateHasher.Hash(before), MatchStateHasher.Hash(rewound.State));
         Assert.Equal(2, rewound.Snapshots["alice"].Series!.GameNumber);
         await run.Cold();
+        var retry = Accepted(await Send(run.Live, "alice", "game-one", ask));
+        Assert.True(retry.IsDuplicate);
+        Assert.Equal(MatchStateHasher.HashValue(first.Snapshots), MatchStateHasher.HashValue(retry.Snapshots));
+        Assert.Equal(MatchStateHasher.HashValue(first.Prompts), MatchStateHasher.HashValue(retry.Prompts));
     }
 
     [Fact]

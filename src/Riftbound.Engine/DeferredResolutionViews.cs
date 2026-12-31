@@ -30,6 +30,24 @@ internal static class DeferredResolutionViews
     internal static IReadOnlyDictionary<string, T> ForRetry<T>(int count, Func<IReadOnlyDictionary<string, T>> build)
         => new DeferredView<T>(build, count);
 
+    // Private answers change one seated player's view at the same tick. Enumerating the
+    // earlier receipt here would build and retain both seats' projections during replay.
+    internal static IReadOnlyDictionary<string, T> ReplacePlayer<T>(IReadOnlyDictionary<string, T> views,
+        IReadOnlyDictionary<string, T> current, string player)
+    {
+        // Multiple cards can be kept in sequence. Skip the superseded answer.
+        if (views is PlayerUpdate<T> update && update.Player == player) views = update.Original;
+        IReadOnlyDictionary<string, T> Apply() =>
+            new Dictionary<string, T>(views, StringComparer.Ordinal) { [player] = current[player] };
+        if (views is not DeferredView<T> && current is not DeferredView<T>) return Apply();
+
+        // Seat projections are complete, but a preference-only receipt starts empty.
+        var count = views.Count;
+        if (count < current.Count && (views is PlayerUpdate<T> prior ? prior.Player != player : !views.ContainsKey(player)))
+            count++;
+        return new PlayerUpdate<T>(views, player, Apply, count);
+    }
+
     internal static ResolutionResult Materialize(ResolutionResult result)
     {
         // Verification compares commands, events and final state. Only a later retry may need these views.
@@ -68,7 +86,14 @@ internal static class DeferredResolutionViews
         public void Dispose() => setting.Value = previous;
     }
 
-    private sealed class DeferredView<T>(Func<IReadOnlyDictionary<string, T>> build, int count)
+    private sealed class PlayerUpdate<T>(IReadOnlyDictionary<string, T> original, string player,
+        Func<IReadOnlyDictionary<string, T>> build, int count) : DeferredView<T>(build, count)
+    {
+        internal string Player => player;
+        internal IReadOnlyDictionary<string, T> Original => original;
+    }
+
+    private class DeferredView<T>(Func<IReadOnlyDictionary<string, T>> build, int count)
         : IReadOnlyDictionary<string, T>
     {
         private readonly Lazy<IReadOnlyDictionary<string, T>> projection = new(build);
