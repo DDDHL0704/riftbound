@@ -2785,7 +2785,7 @@ internal static partial class ActionPromptBuilder
         state.PendingCardChoice?.ChoiceWindow == "TRIGGER_CONFIRMATION"
         && action is CommandTypes.TapRune or CommandTypes.RecycleRune or CommandTypes.ActivateAbility or CommandTypes.LegendAct;
 
-    private static ActionPromptCandidateDto BuildCandidate(
+    internal static ActionPromptCandidateDto BuildCandidate(
         MatchState state,
         string playerId,
         string action,
@@ -7223,7 +7223,9 @@ public sealed partial class MatchSession : IMatchSession
                 else
                 {
                     if (previousStep is { } previous) intentCache[previous.Key] = previous.Retry;
-                    previousStep = ruleEngine is CoreRuleEngine && result.State.Status == MatchStatuses.InProgress
+                    // Replay already defers these views. Preparing a second copy would read every snapshot for its clock.
+                    previousStep = !DeferredResolutionViews.Replaying && ruleEngine is CoreRuleEngine
+                        && result.State.Status == MatchStatuses.InProgress
                         && result.OnlyFor is null
                         ? (cacheKey, entry with { Result = DeferRetryViews(result, rewindFrame, stopSeats) }) : null;
                 }

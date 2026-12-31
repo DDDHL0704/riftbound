@@ -197,6 +197,5 @@ public sealed partial class MatchSession
 
     private static IReadOnlyDictionary<string, SnapshotDto> WithClock(
         IReadOnlyDictionary<string, SnapshotDto> snapshots, MatchClockDto? clock)
-        => clock is null ? snapshots : snapshots.ToDictionary(pair => pair.Key,
-            pair => pair.Value with { Clock = clock }, StringComparer.Ordinal);
+        => clock is null ? snapshots : DeferredResolutionViews.Project(snapshots, snapshot => snapshot with { Clock = clock });
 }

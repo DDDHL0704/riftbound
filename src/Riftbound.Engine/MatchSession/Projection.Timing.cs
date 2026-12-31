@@ -1266,8 +1266,7 @@ public sealed partial record ResolutionResult
             var active = playerId == state.ActivePlayerId;
             var prompt = ActionPromptBuilder.Build(state, playerId, active,
                 active ? "当前玩家普通开环行动" : "等待对手行动",
-                active ? WithSurrender("PLAY_CARD", "ACTIVATE_ABILITY", "ASSEMBLE_EQUIPMENT", "MOVE_UNIT",
-                    "DECLARE_BATTLE", "HIDE_CARD", "REVEAL_CARD", "TAP_RUNE", "RECYCLE_RUNE", "LEGEND_ACT", "END_TURN")
+                active ? MatchSession.MainOpenActions
                     : WithSurrender("WAIT"));
             // The wire contract exposes candidates with Enabled and a reason. Preserve
             // that same shape for initial, accepted, rejected and recovered positions.
