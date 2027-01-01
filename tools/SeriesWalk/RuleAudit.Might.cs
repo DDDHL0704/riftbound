@@ -150,7 +150,7 @@ internal sealed partial class RuleAudit
         int bonus = text.Contains("把你的分数加到我的战力上") ? state.PlayerScores.GetValueOrDefault(p) : 0;
         if (text.Contains("数值等同于你废牌堆的卡牌数量")) bonus += state.PlayerZones[p].Graveyard.Count;
         if (text.Contains("如果你至少支付了{{A}}{{A}}，则我获得{{S}}+2") && state.RunePools[p].PaidPowerThisTurn >= 2) bonus += 2;
-        if (text.Contains("消耗了不低于{{4}}的费用来打出一个法术") && expensiveSpell.Contains(p)) bonus += 4;
+        if (text.Contains("消耗了不低于{{4}}的费用来打出一个法术，则我获得{{S}}+4") && expensiveSpell.Contains(p)) bonus += 4;
         foreach (var item in gear)
         {
             if (!Lower.Value.TryGetValue(item.CardNo ?? "", out var box) || box.CardNo == "SFD·042/221") return null;
