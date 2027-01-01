@@ -49,6 +49,11 @@ public sealed class HiddenSourceEffectTests
         await game.ColdCheckpoint();
         await game.Top();
 
+        var ids = new PrivateObjectIdAudit.PrivateIds([source], game.State);
+        Assert.Null(PrivateObjectIdAudit.Find(game.SnapshotFor("P2"), ids));
+        Assert.Null(PrivateObjectIdAudit.Find(images, ids));
+        Assert.NotNull(PrivateObjectIdAudit.Find(images[0] + ":" + source, ids));
+        Assert.NotNull(PrivateObjectIdAudit.Find(source + "-TOKEN-003", ids));
         var events = game.Events().Where(row => row.Event.Kind == "UNIT_COPY_RESOLVED").Select(row => row.Event).ToArray();
         foreach (var viewer in new[] { "P1", "P2", ProjectionViewers.Spectator })
         {

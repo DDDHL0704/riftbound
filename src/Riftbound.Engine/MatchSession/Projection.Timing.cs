@@ -634,15 +634,8 @@ public sealed partial record ResolutionResult
         return true;
     }
 
-    // A public captured skill must not disclose a source's later deck object,
-    // including to its owner. An active observation/reveal retains its normal
-    // viewer-specific permission; no deck position is inferred from the skill.
     internal static string VisiblePublicSkillSourceObjectIdForViewer(MatchState state, string objectId, string viewer)
-        => state.PlayerZones.Values.Any(zones => zones.MainDeck.Contains(objectId, StringComparer.Ordinal)
-                || zones.RuneDeck.Contains(objectId, StringComparer.Ordinal))
-            && !CoreRuleEngine.CanViewObservedDeckCard(state, objectId, viewer)
-            && !CoreRuleEngine.IsPubliclyRevealedDeckCard(state, objectId)
-            ? "HIDDEN" : VisibleObjectIdForViewer(state, objectId, viewer);
+        => VisibleObjectIdForViewer(state, objectId, viewer);
 
     internal static string VisibleObjectIdForViewer(
         MatchState state,
@@ -749,7 +742,8 @@ public sealed partial record ResolutionResult
         }
 
         var visibleId = metadataId;
-        foreach (var hiddenObjectId in HiddenObjectIdsForViewer(state, viewerPlayerId)
+        foreach (var hiddenObjectId in state.CardObjects.Keys
+            .Where(id => metadataId.Contains(id, StringComparison.Ordinal) && IsHiddenObjectIdForViewer(state, id, viewerPlayerId))
             .OrderByDescending(objectId => objectId.Length)
             .ThenBy(objectId => objectId, StringComparer.Ordinal))
         {
@@ -792,7 +786,7 @@ public sealed partial record ResolutionResult
     }
 
     // 换回合清空离场记录后，已发出的指示物序号仍能区分公开指示物与同前缀的手牌。
-    private static bool IsIssuedTokenPrefix(MatchState state, string text, int end, string id)
+    internal static bool IsIssuedTokenPrefix(MatchState state, string text, int end, string id)
     {
         const string marker = "-TOKEN-";
         if (!text.AsSpan(end).StartsWith(marker, StringComparison.Ordinal)
@@ -819,30 +813,6 @@ public sealed partial record ResolutionResult
         return false;
     }
 
-    private static IReadOnlyList<string> HiddenObjectIdsForViewer(
-        MatchState state,
-        string viewerPlayerId)
-    {
-        var hiddenObjectIds = new List<string>();
-        foreach (var (playerId, zones) in state.PlayerZones)
-        {
-            if (!string.Equals(playerId, viewerPlayerId, StringComparison.Ordinal))
-            {
-                hiddenObjectIds.AddRange(zones.Hand);
-                hiddenObjectIds.AddRange(zones.MainDeck);
-                hiddenObjectIds.AddRange(zones.RuneDeck);
-            }
-
-            hiddenObjectIds.AddRange(zones.Battlefields.Where(objectId =>
-                IsHiddenBattlefieldStandbyForViewer(state, objectId, viewerPlayerId)));
-        }
-
-        return hiddenObjectIds
-            .Where(objectId => !string.IsNullOrWhiteSpace(objectId))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-    }
-
     private static bool IsHiddenObjectIdForViewer(
         MatchState state,
         string objectId,
@@ -853,27 +823,17 @@ public sealed partial record ResolutionResult
             return false;
         }
 
-        if (CoreRuleEngine.CanViewObservedDeckCard(state,objectId,viewerPlayerId) || CoreRuleEngine.IsPubliclyRevealedHandCard(state, objectId) || CoreRuleEngine.IsPubliclyRevealedDeckCard(state, objectId)) return false;
-        if (IsHiddenBattlefieldStandbyForViewer(state, objectId, viewerPlayerId))
+        objectId = StackObjectRules.ReferencedCardId(state, objectId);
+        if (IsHiddenBattlefieldStandbyForViewer(state, objectId, viewerPlayerId)) return true;
+        foreach (var (owner, zones) in state.PlayerZones)
         {
-            return true;
+            if (owner != viewerPlayerId && zones.Hand.Contains(objectId, StringComparer.Ordinal))
+                return !CoreRuleEngine.IsPubliclyRevealedHandCard(state, objectId);
+            // 108.4.e、108.5.d：两个牌堆对本人也保密，正在查看或公开展示的牌除外。
+            if (zones.MainDeck.Contains(objectId, StringComparer.Ordinal) || zones.RuneDeck.Contains(objectId, StringComparer.Ordinal))
+                return !CoreRuleEngine.CanViewObservedDeckCard(state, objectId, viewerPlayerId)
+                    && !CoreRuleEngine.IsPubliclyRevealedDeckCard(state, objectId);
         }
-
-        foreach (var (playerId, zones) in state.PlayerZones)
-        {
-            if (string.Equals(playerId, viewerPlayerId, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (zones.Hand.Contains(objectId, StringComparer.Ordinal)
-                || zones.MainDeck.Contains(objectId, StringComparer.Ordinal)
-                || zones.RuneDeck.Contains(objectId, StringComparer.Ordinal))
-            {
-                return true;
-            }
-        }
-
         return false;
     }
 

@@ -223,25 +223,33 @@ public sealed class SkillSourceVisibilityTests
         CheckPublicSkill(game, id, no, CoreRuleEngine.BeginningRecycleEffect);
     }
 
-    [Fact]
-    public async Task InsightMustNotNameItsOwnSourceBelowTheTwoObservedCards()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InsightNamesItsRecycledSourceOnlyWhileInspectingThatCard(bool onlyCard)
     {
         const string id = "VISIONARY-PRIVATE", no = "UNL-062/219";
         var initial = Put(Put(Create("OGN·278/298"), id, no, "P1", "HAND"), "KILL", "OGN·229/298", "P1", "HAND");
+        if (onlyCard)
+            foreach (var card in initial.PlayerZones["P1"].MainDeck)
+                initial = RadUnitEffectTestFixture.Place(initial, card, "P1", "HAND");
         var game = new Driver(Put(initial, "DISPOSE", "UNL-103/219", "P2", "HAND"));
         await game.Act("P1", new PlayCardCommand(id, no, [], Destination: "BATTLEFIELD:BF"));
         await game.Act("P1", new PlayCardCommand("KILL", "OGN·229/298", [id]));
         await game.Top();
         await Recycle(game, id);
-        await game.Top();
+        await PrivateObjectIdAuditTests.Resolve(game);
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
-        Assert.DoesNotContain(id, choice.ContextObjectIds);
+        Assert.Equal(onlyCard, choice.ContextObjectIds.Contains(id));
+        var select = Assert.Single(game.PromptFor("P1").Candidates!, c => c.Action == CommandTypes.ChooseCards);
+        Assert.Equal(onlyCard ? id : "HIDDEN", select.Metadata!["sourceObjectId"]);
         CheckPublicSkill(game, id, no, choice.EffectKind, inDeck: true);
         foreach (var player in new[] { "P1", "P2" })
         {
-            Assert.DoesNotContain(id, JsonSerializer.Serialize(game.PromptFor(player), Json));
+            var viewing = onlyCard && player == "P1";
+            if (!viewing) Assert.DoesNotContain(id, JsonSerializer.Serialize(game.PromptFor(player), Json));
             var pending = JsonSerializer.SerializeToElement(game.SnapshotFor(player).Timing["pendingCardChoice"], Json);
-            Assert.Equal("HIDDEN", pending.GetProperty("sourceObjectId").GetString());
+            Assert.Equal(viewing ? id : "HIDDEN", pending.GetProperty("sourceObjectId").GetString());
         }
         await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
     }

@@ -265,7 +265,7 @@ public sealed class EzrealCombatSkillTests
         Assert.Equal("HIDDEN", stack["sourceObjectId"]);
         var done = await Top(returned.State); Assert.Contains("HOST", done.State.PlayerZones["P1"].Hand);
         Assert.DoesNotContain(done.Events, e => e.Kind == "UNIT_MOVED_TO_BASE");
-        Assert.All(done.Events.Where(e => e.Payload.ContainsKey("sourceObjectId")), e => Assert.NotEqual("HOST", e.Payload["sourceObjectId"])); Check(done.State);
+        PrivateObjectIdAudit.AssertPrivateEvents(done.State, done.Events, "HOST");
     }
 
     [Theory, InlineData(false), InlineData(true)]

@@ -63,6 +63,12 @@ public sealed partial record ResolutionResult
 
             foreach (var key in PlayerFields)
                 if (Read(item, key) is { } player && state.Seats.ContainsKey(player)) payload[key] = player;
+            // 393：结算的是已公开的链项。即使来源已不可见，仍沿用链上牌面和效果。
+            if (item.Kind == "STACK_ITEM_RESOLVED")
+            {
+                if (Read(item, "cardNo") is { } face) payload["cardNo"] = face;
+                if (Read(item, "effectKind") is { } effect) payload["effectKind"] = effect;
+            }
             if (item.Kind == "RULE_CHOICE_SELECTED")
             {
                 payload["kind"] = Read(item, "kind");

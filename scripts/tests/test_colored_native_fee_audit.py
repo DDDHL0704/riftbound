@@ -130,7 +130,7 @@ class NativeUnitBindingAuditTests(unittest.TestCase):
         self.root = Path(temporary.name)
         repository = Path(__file__).parents[2]
         self.paths = [
-            'CoreRuleEngine.cs', 'CoreRuleEngine.NativeUnitActivations.cs', 'SelfAbilitySourceRules.cs',
+            'CoreRuleEngine.cs', 'CoreRuleEngine.NativeUnitActivations.cs', 'SelfAbilitySourceRules.cs', 'GameEventObjectRefProjector.cs',
             'MatchSession.cs', 'MatchRecovery.cs', 'MatchRecovery/Authoritative.Resources.cs']
         for name in self.paths:
             destination = self.root / 'src/Riftbound.Engine' / name
@@ -199,7 +199,9 @@ class NativeUnitBindingAuditTests(unittest.TestCase):
 
     def test_hidden_source_projection_events_and_validation_must_agree(self):
         for path, token in [
-            ('CoreRuleEngine.cs', '!IsParsedUnitHeldContext(resolvedItem.HeldContext) && resolvedItem.NativeUnitActivation is null'),
+            ('CoreRuleEngine.cs', '["sourceObjectId"] = resolvedItem.SourceObjectId,'),
+            ('GameEventObjectRefProjector.cs', 'var payload = RedactHiddenPayloadRecord(gameEvent.Payload, Hide, out var changed);'),
+            ('GameEventObjectRefProjector.cs', 'var view = new EventView(eventState, viewerPlayerId ?? ProjectionViewers.Spectator);'),
             ('CoreRuleEngine.cs', '"targetObjectIds"] = resolvedItem.UnitEvent is null && resolvedItem.NativeUnitActivation is null'),
             ('CoreRuleEngine.NativeUnitActivations.cs', 'ProjectionViewers.Spectator'),
             ('CoreRuleEngine.NativeUnitActivations.cs', 'pair.Key is "sourceObjectId" or "unitSourceObjectId"'),

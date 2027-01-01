@@ -142,7 +142,7 @@ public sealed class ViktorOpponentTurnPlayTests
         var priorEvents = game.Events().Length;
         await game.Top();
         var token = Assert.Single(Minions(game.State)); Assert.DoesNotContain("HOST", token.ObjectId);
-        Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(game.Events().Skip(priorEvents)));
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(priorEvents), "HOST");
         Assert.Contains(token.ObjectId, game.State.PlayerZones["P1"].Base); await game.Replay();
     }
 
