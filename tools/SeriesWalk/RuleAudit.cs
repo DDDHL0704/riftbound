@@ -83,6 +83,9 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog,
             turn = duel = battle = null;
             submitted.Clear();
             started.Clear();
+            playBans.Clear();
+            ownTurns.Clear();
+            conqueredThisTurn.Clear();
             scored.Clear();
             inventory.Clear();
             ResetKeywords();
@@ -182,7 +185,9 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog,
             Check("skillShield", effect.SpellshieldTaxPower == tax, $"{effect.SpellshieldTaxPower}/{tax}");
         Keywords();
         Combat(command, result);
+        CheckSubmission(command, result);
         BoardMight(result);
+        CheckOffers(result);
     }
 
     private readonly Dictionary<string, (string? Owner, string? Number)> inventory = [];
