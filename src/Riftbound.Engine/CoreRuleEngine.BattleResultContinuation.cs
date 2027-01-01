@@ -99,9 +99,7 @@ public sealed partial class CoreRuleEngine
                 && !collected.Events.Any(e => e.Kind is "UNIT_TOKEN_CREATED" or "EQUIPMENT_TOKEN_CREATED"))
             {
                 collected = OrderPermanentPlayMoments(state, collected);
-                // 付款中独立结算的资源技能已按回答步入队，不参与本步进场的配对。
                 var batch = collected.State.TriggerQueue.Where(t => t.PlayMoment is null
-                    && (t.EnqueuedAtTick is null || t.EnqueuedAtTick == collected.State.Tick)
                     && !state.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)).ToArray();
                 if (PermanentPlayPositions(collected.State, batch, collected.State.Tick) is { } positions)
                     collected = DeferCompanionPermanentPlayOrdering(state, collected, positions);
