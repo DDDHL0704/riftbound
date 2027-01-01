@@ -550,40 +550,63 @@ test("the first try to be back waits a second where the server may be stopping, 
   assert.deepEqual(waits(), USUAL);
 });
 
-test("seen again, a page finds out that its line is dead in a moment, and leaves a live one alone", async (t) => {
-  assert.equal(typeof signalR.HubConnection.prototype.serverTimeout, "function", "SignalR still has it");
+/** A page at the table that goes out of sight and comes back; `seen` tells how often it has given its line up by then. */
+async function sleeper(t) {
   const client = await atTable(board("IN_PROGRESS"));
-  t.after(() => Object.assign(document, { hidden: false }));
+  // Left open, it would go on looking out in the next case.
+  t.after(() => (Object.assign(document, { hidden: false }), client.close()));
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
-  const away = (ms) => ((document.hidden = true), document.dispatchEvent(new Event("visibilitychange")), t.mock.timers.tick(ms));
-  const seen = (ms) => ((document.hidden = false), document.dispatchEvent(new Event("visibilitychange")), t.mock.timers.tick(ms), hub.given);
-  // A heartbeat that came while the page slept is read once it wakes.
+  const turn = (hidden) => (ms) => ((document.hidden = hidden), document.dispatchEvent(new Event("visibilitychange")), t.mock.timers.tick(ms), hub.given);
   hub.beat();
-  away(20_000);
-  assert.equal(seen(400), 0);
-  hub.beat();
-  t.mock.timers.tick(100);
-  t.mock.timers.tick(60_000);
-  assert.equal(hub.given, 0, "nor is it looked at again");
+  return { client, away: turn(true), seen: turn(false), wait: (ms) => (t.mock.timers.tick(ms), hub.given) };
+}
+
+test("seen again, a page asks its server something, and gives up a line on which nothing comes back", async (t) => {
+  assert.equal(typeof signalR.HubConnection.prototype.serverTimeout, "function", "SignalR still has it");
+  const { away, seen, wait } = await sleeper(t);
+  for (const ms of [6_000, 60_000]) {
+    Object.assign(hub, { given: 0, calls: [] });
+    hub.beat();
+    away(ms);
+    assert.deepEqual([seen(1_999), wait(1)], [0, 1], `away for ${ms}`);
+    assert.equal(hub.retry.nextRetryDelayInMilliseconds({ previousRetryCount: 0 }), 0, "the first try to be back is at once");
+    assert.deepEqual([wait(20_000), hub.calls], [1, [["AmIAdmin"]]], "once");
+  }
+});
+
+test("seen again, a page keeps a line that is slow to wake up, and one that brings no heartbeats", async (t) => {
+  const { away, seen, wait } = await sleeper(t);
+  // Long polling: silent for as long as nothing happens, and it answers.
+  hub.answers.AmIAdmin = () => void setTimeout(hub.beat, 1_900);
   away(60_000);
-  assert.deepEqual([seen(400), (t.mock.timers.tick(100), hub.given)], [0, 1]);
-  // Gone for a few seconds only: once the next heartbeat is overdue.
+  assert.deepEqual([seen(2_000), wait(60_000)], [0, 0]);
+  // What was sent while it slept comes in before the answer does.
+  hub.answers.AmIAdmin = () => void setTimeout(hub.beat, 5_000);
+  away(60_000);
+  setTimeout(hub.beat, 1_000);
+  assert.deepEqual([seen(2_000), wait(60_000)], [0, 0]);
+});
+
+test("a page that goes out of sight again, is on its way back or has left gives no line up", async (t) => {
+  const { client, away, seen, wait } = await sleeper(t);
+  away(60_000);
+  assert.deepEqual([seen(1_000), away(60_000)], [0, 0]);
+  assert.deepEqual([seen(1_999), wait(1)], [0, 1], "asked anew");
   hub.given = 0;
-  hub.beat();
-  away(6_000);
-  assert.deepEqual([seen(10_900), (t.mock.timers.tick(100), hub.given)], [0, 1]);
-  // Already on its way back, or closed, there is nothing to give up; back again, the line counts from there.
-  hub.given = 0;
+  // Dropped and back while it waited for the answer.
+  away(60_000);
+  seen(1_000);
+  void hub.back();
+  assert.equal(wait(20_000), 0);
+  hub.calls = [];
   hub.state = signalR.HubConnectionState.Reconnecting;
   away(60_000);
   assert.equal(seen(20_000), 0);
   hub.state = signalR.HubConnectionState.Connected;
-  away(60_000);
-  void hub.back();
-  assert.equal(seen(10_000), 0);
   await client.close();
   away(60_000);
   assert.equal(seen(20_000), 0);
+  assert.deepEqual(hub.asked("AmIAdmin"), []);
 });
 
 /** The server calls a pairing off, or closes a room for another `reasonCode`. */

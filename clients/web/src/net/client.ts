@@ -325,11 +325,11 @@ const RETRY_MS = 3000;
  */
 const FIRST_RETRY_MS = 1000;
 
-/** The server sends a heartbeat after 15 seconds without another word: a line silent for longer than this is dead. */
+/** The server sends a heartbeat after 15 seconds without another word: a line lost after a longer silence was dead before that. */
 const SILENCE_MS = 17_000;
 
-/** What came for a page while it slept reaches it within this time of its being seen again. */
-const WAKE_MS = 500;
+/** How long the server has to answer a page that is seen again: enough for a phone whose network wakes up with it. */
+const ANSWER_MS = 2000;
 
 /**
  * How long a page the server put out leaves this device's login alone. It may be a password changed in another tab: that
@@ -873,17 +873,21 @@ export class GameClient {
 
   /**
    * The page is seen again. Its line may have died meanwhile without the browser noticing: SignalR gives it thirty
-   * seconds, and a page asleep does not count them. One that stays silent is given up here, as SignalR does then.
+   * seconds, and a page asleep does not count them. So the server is asked something, and a line on which nothing at all
+   * comes back is given up, as SignalR does then. Silence alone proves nothing: long polling brings no heartbeats.
    */
   private wake = () => {
-    if (document.hidden) return;
     clearTimeout(this.waking);
-    this.waking = setTimeout(
-      () => {
-        if (this.connection?.state === signalR.HubConnectionState.Connected && this.silent()) this.connection["serverTimeout"]();
-      },
-      Math.max(WAKE_MS, this.heard + SILENCE_MS - Date.now()),
-    );
+    const connection = this.connection;
+    if (document.hidden || connection?.state !== signalR.HubConnectionState.Connected) return;
+    const asked = Date.now();
+    void connection.invoke("AmIAdmin").catch(() => undefined);
+    this.waking = setTimeout(() => {
+      if (connection.state !== signalR.HubConnectionState.Connected || this.heard >= asked) return;
+      // Dead for sure: the first try to be back need not wait.
+      this.heard = 0;
+      connection["serverTimeout"]();
+    }, ANSWER_MS);
   };
 
   /**

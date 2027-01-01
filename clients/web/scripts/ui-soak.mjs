@@ -473,11 +473,11 @@ async function playMatch(browser, a, b, idx) {
   return report;
 }
 
-/** Whether this seat comes to show the result of the whole match, as STEP tells it. */
-const matchOver = (p) =>
+/** The result of the whole match, as STEP tells it, once this seat's page shows it; null if it does not. */
+const resultAt = (p) =>
   p
-    .waitForFunction(() => document.querySelector(".result")?.textContent.includes("等待下一局") === false, null, { timeout: 15000 })
-    .then(() => true, () => false);
+    .waitForFunction(() => [document.querySelector(".result")?.textContent].find((text) => text && !text.includes("等待下一局")), null, { timeout: 15000 })
+    .then((text) => text.jsonValue(), () => null);
 
 // From the sign-in page to the result, told in the report as it goes.
 async function playOut(pages, idx, report) {
@@ -518,9 +518,10 @@ async function playOut(pages, idx, report) {
         if (RELOAD_EVERY && report.steps % RELOAD_EVERY === 0) {
           await p.reload();
           // That action may have been the match's last: the page then opens the lobby, and the other seat shows the result.
-          const back = await p.waitForSelector(".table, .lobby-shell", { timeout: 15000 }).catch(() => null);
+          const back = await p.waitForSelector(".table, main.sealed, .lobby-shell", { timeout: 15000 }).catch(() => null);
           const lobby = await back?.evaluate((e) => e.matches(".lobby-shell"));
-          if (!back || (lobby && !(await matchOver(pages[1 - i])))) report.rejections.push({ player: i, after: "reload", toast: "未能回到对局" });
+          if (lobby) report.result = await resultAt(pages[1 - i]);
+          if (!back || (lobby && !report.result)) report.rejections.push({ player: i, after: "reload", toast: "未能回到对局" });
           report.reloads = (report.reloads ?? 0) + 1;
         }
         // SOAK_SHOTS=n saves both seats every n actions, for reviewing the table by eye.
