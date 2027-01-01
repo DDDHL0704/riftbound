@@ -74,10 +74,12 @@ if (args.FirstOrDefault() == "rules")
     // A one-series run must reproduce the reported seed with the same preferences.
     var batch = seriesCount > 1 && targets.Count > 0 && args[1] == "sealed"
         ? await LimitedCoverage.Seeds(start, seriesCount, catalog, targets) : Enumerable.Range(start, seriesCount);
+    // Pool all seats and seeds in this shard. Do not print decklists or private object IDs.
+    var coverage = new Dictionary<string, Dictionary<string, int>>();
     await Parallel.ForEachAsync(batch,
         new ParallelOptions { MaxDegreeOfParallelism = 2 }, async (seed, _) =>
     {
-        var audit = new RuleAudit(catalog);
+        var audit = new RuleAudit(catalog, coverage);
         var walk = new SeriesWalk(seed) { InspectPayment = audit.InspectPayment };
         try
         {
@@ -95,6 +97,7 @@ if (args.FirstOrDefault() == "rules")
             Console.WriteLine($"STOP {audit.Report(seed, limited || plan != null ? walk.LimitedSummary() : null)} {error.GetType().Name} {frame?.Trim()}");
         }
     });
+    Console.WriteLine("COVERAGE " + System.Text.Json.JsonSerializer.Serialize(coverage));
     return errors == 0 ? 0 : 1;
 }
 

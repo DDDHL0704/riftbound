@@ -140,20 +140,33 @@ public sealed partial class SeriesWalk
         return PlayStandard(false, onStep);
     }
 
-    private async Task<PlayCardCommand?> PreferredPlay(MatchState state, ActionPromptDto prompt)
+    // Try each preferred skill once per turn so repeatable free actions cannot stall a walk.
+    private readonly HashSet<(int Turn, string Source, string Ability)> usedPreferred = [];
+
+    private async Task<GameCommand?> PreferredAction(MatchState state, ActionPromptDto prompt)
     {
-        var play = prompt.Candidates!.First(c => c.Enabled && c.Action == CommandTypes.PlayCard);
-        var hand = state.PlayerZones[prompt.PlayerId].Hand;
-        var rows = Rows(play).Where(r => r.GetValueOrDefault("composable") is true
-            && r.GetValueOrDefault("sourceObjectId") is string id && hand.Contains(id)
-            && targetPlan!.Targets.Contains(state.CardObjects[id].CardNo!))
-            .Select(r => JsonSerializer.SerializeToElement(r, JsonSerializerOptions.Web)).ToArray();
-        foreach (var row in rows)
-        foreach (var option in PromptCommandAuditTests.RowCommands(play.Action, row, rows, state, prompt.PlayerId).Take(8))
+        var engine = new CoreRuleEngine();
+        foreach (var candidate in (prompt.Candidates ?? []).Where(c => c.Enabled && c.Action is
+            CommandTypes.PlayCard or CommandTypes.ActivateAbility or CommandTypes.LegendAct or CommandTypes.AssembleEquipment)
+            .OrderByDescending(c => c.Action == CommandTypes.PlayCard))
         {
-            var choice = (PlayCardCommand)Fund(option, row);
-            var trial = await new CoreRuleEngine().ResolveAsync(state, new("walk", prompt.PlayerId, choice.CmdType), choice, default);
-            if (trial.Accepted) return choice;
+            var rows = Rows(candidate).Where(r => r.GetValueOrDefault("composable") is true
+                && r.GetValueOrDefault("sourceObjectId") is string id
+                && targetPlan!.Targets.Contains(state.CardObjects[id].CardNo!))
+                .Select(r => JsonSerializer.SerializeToElement(r, JsonSerializerOptions.Web)).ToArray();
+            foreach (var row in rows)
+            {
+                var key = (state.TurnNumber, row.GetProperty("sourceObjectId").ToString(),
+                    row.TryGetProperty("abilityId", out var ability) ? ability.ToString() : candidate.Action);
+                if (usedPreferred.Contains(key)) continue;
+                foreach (var option in PromptCommandAuditTests.RowCommands(candidate.Action, row, rows, state, prompt.PlayerId).Take(8))
+                {
+                    var choice = Fund(option, row);
+                    if (!(await ProbePayment(engine, state, prompt, choice, "walk")).Accepted) continue;
+                    if (choice is not PlayCardCommand) usedPreferred.Add(key);
+                    return choice;
+                }
+            }
         }
         return null;
     }

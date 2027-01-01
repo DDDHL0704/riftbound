@@ -480,6 +480,9 @@ public sealed partial class SeriesWalk(int seed)
         if (actions.Contains(CommandTypes.ChooseHandCards) && state.PendingHandChoice is { } hand)
             return new ChooseHandCardsCommand(hand.ChoiceId, hand.ChoiceWindow,
                 hand.LegalObjectIds.OrderBy(_ => random.Next()).Take(hand.RequiredCount).ToArray());
+        if (targetPlan != null && (actions.Contains(CommandTypes.EndTurn) || actions.Contains(CommandTypes.PassFocus)
+            || actions.Contains(CommandTypes.PassPriority)) && await PreferredAction(state, prompt) is { } preferredAction)
+            return preferredAction;
         var moves = TokenRecoveryWalkTests.Moves(prompt).Where(m => m.Destination != "BASE").ToArray();
         // Singles spend their runes aggressively. Series also exercise off-turn
         // reactions by leaving up to two ready runes when holding one.
@@ -495,7 +498,6 @@ public sealed partial class SeriesWalk(int seed)
             }
             if (limitedSet == null && actions.Contains(CommandTypes.PlayCard))
             {
-                if (targetPlan != null && await PreferredPlay(state, prompt) is { } reaction) return reaction;
                 var response = TokenRecoveryWalkTests.Choose(state, prompt, random);
                 if (response is PlayCardCommand && (await ProbePayment(new CoreRuleEngine(), state, prompt, response, "walk")).Accepted) return response;
             }
@@ -530,7 +532,6 @@ public sealed partial class SeriesWalk(int seed)
             }
             if (limitedSet == null && actions.Contains(CommandTypes.PlayCard))
             {
-                if (targetPlan != null && await PreferredPlay(state, prompt) is { } play) return play;
                 var engine = new CoreRuleEngine();
                 for (var i = 0; i < 5; i++)
                 {

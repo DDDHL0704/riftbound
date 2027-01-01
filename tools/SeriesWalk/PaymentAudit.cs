@@ -50,6 +50,13 @@ internal sealed partial class RuleAudit
         {
             context = $"t{state.TurnNumber}/{steps+1}/{command.CmdType}";
             events = result.Events;
+            if (command is PlayCardCommand attempt)
+                CountCard(result.Accepted ? "legal" : result.ErrorCode switch
+                {
+                    ErrorCodes.InsufficientCost => "unfunded",
+                    ErrorCodes.InvalidTarget => "invalidTarget",
+                    _ => "otherRejection"
+                }, attempt.CardNo);
             if (!result.Accepted)
             {
                 Check("payRejected", frozen.AsSpan().SequenceEqual(Position(result.State))
