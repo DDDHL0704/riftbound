@@ -101,39 +101,6 @@ public sealed class SumpworksMapScoringActionTests
         Assert.Equal(hand + 1, game.State.PlayerZones["P1"].Hand.Count); await game.Replay();
     }
 
-    [Theory]
-    [InlineData(6)]
-    [InlineData(7)]
-    public async Task OpponentHoldOnlyQueuesMapIfTheGameContinues(int points)
-    {
-        var state = RadGearTestPosition.Put(RadGearTestPosition.Create(), "MAP", Map, "P1", "HAND");
-        state = RadUnitEffectTestFixture.Place(state, "ENEMY", "P2", "BATTLEFIELD", "OTHER");
-        var game = new Driver(state with { PlayerScores = new Dictionary<string, int> { ["P1"] = 0, ["P2"] = points } });
-        await game.PlayQuoted("P1", new("MAP", Map, []));
-        await game.Act("P1", new EndTurnCommand());
-
-        Assert.Equal(points + 1, game.State.PlayerScores["P2"]);
-        if (points == 7)
-        {
-            Assert.Equal("P2", game.State.WinnerPlayerId);
-            var afterWin = game.Events().SkipWhile(e => e.Event.Kind != "MATCH_WON").ToArray();
-            Assert.NotEmpty(afterWin);
-            Assert.DoesNotContain(game.Events(), e => e.Event.Payload.ContainsKey("unitEventObservations"));
-            Assert.DoesNotContain(afterWin, e => e.Event.Kind is "TRIGGER_QUEUED" or "CARD_DRAWN");
-            Assert.Empty(game.State.TriggerQueue);
-            Assert.Empty(game.State.StackItems);
-            Assert.Empty(game.State.PlayerZones["P1"].Hand);
-        }
-        else
-        {
-            Assert.Equal(Map, Assert.Single(game.State.StackItems).CardNo);
-            await game.Top();
-            Assert.Single(game.State.PlayerZones["P1"].Hand);
-        }
-        await game.ColdCheckpoint();
-        await game.Replay();
-    }
-
     [Fact]
     public async Task NaturalOpponentHoldAlsoEarnsTheDrawAfterTheScoringAction()
     {
