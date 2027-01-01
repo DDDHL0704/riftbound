@@ -56,10 +56,19 @@ internal sealed partial class RuleAudit
                     c.ControllerId == source.ControllerId && c.Tags.Contains("CARD_TYPE:RUNE")) <= 4)
                     price.Mana = Math.Max(0,price.Mana-3);
                 var altar = Field(before,source) is { } site && Printed(before.CardObjects[site]).Contains("强化}}费用减少");
-                CompareSymbols(e,"payEmpower", Symbols(Printed(source),"强化")!.Symbols, altar && mana == price.Mana && power < price.Power ? 1 : 0);
-                Check("empowerCost", !altar ? price == (mana,power) :
-                    (mana,power) == (Math.Max(0,price.Mana-1),price.Power) ||
-                    (mana,power) == (price.Mana,Math.Max(0,price.Power-1)), source.CardNo!);
+                // CN 827.1, 404.3: empower is an activation. The Forge reduces mana only.
+                var player = Text(e,"playerId") ?? source.ControllerId ?? actor;
+                var forge = source.Tags.Contains("CARD_TYPE:EQUIPMENT") && !equipmentActivated.Contains(player)
+                    ? Fields(before).Select(key => before.CardObjects[key]).Count(f => f.ControllerId == player
+                        && Printed(f).Contains("每回合首次打出的友方装备的主动技能")) : 0;
+                bool Matches(int cost) => !altar ? (mana,power) == (cost,price.Power) :
+                    (mana,power) == (Math.Max(0,cost-1),price.Power) ||
+                    (mana,power) == (cost,Math.Max(0,price.Power-1));
+                var discounted = Math.Max(0,price.Mana-forge);
+                var allowFull = forge > 0 && uncertainActivations.Contains(player);
+                var reducedPower = altar && power < price.Power && (mana == discounted || allowFull && mana == price.Mana);
+                CompareSymbols(e,"payEmpower", Symbols(Printed(source),"强化")!.Symbols, reducedPower ? 1 : 0);
+                Check("empowerCost", Matches(discounted) || allowFull && Matches(price.Mana), source.CardNo!);
             }
             if (window != "PLAY_CARD" || !cards.TryGetValue(Text(e,"cardNo") ?? "", out var face)) continue;
             var item = after.StackItems.FirstOrDefault(i => i.StackItemId == Text(e,"playId"));

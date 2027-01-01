@@ -112,6 +112,8 @@ internal sealed partial class RuleAudit
                     break;
                 case "TURN_END_CLEANUP_STARTED":
                     Check("end", main);
+                    // CN 317.2.d/f: resolving an item restarts expiry, including its pool clear.
+                    cleared = false;
                     ended = true;
                     break;
                 case "BATTLEFIELD_HELD":
@@ -204,7 +206,8 @@ internal sealed partial class RuleAudit
             }
         }
         if (Has("BATTLEFIELD_HELD") || Has("BATTLEFIELD_CONQUERED")) Check("scoring", actions.Count == 0);
-        if (Has("TURN_END_CLEANUP_STARTED")) Check("endClear", events.Any(e => e.Kind == "RUNE_POOL_CLEARED" && Text(e,"timing") == "TURN_END"));
+        var cleanups = events.Count(e => e.Kind == "TURN_END_CLEANUP_STARTED");
+        if (cleanups > 0) Check("endClear", cleanups == events.Count(e => e.Kind == "RUNE_POOL_CLEARED" && Text(e,"timing") == "TURN_END"));
         if (Has("RUNE_POOL_CLEARED") && !events.Any(e => e.Kind.Contains("GAIN") && e.Kind != "SCORE_GAINED"))
             Check("zero", after.RunePools.Values.All(r => r.Mana + r.DuelOnlyMana + r.SpellOnlyMana
                 + r.UnitPlayOrUnitAbilityOnlyMana + Power(r) == 0));
