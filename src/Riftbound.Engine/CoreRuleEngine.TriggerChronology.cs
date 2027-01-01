@@ -16,16 +16,33 @@ public sealed partial class CoreRuleEngine
     internal static string[][] TriggerOrderGroups(MatchState state)
         => BuildLegalResolutionTriggerControllerBlocks(state).Select(block => block.TriggerIds.ToArray()).ToArray();
 
-    internal static IReadOnlyList<string> TriggerChoiceControllerIds(MatchState state)
+    internal sealed record TriggerOrderQuestion(string ControllerId, IReadOnlyList<string> TriggerIds);
+
+    // 383.3.d：同一玩家连续要排的组一次问完。单条技能无需选择，不打断提问，也不能换位。
+    internal static IEnumerable<TriggerOrderQuestion> TriggerOrderQuestions(MatchState state)
     {
-        var controllers = BuildApnapTriggerControllerBlocks(state).Where(block => block.TriggerIds.Count > 1)
-            .Select(block => block.ControllerId).Distinct(StringComparer.Ordinal).ToArray();
-        return OrderTriggerApnapControllerIds(state, controllers);
+        string? controller = null;
+        List<string> ids = [];
+        foreach (var group in BuildApnapTriggerControllerBlocks(state))
+        {
+            if (group.TriggerIds.Count < 2) continue;
+            if (controller is not null && controller != group.ControllerId)
+            {
+                yield return new(controller, ids);
+                ids = [];
+            }
+            controller = group.ControllerId;
+            ids.AddRange(group.TriggerIds);
+        }
+        if (controller is not null) yield return new(controller, ids);
     }
 
+    internal static IEnumerable<TriggerOrderQuestion> PendingTriggerChoices(MatchState state)
+        => TriggerOrderQuestions(state).SkipWhile(question => state.TriggerQueue.Any(t =>
+            t.ControllerOrderConfirmed && t.TriggerId == question.TriggerIds[0]));
+
     internal static string? NextTriggerChoiceControllerId(MatchState state)
-        => TriggerChoiceControllerIds(state).FirstOrDefault(controller => state.TriggerQueue
-            .Any(t => t.ControllerId == controller && !t.ControllerOrderConfirmed));
+        => PendingTriggerChoices(state).FirstOrDefault()?.ControllerId;
 
     // A later command cannot make an earlier earned trigger simultaneous with it.
     // This records command chronology; finer ordering inside one command remains

@@ -104,6 +104,7 @@ public sealed partial class CoreRuleEngine
             }
             collected = StampNewTriggerQueueTimes(state, collected);
             collected = BindDeckConfirmationOrder(state, collected);
+            collected = BindEarlierTriggersBeforePlay(state, collected);
             // CN 317.2.f: retire the resolved skill before expiry clears its grant and consumption.
             collected = RecordUnitEventTurnPlayHistory(state, collected);
             return collected;
