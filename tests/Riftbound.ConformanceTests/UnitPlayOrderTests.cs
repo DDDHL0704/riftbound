@@ -496,7 +496,7 @@ public sealed class UnitPlayOrderTests
         return metadata.GetProperty("orderedTriggerIds").Deserialize<string[]>()!;
     }
 
-    private static async Task OrderPair(Driver game, string player, string first, string second)
+    internal static async Task OrderPair(Driver game, string player, string first, string second)
     {
         var order = PromptOrder(game, player, first, second);
         var i = Array.IndexOf(order, first);
@@ -712,7 +712,7 @@ public sealed class UnitPlayOrderTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ZedsDiscardLetsJinxAndScrapheapResolveInEitherOrderBeforeTheClone(bool drawFirst)
+    public async Task ZedsDiscardLetsJinxAndScrapheapResolveInEitherOrderAfterTheClone(bool drawFirst)
     {
         var state = Put(Put(Put(Create(), "JINX", "OGN·202/298", "P1", "BASE"),
             "ZED", "VEN·023", "P1", "HAND"), "SCRAP", "OGN·182/298", "P1", "HAND");
@@ -728,16 +728,20 @@ public sealed class UnitPlayOrderTests
         var sameStep = game.State with { TriggerQueue = [jinx with { BeforeDeckSlotId = zed }, scrap with { BeforeDeckSlotId = zed }] };
         Assert.Contains("invalid queued trigger chronology", OfficialInsightAndSpellLockTests.Errors(sameStep));
         await OrderPair(game, "P1", drawFirst ? scrap.TriggerId : jinx.TriggerId, drawFirst ? jinx.TriggerId : scrap.TriggerId);
+        // 357.2、359.2：弃牌的两项技能先入链，劫进场打出的影分身先结算。
+        Assert.Equal("ZED", game.State.StackItems[^1].SourceObjectId);
+        await game.Top();
+        await game.PlaceTokensInBase();
+        Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == "VEN·T05");
+        Assert.Empty(game.State.PlayerZones["P1"].Hand);
+        Assert.True(game.State.CardObjects["JINX"].IsExhausted);
+        await game.ColdCheckpoint();
         await game.Top();
         Assert.Equal(drawFirst, game.State.CardObjects["JINX"].IsExhausted);
         Assert.Equal(drawFirst ? 1 : 0, game.State.PlayerZones["P1"].Hand.Count);
         await game.Top();
         Assert.Equal(state.CardObjects["JINX"].Power + 1, game.State.CardObjects["JINX"].Power);
         Assert.Equal(state.PlayerZones["P1"].MainDeck[0], Assert.Single(game.State.PlayerZones["P1"].Hand));
-        Assert.Equal("ZED", Assert.Single(game.State.StackItems).SourceObjectId);
-        await game.Top();
-        await game.PlaceTokensInBase();
-        Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == "VEN·T05");
         Assert.Empty(game.State.StackItems);
         await game.ColdCheckpoint();
     }

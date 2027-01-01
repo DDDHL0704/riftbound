@@ -90,6 +90,45 @@ public sealed class RadLegendPlayDiscountTests
         await game.ColdCheckpoint();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SpellDiscountInsightAndBeansDrawCanResolveInEitherOrderWhenDiscardPlaysChompers(bool insightFirst)
+    {
+        var state = AddLegend(UnitPlayObserverTestPosition.Create("UNL-011/219"), "SINGER", Legend);
+        state = RadGearTestPosition.Put(state, "ORACLE", "RAD·053/167", "P1", "BASE");
+        foreach (var id in new[] { "U1", "U2" })
+            state = RadGearTestPosition.Put(state, id, "OGN·219/298", "P1", "BASE");
+        state = RadGearTestPosition.Put(state, "SPELL", "VEN·008", "P1", "HAND");
+        state = RadGearTestPosition.Put(state, "CHOMPERS", "OGN·006/298", "P1", "HAND");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state,
+            new(4, 0, new Dictionary<string, int> { [RuneTrait.Red] = 2 })));
+        await UnitPlayObserverTestPosition.Duel(game);
+        var discount = Payment(game.State, "SPELL", "SINGER", "ORACLE", "U1", "U2");
+        await game.Act("P1", new PlayCardCommand("SPELL", "VEN·008", ["ENEMY"],
+            OptionalCosts: [..discount, "DISCARD_HAND_CARD:CHOMPERS"]));
+        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["PAY_RED"]));
+        await game.PlaceTokensInBase();
+        await game.ColdCheckpoint();
+
+        string Trigger(string source) => Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == source).TriggerId;
+        var insight = Trigger("ORACLE");
+        var draw = Trigger("OBSERVER");
+        await UnitPlayOrderTests.OrderPair(game, "P1", insightFirst ? insight : draw, insightFirst ? draw : insight);
+        await UnitPlayObserverTestPosition.ExhaustBeans(game);
+        var deck = game.State.PlayerZones["P1"].MainDeck;
+        Assert.Equal(insightFirst ? "ORACLE" : "OBSERVER", game.State.StackItems[^1].SourceObjectId);
+        await game.Top();
+        if (!insightFirst) await game.Top();
+        var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal("INSIGHT", look.ChoiceWindow);
+        await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, [look.LegalObjectIds[0]]));
+        if (insightFirst) await game.Top();
+        Assert.Contains(deck[insightFirst ? 1 : 0], game.State.PlayerZones["P1"].Hand);
+        await game.ColdCheckpoint();
+    }
+
     [Fact]
     public async Task StandbyUsesSeraphineForTheHelmButStillRecyclesForTheTargetWard()
     {
