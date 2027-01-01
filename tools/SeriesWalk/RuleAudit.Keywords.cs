@@ -36,6 +36,9 @@ internal sealed partial class RuleAudit
         unit.UntilEndOfTurnPowerModifiers.Count != 0 || Stunned(unit) || Grants(unit).Any()
         || unit.UntilEndOfTurnEffects.Any(t => t.StartsWith("BASE_MIGHT_THIS_TURN:"));
 
+    // 国服 187.12：炸弹带部署，但 RAD 指示物目录没有效果文字。复制时看当前牌面。
+    private bool HasDeploy(CardObjectState card) => card.CardNo == "RAD·T02" || Symbol(Printed(card), "部署") > 0;
+
     // CN 817.1.c / 817.2. Include the entering card's own aura, but not
     // providers entering later in the same instruction.
     private int PredictCount(CardObjectState card, GameEvent entry)
@@ -152,7 +155,7 @@ internal sealed partial class RuleAudit
                         && Text(t,"effectKind") == "INSIGHT_TRIGGER" && Text(t,"triggeredByEventKind") == e.Kind);
                     if (predict > 0 || actual > 0) Check("predict", actual == predict, $"{card.CardNo} {actual}/{predict}");
                     if (hasty.Remove(id)) Check("hasteReady", e.Payload.GetValueOrDefault("isExhausted") is not true,card.CardNo!);
-                    if (Symbol(Printed(card),"部署") > 0)
+                    if (HasDeploy(card))
                         Check("deploy", e.Kind == "EQUIPMENT_PLAYED_TO_BATTLEFIELD" && Field(after,card) != null,card.CardNo!);
                     break;
                 case "UNIT_DESTROYED" when Text(e,"targetObjectId") is { } victim && before.CardObjects.TryGetValue(victim,out var dead):
@@ -165,7 +168,7 @@ internal sealed partial class RuleAudit
                     if (field == null) break;
                     foreach (var source in Board(after).Where(c => Field(after,c) == field))
                     {
-                        if (e.Kind == "BATTLEFIELD_HELD" && source.ControllerId != p && Symbol(Printed(source),"部署") > 0)
+                        if (e.Kind == "BATTLEFIELD_HELD" && source.ControllerId != p && HasDeploy(source))
                             Check("deployHold", events.Count(t => t.Kind == "TRIGGER_QUEUED"
                                 && Text(t,"sourceObjectId") == source.ObjectId && Text(t,"controllerId") == source.ControllerId
                                 && Text(t,"effectKind") == "HOLD_DEPLOYMENT_OPPONENT_HELD_DESTROY"
