@@ -55,6 +55,38 @@ public sealed class AnimatedTokenTypeTests
         return (game, gold);
     }
 
+    [Fact]
+    public async Task AResourceSacrificeAndThePlayCostRemainTwoIndependentDeaths()
+    {
+        var state = Put(await OriannaBoundLegendIntegrationTests.Initial("UNL-183/219"), "ORDER", "RAD·131/167", "P1", "BASE");
+        state = Put(state, "SECOND-ORDER", "RAD·131/167", "P1", "BASE");
+        state = Put(state, "WEAPON", "OGN·023/298", "P1", "BASE");
+        state = Put(state, "NOBLE", "OGN·208/298", "P1", "HAND");
+        var (game, gold) = await Animate("OGN·219/298", initial: state);
+        await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
+            ["MODEL"], ["DISCARD_HAND_CARD:RETURN"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("NOBLE", "OGN·208/298", [], OptionalCosts: ["DESTROY_FRIENDLY_UNIT:MODEL"]));
+        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        var spend = Assert.Single(request.Options, o => o.Id.StartsWith($"RESOURCE:{gold}:", StringComparison.Ordinal));
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [spend.Id]));
+        await game.ColdCheckpoint();
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["DECLINE"]));
+        await game.ColdCheckpoint();
+        var order = game.State.TriggerQueue.OrderByDescending(t => t.EnqueuedAtTick).ToArray();
+        Assert.Equal(["MODEL", "MODEL", gold, gold], order.Select(t => t.DeathObserver!.Destroyed.ObjectId));
+        Assert.All(order.Skip(2), t => Assert.Null(t.PlayMoment));
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: order.Select(t => t.TriggerId).ToArray()));
+        foreach (var id in new[] { "ORDER", "SECOND-ORDER", "ORDER", "NOBLE" })
+        {
+            var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, [id]));
+        }
+        Assert.Equal([gold, gold, "MODEL", "MODEL"], game.State.StackItems.Select(i => i.DeathObserver!.Destroyed.ObjectId));
+        for (var i = 0; i < 4; i++) await game.Top();
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData("RETURN", false)]
     [InlineData("RETURN", true)]

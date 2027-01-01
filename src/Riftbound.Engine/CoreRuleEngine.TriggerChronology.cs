@@ -115,6 +115,33 @@ public sealed partial class CoreRuleEngine
             Snapshots = ResolutionResult.BuildSnapshots(state), Prompts = BuildCorePrompts(state) };
     }
 
+    // 357、359.2、321.1：只区分能归到同一次打出的付款、进场和清理。补记技能时事件的写出位置不代表时刻。
+    private static ResolutionResult OrderPermanentPlayMoments(MatchState before, ResolutionResult result)
+    {
+        var state = result.State;
+        if (RuleChoices.Value is not { CommandType: CommandTypes.PlayCard, CleanedUpBeforeEntry: false } frame
+            || state.CardPlays.Resolved.Where(p => p.Tick == state.Tick).ToArray() is not [var play]
+            || (play.Types & 3) == 0 || before.CardPlays.Resolved.Any(p => p.PlayId == play.PlayId)) return result;
+
+        var queue = state.TriggerQueue.ToArray();
+        var changed = false;
+        for (var i = 0; i < queue.Length; i++)
+        {
+            var t = queue[i];
+            if (!IsImmediateTrigger(t) || before.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)) continue;
+            if (t.BeforeDeckSlotId is not null || t.InstructionOrder is not null) return result;
+            PermanentPlayPhase phase;
+            if (frame.CleanupTriggers.Contains(t.TriggerId)) phase = PermanentPlayPhase.Cleanup;
+            else if (frame.PlayCostTriggers.TryGetValue(t.TriggerId, out var paid)) phase = paid;
+            else if (ObservesPlay(state, t, play, true)) continue;
+            else return result;
+
+            queue[i] = t with { PlayMoment = new(play.PlayId, play.Tick, phase) };
+            changed = true;
+        }
+        return changed ? result with { State = state with { TriggerQueue = queue } } : result;
+    }
+
     // Combat deaths occur before the later result-determination instruction
     // (CN 467.3, 468.1, 468.3). Sharing a command tick does not make them
     // simultaneous. Within either instruction the ordinary APNAP rule applies.
@@ -242,6 +269,6 @@ public sealed partial class CoreRuleEngine
     }
 
     private static bool AreDistinctCommandTriggers(IReadOnlyList<TriggerQueueItemState> triggers)
-        => triggers.All(t => t.EnqueuedAtTick is not null)
+        => triggers.All(t => t.EnqueuedAtTick is not null && t.PlayMoment is null)
             && triggers.Select(t => (t.EnqueuedAtTick, Instruction: TriggerInstructionOrder(t))).Distinct().Count() == triggers.Count;
 }

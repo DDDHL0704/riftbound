@@ -250,9 +250,18 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult RecordDeathObservers(MatchState before, ResolutionResult result)
     {
         if (!result.Accepted) return result;
+        var frame = RuleChoices.Value!;
+        var firstEquipmentTrigger = result.State.TriggerQueue.Count;
         result = QueueBombDestructionObservers(result);
         result = QueueEquipmentDestructionObservers(result);
         result = QueueEquipmentLastBreathDraws(result);
+        foreach (var trigger in result.State.TriggerQueue.Skip(firstEquipmentTrigger))
+        {
+            var removed = RemovedObjectId(trigger);
+            if (frame.CommandType == CommandTypes.PlayCard && frame.CleanedUpObjects.Contains(removed))
+                frame.CleanupTriggers.Add(trigger.TriggerId);
+            else frame.RecordPlayCostTrigger(trigger.TriggerId, removed);
+        }
         var state=result.State;
         var ledger = RuleChoices.Value?.ResourceDeathLedger ?? before.DeathLedger;
         var counts=(ledger.TurnNumber==state.TurnNumber ? ledger.Counts : new Dictionary<string,int>())
@@ -388,8 +397,9 @@ public sealed partial class CoreRuleEngine
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
             // 绝念和旁观者都跟随这次死亡，不能拿旁观者自己的离场时刻代替。
-            if (death.InCleanup)
-                RuleChoices.Value!.CleanupTriggers.UnionWith(queue.Skip(firstTrigger).Select(t => t.TriggerId));
+            foreach (var trigger in queue.Skip(firstTrigger))
+                if (death.InCleanup) frame.CleanupTriggers.Add(trigger.TriggerId);
+                else frame.RecordPlayCostTrigger(trigger.TriggerId, death.Unit.ObjectId);
         }
         QueueFirstStartPhaseDeathUnitEvents(before, state, ledger, deaths, queue, events);
         state=state with { DeathLedger=new(state.TurnNumber,counts) { PermanentControllers = permanentControllers,

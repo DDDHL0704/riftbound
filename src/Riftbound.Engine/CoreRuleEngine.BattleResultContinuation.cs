@@ -98,7 +98,9 @@ public sealed partial class CoreRuleEngine
             if (collected.State.TriggerQueue.Count > state.TriggerQueue.Count
                 && !collected.Events.Any(e => e.Kind is "UNIT_TOKEN_CREATED" or "EQUIPMENT_TOKEN_CREATED"))
             {
-                var batch = collected.State.TriggerQueue.Where(t => !state.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)).ToArray();
+                collected = OrderPermanentPlayMoments(state, collected);
+                var batch = collected.State.TriggerQueue.Where(t => t.PlayMoment is null
+                    && !state.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)).ToArray();
                 if (PermanentPlayPositions(collected.State, batch, collected.State.Tick) is { } positions)
                     collected = DeferCompanionPermanentPlayOrdering(state, collected, positions);
             }

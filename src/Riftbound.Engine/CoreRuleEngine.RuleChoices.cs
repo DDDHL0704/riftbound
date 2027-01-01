@@ -115,6 +115,15 @@ public sealed partial class CoreRuleEngine
         public bool InCleanup { get; set; }
         public HashSet<string> CleanedUpObjects { get; } = new(StringComparer.Ordinal);
         public HashSet<string> CleanupTriggers { get; } = new(StringComparer.Ordinal);
+        public bool CleanedUpBeforeEntry { get; set; }
+        public bool PayingPlayDestruction { get; set; }
+        // 观察者可能稍后才入队，按实际付掉的对象找回付款阶段。
+        public Dictionary<string, PermanentPlayPhase> PlayCosts { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, PermanentPlayPhase> PlayCostTriggers { get; } = new(StringComparer.Ordinal);
+        public void RecordPlayCostTrigger(string triggerId, string paidObject)
+        {
+            if (PlayCosts.TryGetValue(paidObject, out var phase)) PlayCostTriggers[triggerId] = phase;
+        }
         public Dictionary<string, int> DeckInstructionOrders { get; } = new(StringComparer.Ordinal);
         public List<FieldTriggerContext> BattlefieldUnitReturns { get; } = [];
         public int UnitEventOrdinal { get; set; }
