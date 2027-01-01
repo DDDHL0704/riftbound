@@ -238,7 +238,7 @@ internal sealed partial class RuleAudit
         {
             conditional = true;
             var alone = !board.Any(c => Unit(c) && c.ObjectId != dead.ObjectId && c.ControllerId == dead.ControllerId
-                && Field(before,c) == Field(before,dead));
+                && SamePlace(before,c,dead));
             if (alone == Printed(dead).Contains("未处于落单状态")) lines--;
         }
         foreach (var gear in board.Where(c => c.AttachedToObjectId == dead.ObjectId))

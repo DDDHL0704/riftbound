@@ -208,8 +208,7 @@ internal sealed partial class RuleAudit
             return units.Count(c => c.ControllerId == unit.ControllerId) == 2 ? might : 0;
         if (text.Contains("除非此处有一件友方装备，否则我无法造成战斗伤害"))
             return before.CardObjects.Values.Any(t => !t.IsFaceDown && t.ControllerId == unit.ControllerId
-                && t.Tags.Contains("CARD_TYPE:EQUIPMENT") && before.ObjectLocations.GetValueOrDefault(t.ObjectId)
-                    ?.BattlefieldObjectId == before.ObjectLocations[unit.ObjectId].BattlefieldObjectId) ? might : 0;
+                && t.Tags.Contains("CARD_TYPE:EQUIPMENT") && SamePlace(before,t,unit)) ? might : 0;
         return text.Contains("我无法造成战斗伤害") ? 0 : might;
     }
 
