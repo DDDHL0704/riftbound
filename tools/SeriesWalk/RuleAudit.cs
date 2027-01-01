@@ -136,15 +136,17 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
                 else if (text.Contains("{{反应}}")) Check("reactionPlay", result.Accepted);
                 else if (text.Contains("{{迅捷}}")) Check("swiftPlay", result.Accepted);
             }
-            // CN 383.3.d / 420.4.a. A trigger already on the stack cannot be reordered
-            // with the same player's new observer still in the queue.
-            foreach (var item in after.StackItems.Where(i => i.SourceConfirmed &&
-                !before.StackItems.Any(priorItem => priorItem.StackItemId == i.StackItemId)))
-                if (events.Any(e => e.Kind is "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD"
-                    && Text(e, "unitObjectId") == item.SourceObjectId))
-                    Check("playOrder", !after.TriggerQueue.Any(t => t.ControllerId == item.ControllerId
-                        && t.UnitEvent?.Timing is "FRIENDLY_UNIT_PLAYED" or "ANOTHER_UNIT_PLAYED"
-                        && !before.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)));
+        }
+        // CN 383.3.d / 420.4.a. The linked stack item waits for ordering too.
+        // Match each play separately, including plays completed by the same effect.
+        foreach (var item in after.StackItems.Where(i => i.SourceConfirmed))
+        {
+            var entry = after.CardPlays.Resolved.FirstOrDefault(p => p.Tick == after.Tick && p.PlayId == item.StackItemId);
+            if (entry is null || !after.TriggerQueue.Any(t => t.ControllerId == item.ControllerId
+                && t.UnitEvent?.Timing is "FRIENDLY_UNIT_PLAYED" or "ANOTHER_UNIT_PLAYED"
+                && t.UnitEvent.Other?.Binding == entry.Source)) continue;
+            Check("playOrder", after.TriggerQueue.Any(t => t.ControllerId == item.ControllerId
+                && t.PermanentPlayStackItemId == item.StackItemId && t.SourceObjectId == item.SourceObjectId), entry.CardNo);
         }
         Inventory(command);
         Sequence();

@@ -36,6 +36,27 @@ internal sealed partial class RuleAudit
         unit.UntilEndOfTurnPowerModifiers.Count != 0 || Stunned(unit) || Grants(unit).Any()
         || unit.UntilEndOfTurnEffects.Any(t => t.StartsWith("BASE_MIGHT_THIS_TURN:"));
 
+    // CN 817.1.c / 817.2. Include the entering card's own aura, but not
+    // providers entering later in the same instruction.
+    private int PredictCount(CardObjectState card, GameEvent entry)
+    {
+        var count = Symbol(Printed(card), "预知");
+        if (!Unit(card)) return count;
+        var later = events.SkipWhile(e => e != entry).Skip(1)
+            .Where(e => e.Kind is "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD")
+            .Select(e => Text(e, "sourceObjectId")).ToHashSet();
+        var mechanical = cards.GetValueOrDefault(card.CardNo ?? "")?.Tag.Contains("机械") == true;
+        foreach (var source in Board(after))
+        {
+            var host = source.AttachedRuleText?.Unit.ObjectId ?? source.ObjectId;
+            if (later.Contains(host) || after.CardObjects[host].ControllerId != card.ControllerId) continue;
+            var line = source.AttachedRuleText is { } copy ? cards[copy.CardNo].CardEffect ?? "" : Printed(source);
+            if (host != card.ObjectId && line.Contains("其他友方单位获得{{预知}}")) count++;
+            if (mechanical && line.Contains("你的“机械”属性单位获得{{预知}}")) count++;
+        }
+        return count;
+    }
+
     private void Keywords()
     {
         foreach (var c in Board(after))
@@ -126,10 +147,10 @@ internal sealed partial class RuleAudit
                     break;
                 case "EQUIPMENT_PLAYED_TO_BASE" or "EQUIPMENT_PLAYED_TO_BATTLEFIELD" or "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD":
                     if (!after.CardObjects.TryGetValue(id,out var card)) break;
-                    var predict = Symbol(Printed(card),"预知");
-                    if (predict > 0)
-                        Check("predict", events.Count(t => t.Kind == "TRIGGER_QUEUED" && Text(t,"sourceObjectId") == id
-                            && Text(t,"effectKind") == "INSIGHT_TRIGGER" && Text(t,"triggeredByEventKind") == e.Kind) == predict,card.CardNo!);
+                    var predict = PredictCount(card, e);
+                    var actual = events.Count(t => t.Kind == "TRIGGER_QUEUED" && Text(t,"sourceObjectId") == id
+                        && Text(t,"effectKind") == "INSIGHT_TRIGGER" && Text(t,"triggeredByEventKind") == e.Kind);
+                    if (predict > 0 || actual > 0) Check("predict", actual == predict, $"{card.CardNo} {actual}/{predict}");
                     if (hasty.Remove(id)) Check("hasteReady", e.Payload.GetValueOrDefault("isExhausted") is not true,card.CardNo!);
                     if (Symbol(Printed(card),"部署") > 0)
                         Check("deploy", e.Kind == "EQUIPMENT_PLAYED_TO_BATTLEFIELD" && Field(after,card) != null,card.CardNo!);
