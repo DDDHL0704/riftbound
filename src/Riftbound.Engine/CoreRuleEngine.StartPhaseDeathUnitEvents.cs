@@ -63,6 +63,7 @@ public sealed partial class CoreRuleEngine
                     var trigger = UnitEventTrigger(new(earned.Source, earned.Controller, earned.Context),
                         state.Tick, frame.UnitEventOrdinal++, "UNIT_DESTROYED", timing);
                     if (death.InCleanup) frame.CleanupTriggers.Add(trigger.TriggerId);
+                    frame.RecordPlayPhase(trigger.TriggerId, death.PlayPhase);
                     queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
                 }
             }

@@ -2219,6 +2219,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             // 资源仍记实际回答步。清理时产费，触发必须在本次进场之后确认。
             .OrderBy(g => g.Key.PlayMoment?.Tick ?? g.Key.EnqueuedAtTick)
             .ThenBy(g => (int?)g.Key.PlayMoment?.Phase ?? 0)
+            // 进场观察沿用空标记，排在付款引起的进场前清理之后。
+            .ThenBy(g => g.Key.PlayMoment is null)
             .ThenBy(g => g.Key.EnqueuedAtTick)
             .ThenBy(g => g.Key.BeforeDeckSlotId is { } id ? state.StackItems.TakeWhile(s => s.StackItemId != id).Count() : int.MaxValue)
             .ThenBy(g => g.Key.Instruction)
@@ -9614,8 +9616,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             };
             runePools[playerId] = currentPool;
 
-            if (paymentWindow == CommandTypes.PlayCard && RuleChoices.Value is { } frame)
-                frame.PlayCosts[runeObjectId] = PermanentPlayPhase.RunePayment;
             events.Add(CaptureRecycleObservers(new GameEvent(
                 "RUNE_RECYCLED",
                 $"{playerId} 在支付费用时回收符文获得 1 点{RuneTraitLabel(runeTrait)}符能",
@@ -9630,7 +9630,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["paymentWindow"] = paymentWindow,
                     ["paymentId"] = paymentId,
                     ["runeDeckCountAfter"] = playerZones[playerId].RuneDeck.Count
-                }), playerZones, cardObjects, recycledRune: runeObjectId));
+                }), playerZones, cardObjects,
+                playPhase: paymentWindow == CommandTypes.PlayCard ? PermanentPlayPhase.RunePayment : null));
             events.Add(new GameEvent(
                 "POWER_GAINED",
                 $"{playerId} 通过支付资源动作获得 1 点{RuneTraitLabel(runeTrait)}符能",
@@ -27446,7 +27447,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var bombObservers = before is null ? [] : CaptureBombDestructionObservers(state, zones, cards, before);
         var death = before is null ? null : CaptureUnitDeath(state, zones, cards, before);
         var equipmentDraws = before is null ? [] : CaptureEquipmentLastBreathDraws(state, zones, cards, before);
-        IReadOnlyList<InsightTriggerContext> insights = before is null ? [] : CaptureLastBreathInsights(state, zones, cards, before, controller);
+        var insights = before is null ? [] : CaptureLastBreathInsights(state, zones, cards, before, controller);
         var deathReveals = before is null ? [] : CaptureDeathReveals(state, zones, cards, before, controller);
         var destroyedEvents = CaptureUnitEvents(zones, cards, [id], "DESTROYED");
         var equipmentLastBreaths = before is null ? []
@@ -27454,21 +27455,21 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var removed = TryRemoveFieldTargetCore(zones, cards, id, false, out removal);
         if (removed && removal.WasDestroyed)
         {
-            if (RuleChoices.Value.PayingPlayDestruction) RuleChoices.Value.PlayCosts[id] = PermanentPlayPhase.AdditionalCost;
             var eventKind = removal.WasEquipment && !removal.WasUnit ? "EQUIPMENT_DESTROYED" : "UNIT_DESTROYED";
             RuleChoices.Value!.InstructionUnitEvents.AddRange(destroyedEvents.Select(observation => observation with {
                 InstructionEventKind = eventKind }));
             if (!removal.WasUnit) RuleChoices.Value.InstructionUnitEvents.AddRange(equipmentLastBreaths);
         }
+        var phase = RuleChoices.Value.ObservationPhase;
         removal = removal with { BeforeRemovalEvents = beforeRemovalEvents,
             Death = removed && removal.WasDestroyed && removal.WasUnit
                 ? removal.DestinationZone == "GRAVEYARD" ? death : death is null ? null : death with { UnitCreations = [], RuneCalls = [] }
                 : null,
-            InsightContexts = removed && removal.WasDestroyed && removal.WasUnit ? insights : [],
-            DeathReveals = removed && removal.WasDestroyed && removal.WasUnit ? deathReveals : [],
-            EquipmentLastBreathDraws = removed && removal.WasDestroyed && !removal.WasUnit ? equipmentDraws : [],
-            EquipmentDestructionObservers = removed && removal.WasDestroyed ? equipmentObservers : [],
-            BombDestructionObservers = removed && removal.WasDestroyed ? bombObservers : [] };
+            InsightContexts = removed && removal.WasDestroyed && removal.WasUnit ? ObserveDestruction(insights, phase) : [],
+            DeathReveals = removed && removal.WasDestroyed && removal.WasUnit ? ObserveDestruction(deathReveals, phase) : [],
+            EquipmentLastBreathDraws = removed && removal.WasDestroyed && !removal.WasUnit ? ObserveDestruction(equipmentDraws, phase) : [],
+            EquipmentDestructionObservers = removed && removal.WasDestroyed ? ObserveDestruction(equipmentObservers, phase) : [],
+            BombDestructionObservers = removed && removal.WasDestroyed ? ObserveDestruction(bombObservers, phase) : [] };
         // A replaced or failed destruction must never establish this fact (CN370.1.a.1).
         if (removed && removal.Death is { StartPhaseTurnPlayerId: { } startPlayer })
             RuleChoices.Value!.StartPhaseDestroyedUnitControllers.Add((state.TurnNumber, startPlayer));

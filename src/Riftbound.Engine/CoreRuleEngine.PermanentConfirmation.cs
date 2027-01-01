@@ -42,9 +42,7 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult ConfirmPlayedPermanent(MatchState before, MatchState paid,
         PlayerIntent intent, IReadOnlyList<GameEvent> playEvents)
     {
-        // 支付增益也可能引发清理，此时不能把整批清理都归到进场之后。
-        var frame = RuleChoices.Value!;
-        frame.CleanedUpBeforeEntry = frame.CleanedUpObjects.Count > 0 || frame.CleanupTriggers.Count > 0;
+        RuleChoices.Value!.ConfirmingPermanent = true;
         var confirmation = ResolvePassPriority(paid with { Tick = before.Tick }, intent, confirmPermanent: true);
         var events = playEvents.Where(e => e.Kind != "STACK_ITEM_ADDED").Concat(confirmation.Events).ToArray();
         return confirmation with { Events = events };

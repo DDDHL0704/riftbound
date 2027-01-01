@@ -35,7 +35,7 @@ public sealed partial class CoreRuleEngine
         string InstructionEventKind = "UNIT_EXHAUSTED", string? PlayedCardPlayId = null)
     {
         public bool InCleanup { get; } = RuleChoices.Value?.InCleanup == true;
-        public bool InPlayDestruction { get; } = RuleChoices.Value?.PayingPlayDestruction == true;
+        public PermanentPlayPhase? PlayPhase { get; } = RuleChoices.Value?.ObservationPhase;
     }
     internal static UnitEventAbilitySpec? UnitEventSpec(string? no)
         => no is null ? null
@@ -348,7 +348,7 @@ public sealed partial class CoreRuleEngine
             id = "armament-unit-event-" + MatchStateHasher.HashValue(new {
                 tick, ordinal, observation.Source, captured.CardNo, captured.Origin });
         if (observation.InCleanup) RuleChoices.Value!.CleanupTriggers.Add(id);
-        else if (observation.InPlayDestruction) RuleChoices.Value!.RecordPlayCostTrigger(id, observation.Source);
+        RuleChoices.Value?.RecordPlayPhase(id, observation.PlayPhase);
         if (captured.Timing == EquipmentSkillCompletedTiming)
             captured = captured with { EquipmentSkillTriggerHash = MatchStateHasher.HashValue(id) };
         if (UnitEventSpecForContext(captured) is { Effect: "INSIGHT" } insight)

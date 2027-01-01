@@ -119,7 +119,7 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult OrderPermanentPlayMoments(MatchState before, ResolutionResult result)
     {
         var state = result.State;
-        if (RuleChoices.Value is not { CommandType: CommandTypes.PlayCard, CleanedUpBeforeEntry: false } frame
+        if (RuleChoices.Value is not { CommandType: CommandTypes.PlayCard } frame
             || state.CardPlays.Resolved.Where(p => p.Tick == state.Tick).ToArray() is not [var play]
             || (play.Types & 3) == 0 || before.CardPlays.Resolved.Any(p => p.PlayId == play.PlayId)) return result;
 
@@ -130,11 +130,11 @@ public sealed partial class CoreRuleEngine
             var t = queue[i];
             if (!IsImmediateTrigger(t) || before.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)) continue;
             if (t.BeforeDeckSlotId is not null || t.InstructionOrder is not null) return result;
-            PermanentPlayPhase phase;
-            if (frame.CleanupTriggers.Contains(t.TriggerId)) phase = PermanentPlayPhase.Cleanup;
-            else if (frame.PlayCostTriggers.TryGetValue(t.TriggerId, out var paid)) phase = paid;
-            else if (ObservesPlay(state, t, play, true)) continue;
-            else return result;
+            if (!frame.PlayTriggerPhases.TryGetValue(t.TriggerId, out var phase))
+            {
+                if (ObservesPlay(state, t, play, true)) continue;
+                return result;
+            }
 
             queue[i] = t with { PlayMoment = new(play.PlayId, play.Tick, phase) };
             changed = true;

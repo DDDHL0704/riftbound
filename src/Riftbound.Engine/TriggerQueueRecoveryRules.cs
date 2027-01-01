@@ -20,7 +20,7 @@ internal static class TriggerQueueRecoveryRules
                         p.PlayId == moment.PlayId && p.Tick == moment.Tick && (p.Types & 3) != 0)
                     && (moment.Phase switch {
                         PermanentPlayPhase.RunePayment or PermanentPlayPhase.AdditionalCost => t.EnqueuedAtTick == moment.Tick,
-                        PermanentPlayPhase.Cleanup => t.EnqueuedAtTick <= moment.Tick,
+                        PermanentPlayPhase.BeforeEntryCleanup or PermanentPlayPhase.Cleanup => t.EnqueuedAtTick <= moment.Tick,
                         _ => false }))
             && state.TriggerQueue.All(t => t.BeforeDeckSlotId is null || state.StackItems.Any(s =>
                 s.StackItemId == t.BeforeDeckSlotId && (CoreRuleEngine.IsDeckInstructionSlot(s)

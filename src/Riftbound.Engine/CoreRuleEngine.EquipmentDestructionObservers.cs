@@ -53,13 +53,14 @@ public sealed partial class CoreRuleEngine
         {
             events.Add(ev with { Payload = ev.Payload.Where(p => p.Key != EquipmentDeathCaptureKey).ToDictionary(p => p.Key, p => p.Value) });
             if (result.State.Status != MatchStatuses.InProgress
-                || ev.Payload.GetValueOrDefault(EquipmentDeathCaptureKey) is not CapturedEquipmentDestructionObserver[] captures) continue;
+                || ev.Payload.GetValueOrDefault(EquipmentDeathCaptureKey) is not IReadOnlyList<CapturedEquipmentDestructionObserver> captures) continue;
             foreach (var (capture, ordinal) in captures.Select((capture, ordinal) => (capture, ordinal)))
             {
                 var context = capture.Context with { EquipmentDestruction = capture.Context.EquipmentDestruction! with {
                     CapturedTick = RuleChoices.Value?.CompletionTick ?? result.State.Tick } };
                 var trigger = new TriggerQueueItemState($"equipment-death-{result.State.Tick}-{index}-{ordinal}", capture.Controller,
                     capture.SourceId, FieldTriggerEffect, ev.Kind) { SourceCardNo = context.CardNo, FieldContext = context };
+                RecordDestructionPhase(trigger, captures);
                 queue.Add(trigger);
                 var queued = BuildTriggerQueuedEvent(trigger);
                 events.Add(queued with { Payload = new Dictionary<string, object?>(queued.Payload) {
