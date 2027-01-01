@@ -1,6 +1,6 @@
 # 待办与状态
 
-**01-01 09:41 上线到 `abb413a7b`。**
+**01-01 10:29 上线到 `da1d08221`。**
 
 这是项目唯一的状态文档。按优先级从上往下做：领任务时在条目后写上分支名，合入后勾掉；发现新问题直接追加。流程见 [AGENTS.md](../AGENTS.md)。
 
@@ -160,7 +160,8 @@
 - [x] 单位一进场就变成强力时，由此触发的技能可以和这次打出的其他技能一起排先后（[#1806](https://github.com/DDDHL0704/riftbound/pull/1806)）。
 - [x] 切回网页会先问服务器，两秒没回音就重连；在后台断开的立即重连（[#1803](https://github.com/DDDHL0704/riftbound/pull/1803)）。
 - [x] 随机整局工具的几处误报已改：阵亡时的战力、触发付费时的法盾、《皮城锻炉》减费、回合末重复清空符文池、两名玩家的基地算两处（[#1797](https://github.com/DDDHL0704/riftbound/pull/1797)、[#1799](https://github.com/DDDHL0704/riftbound/pull/1799)、[#1800](https://github.com/DDDHL0704/riftbound/pull/1800)）。成对对照只对齐随机洗回牌库的牌，指示物印着的关键词也会核对（[#1793](https://github.com/DDDHL0704/riftbound/pull/1793)、[#1795](https://github.com/DDDHL0704/riftbound/pull/1795)）。付法盾后还要选去处、传奇用别的牌给的技能，也按原价核对（[#1805](https://github.com/DDDHL0704/riftbound/pull/1805)）。结束时列出每张牌打出和核对过几次（[#1804](https://github.com/DDDHL0704/riftbound/pull/1804)）：953 张可打出的牌都打到过至少 3 次，见《走局牌面覆盖-20270101.md》。
-- [ ] 有些牌面效果只查了通用账目，还没有按牌文独立核对，正在补。
+- [ ] 2,147 句牌面效果里，815 句已按牌文独立核对，1,107 句只查了通用账目，225 句还没核（[#1807](https://github.com/DDDHL0704/riftbound/pull/1807)、[#1808](https://github.com/DDDHL0704/riftbound/pull/1808)、[#1809](https://github.com/DDDHL0704/riftbound/pull/1809)）。剩下的等 01-07 Codex 额度重置后再做，见《牌面效果核对缺口-20270101.md》。
+- [x] 对决中从待命打出《回音击》，把单位移进正在防守的战场后，回答《影流弟子》的燃烧选择不再卡死（[#1811](https://github.com/DDDHL0704/riftbound/pull/1811)）。
 - [x] 网页上，回响再打出时已经没牌可选，仍写着「选下一张要打出的牌」。
 - [x] 网页上，选牌中途投降或对局结束，右栏标题还可能停在刚才选的牌上。
 - [x] 《顽皮触手》选 0 个目标时，服务器允许不选地点，网页还会要求选。见《提示双向对账-20261231.md》的「网页」一节。
