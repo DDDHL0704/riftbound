@@ -172,7 +172,7 @@ public sealed partial class CoreRuleEngine
         var state=result.State;
         if(!result.Accepted || state.Status!=MatchStatuses.InProgress || state.PendingRuleChoice is not null || state.PendingCardChoice is not null
             || state.PendingHandChoice is not null || state.PendingPayment is not null
-            || state.TriggerQueue.Any(t => t.BeforeDeckSlotId is not null)
+            || HasTriggerBeforeDeckSlot(state)
             || state.PendingEffectPlay?.Parent.ObservedPlayPermission is not null)return result;
         var context=NextObservedDeckPlay(state,state.PendingEffectPlay);
         if(context is null)return result;
@@ -341,7 +341,7 @@ public sealed partial class CoreRuleEngine
                 && (definition.DefendTriggerMainDeckLookCount>0 || definition.StandbyReactionMainDeckLookCount>0)?"REVEAL":"LOOK";
 
     internal static bool HasObservedConfirmationBeforeTriggers(MatchState state)
-        => !state.TriggerQueue.Any(t => t.BeforeDeckSlotId is not null)
+        => !HasTriggerBeforeDeckSlot(state)
             && NextObservedDeckPlay(state, null) is not null;
 
     internal static bool ValidObservedDeckSlot(MatchState state, StackItemState item)

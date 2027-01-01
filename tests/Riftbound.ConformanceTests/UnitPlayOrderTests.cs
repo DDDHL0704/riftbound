@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -8,6 +9,104 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class UnitPlayOrderTests
 {
+    // 357.2, 359.2, 321: paying for the sacrifice precedes entry, paying during cleanup follows it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SwimmerAndRivenResolveAccordingToWhenLuxWasExhausted(bool duringCleanup)
+    {
+        var state = Put(Put(Create(), "COST", "VEN·097", "P1", "BASE"), "HURT", "VEN·097", "P1", "BASE");
+        state = Put(state, "RIVEN", "RAD·114/167", "P1", "BASE");
+        state = CommonTriggerTimingTests.Change(state, "HURT", c => c with { Damage = 1, DamageMarkedByPlayerIds = ["P2"] });
+        state = CommonTriggerTimingTests.Change(state, "RIVEN", c => c with { Damage = 3, DamageMarkedByPlayerIds = ["P2"] });
+        state = Put(state, "LUX", P4ActivatedAbilityCatalog.LuxCardNo, "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "TAKE", "OGN·203/298", "P1", "HAND");
+        state = Put(state, "WEAPON", "OGN·023/298", "P1", "BASE");
+        state = Put(state, "DISCARD", "OGN·048/298", "P1", "HAND");
+        var game = new Driver(Put(state, "SWIMMER", "RAD·014/167", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("TAKE", "OGN·203/298", ["LUX"]));
+        await game.Top();
+        Assert.Contains("LUX", game.State.PlayerZones["P1"].Base);
+        await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
+            [duringCleanup ? "HURT" : "COST"], ["DISCARD_HAND_CARD:DISCARD"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("SWIMMER", "RAD·014/167", [], OptionalCosts: ["DESTROY_FRIENDLY_PERMANENT:COST"]));
+        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        var lux = Assert.Single(request.Options, o => o.Id.StartsWith("RESOURCE:LUX:", StringComparison.Ordinal));
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [lux.Id]));
+        await game.ColdCheckpoint();
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["DECLINE"]));
+        await game.ColdCheckpoint();
+        var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["RIVEN"]));
+        await game.ColdCheckpoint();
+        Assert.True(game.State.CardObjects["LUX"].IsExhausted);
+        Assert.Equal(duringCleanup ? new[] { "SWIMMER", "RIVEN" } : ["RIVEN", "SWIMMER"],
+            game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.Top();
+        if (duringCleanup) Assert.Equal(6, game.State.CardObjects["RIVEN"].Power);
+        else Assert.Contains("RIVEN", game.State.PlayerZones["P1"].Graveyard);
+        await game.Top();
+        if (duringCleanup)
+        {
+            Assert.Contains("RIVEN", game.State.PlayerZones["P1"].Base);
+            Assert.Equal(5, game.State.CardObjects["RIVEN"].Damage);
+        }
+        await game.ColdCheckpoint();
+    }
+
+    // 107.3.b.2, 337.1.b: removing excess standby cards does not confirm the Swimmer a second time.
+    [Fact]
+    public async Task StandbyCapacityCleanupKeepsBothRivenTriggersAboveTheAlreadyConfirmedSwimmer()
+    {
+        var state = RadUnitEffectTestFixture.Place(Create("OGN·275/298"), "ALLY", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "TRAP", "RAD·108/167", "P1", "BATTLEFIELD", "BF");
+        state = CommonTriggerTimingTests.Change(state, "TRAP", c => c with { Tags = [..c.Tags, CardEquipmentKeywordNames.Deploy] });
+        state = Put(state, "TRAVELER", "RAD·072/167", "P1", "BATTLEFIELD", "BF");
+        state = CommonTriggerTimingTests.Change(state, "TRAVELER", c => c with { Damage = 2, DamageMarkedByPlayerIds = ["P2"] });
+        state = Put(state, "RIVEN", "RAD·114/167", "P1", "BASE");
+        state = CommonTriggerTimingTests.Change(state, "RIVEN", c => c with { Damage = 3, DamageMarkedByPlayerIds = ["P2"] });
+        state = Put(state, "SECOND", "RAD·114/167", "P1", "BASE");
+        state = Put(state, "LUX", P4ActivatedAbilityCatalog.LuxCardNo, "P1", "BASE");
+        state = Put(state, "WEAPON", "OGN·023/298", "P1", "BASE");
+        state = Put(state, "DISCARD", "OGN·048/298", "P1", "HAND");
+        foreach (var id in new[] { "KEEP", "REMOVE" }) state = Put(state, id, "OGN·135/298", "P1", "HAND");
+        var game = new Driver(Put(state, "SWIMMER", "RAD·014/167", "P1", "HAND"));
+        foreach (var id in new[] { "KEEP", "REMOVE" })
+            await game.Act("P1", new HideCardCommand(id, "OGN·135/298", "BATTLEFIELD:BF", ["STANDBY_A"]));
+        await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
+            ["TRAVELER"], ["DISCARD_HAND_CARD:DISCARD"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("SWIMMER", "RAD·014/167", [], Destination: "BASE",
+            OptionalCosts: ["DESTROY_FRIENDLY_PERMANENT:TRAP"]));
+        var payment = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        var lux = Assert.Single(payment.Options, o => o.Id.StartsWith("RESOURCE:LUX:", StringComparison.Ordinal));
+        await game.Act("P1", new PayCostCommand(payment.Id, "RULE_REPLACEMENT", [lux.Id]));
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["DECLINE"]));
+        await game.ColdCheckpoint();
+        var capacity = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Equal("STANDBY_CAPACITY_REDUCTION", capacity.Kind);
+        var remove = Assert.Single(capacity.Options, o => o.ObjectIds!.Contains("REMOVE"));
+        await game.Act("P1", new PayCostCommand(capacity.Id, "RULE_REPLACEMENT", [remove.Id]));
+        Assert.Contains("REMOVE", game.State.PlayerZones["P1"].Graveyard);
+        Assert.True(game.State.CardObjects["KEEP"].IsFaceDown);
+        await game.ColdCheckpoint();
+
+        string Trigger(string source) => Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == source).TriggerId;
+        await OrderPair(game, "P1", Trigger("RIVEN"), Trigger("SECOND"));
+        var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["RIVEN"]));
+        Assert.Equal(["SWIMMER", "SECOND", "RIVEN"], game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.Top();
+        Assert.Equal(6, game.State.CardObjects["RIVEN"].Power);
+        await game.Top();
+        Assert.Equal(6, game.State.CardObjects["SECOND"].Power);
+        await game.Top();
+        Assert.Contains("RIVEN", game.State.PlayerZones["P1"].Base);
+        Assert.Equal(5, game.State.CardObjects["RIVEN"].Damage);
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -66,11 +165,11 @@ public sealed class UnitPlayOrderTests
         await game.Replay();
     }
 
-    private static async Task<Driver> PlayBothFromBrightFuture(MatchState state, string second)
+    private static async Task<Driver> PlayBothFromBrightFuture(MatchState state, string second,
+        string first = "OGN·087/298")
     {
-        const string instructor = "OGN·087/298";
         state = DeckPlaySequenceTests.TopCard(state, "P1-D0", second);
-        state = DeckPlaySequenceTests.TopCard(state, "P2-D0", instructor);
+        state = DeckPlaySequenceTests.TopCard(state, "P2-D0", first);
         var game = new Driver(Put(state, "FUTURE", DeckPlaySequenceTests.BrightFuture, "P1", "HAND"));
         await game.Act("P1", new PlayCardCommand("FUTURE", DeckPlaySequenceTests.BrightFuture, []));
         await game.Top();
@@ -79,10 +178,174 @@ public sealed class UnitPlayOrderTests
             var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
             await game.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [id]));
         }
-        await game.Act("P2", new PlayCardCommand("P2-D0", instructor, []));
+        await game.Act("P2", new PlayCardCommand("P2-D0", first, []));
         await game.ColdCheckpoint();
         await game.Act("P1", new PlayCardCommand("P1-D0", second, []));
         return game;
+    }
+
+    // CN 337.1.b: the spell was played before either unit, with or without a second observer.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BrightFutureStudentResolvesAfterWatcherEvenWithoutACompanion(bool companion)
+    {
+        var state = Put(Create(), "STUDENT", "OGN·103/298", "P1", "BASE");
+        if (companion) state = Put(state, "CAPTAIN", "VEN·121", "P2", "BASE");
+        var game = await PlayBothFromBrightFuture(state, "OGN·096/298", "OGN·116/298");
+        await game.ColdCheckpoint();
+        if (companion)
+        {
+            string Id(string source) => Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == source).TriggerId;
+            await game.Act("P2", new OrderTriggersCommand(OrderedTriggerIds: [Id("P2-D0"), Id("CAPTAIN"), Id("STUDENT")]));
+        }
+        Assert.Equal("STUDENT", game.State.StackItems[0].SourceObjectId);
+        Assert.Equal(2, game.State.CardObjects["STUDENT"].Power);
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["STUDENT"].Power);
+        if (companion) await game.Top();
+        await game.Top();
+        Assert.Equal(2, game.State.CardObjects["STUDENT"].Power);
+        Assert.Empty(game.State.StackItems);
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
+    private static string[] PromptOrder(Driver game, string player, params string[] reorderable)
+    {
+        var prompt = Assert.Single(game.PromptFor(player).Candidates!,
+            c => c.Action == CommandTypes.OrderTriggers && c.Enabled);
+        var metadata = JsonSerializer.SerializeToElement(prompt.Metadata, JsonSerializerOptions.Web);
+        Assert.Equal(reorderable.Order(), metadata.GetProperty("reorderableTriggerIds").Deserialize<string[]>()!.Order());
+        return metadata.GetProperty("orderedTriggerIds").Deserialize<string[]>()!;
+    }
+
+    private static async Task OrderPair(Driver game, string player, string first, string second)
+    {
+        var order = PromptOrder(game, player, first, second);
+        var i = Array.IndexOf(order, first);
+        var j = Array.IndexOf(order, second);
+        if (i > j) (order[i], order[j]) = (order[j], order[i]);
+        await game.Act(player, new OrderTriggersCommand(OrderedTriggerIds: order));
+        await game.ColdCheckpoint();
+    }
+
+    // CN 383.3.d.1: turn order breaks ties within a moment, never between two different plays.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BrightFutureAsksTheFirstInstructorsControllerBeforeTheTurnPlayer(bool predictFirst)
+    {
+        var state = Put(Put(Create(), "SEER1", "OGN·100/298", "P1", "BASE"), "SEER2", "OGN·100/298", "P2", "BASE");
+        var game = await PlayBothFromBrightFuture(state, "OGN·087/298");
+        await game.ColdCheckpoint();
+        foreach (var player in new[] { "P2", "P1" })
+        {
+            Assert.Equal(player, ResolutionResult.OrderTriggersOrderingPlayerId(game.State));
+            var own = game.State.TriggerQueue.Where(t => t.ControllerId == player);
+            var predict = Assert.Single(own, t => t.InsightContext is not null).TriggerId;
+            var draw = Assert.Single(own, t => t.PermanentPlayStackItemId is not null).TriggerId;
+            await OrderPair(game, player, predictFirst ? predict : draw, predictFirst ? draw : predict);
+        }
+        foreach (var player in new[] { "P1", "P2" })
+        {
+            var deck = game.State.PlayerZones[player].MainDeck;
+            if (!predictFirst) await game.Top();
+            await game.Top();
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Equal(player, choice.PlayerId);
+            Assert.Equal(deck[predictFirst ? 0 : 1], Assert.Single(choice.LegalObjectIds));
+            await game.Act(player, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+            if (predictFirst) await game.Top();
+            Assert.Equal(deck[0], Assert.Single(game.State.PlayerZones[player].Hand));
+        }
+        Assert.Empty(game.State.StackItems);
+        await game.Replay();
+    }
+
+    // 337.1.b、383.3.d：学生、对方单位、己方教官分属三个时刻。只在对方也要选择时中断提问。
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BrightFutureOnlyInterruptsTheStudentsControllerForAnOpponentsChoice(bool opponentChooses)
+    {
+        var state = Put(Put(Create(), "A", "OGN·103/298", "P1", "BASE"), "B", "OGN·103/298", "P1", "BASE");
+        state = Put(state, "SEER1", "OGN·100/298", "P1", "BASE");
+        state = Put(state, "SEER2", "OGN·100/298", "P2", "BASE");
+        // The Sentinel earns only predict. The Instructor also earns a draw.
+        var game = await PlayBothFromBrightFuture(state, "OGN·087/298", opponentChooses ? "OGN·087/298" : "OGN·096/298");
+        await game.ColdCheckpoint();
+        var queue = game.State.TriggerQueue;
+        string Student(string id) => Assert.Single(queue, t => t.SourceObjectId == id).TriggerId;
+        string Draw(string player) => Assert.Single(queue, t => t.ControllerId == player && t.PermanentPlayStackItemId != null).TriggerId;
+        string Predict(string player) => Assert.Single(queue, t => t.ControllerId == player && t.InsightContext != null).TriggerId;
+        if (opponentChooses)
+        {
+            var order = PromptOrder(game, "P1", Student("A"), Student("B"));
+            // Both top skills belong to P1 too, but their turn to choose has not arrived.
+            (order[0], order[1]) = (order[1], order[0]);
+            var before = MatchStateHasher.Hash(game.State);
+            var rejected = await game.TryAct("P1", new OrderTriggersCommand(OrderedTriggerIds: order));
+            Assert.False(rejected.Accepted);
+            Assert.Equal(before, MatchStateHasher.Hash(rejected.State));
+            await OrderPair(game, "P1", Student("B"), Student("A"));
+            await OrderPair(game, "P2", Draw("P2"), Predict("P2"));
+            await OrderPair(game, "P1", Draw("P1"), Predict("P1"));
+        }
+        else
+        {
+            PromptOrder(game, "P1", Student("A"), Student("B"), Draw("P1"), Predict("P1"));
+            await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds:
+                [Draw("P1"), Predict("P1"), Predict("P2"), Student("B"), Student("A")]));
+            await game.ColdCheckpoint();
+        }
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.Equal(["A", "B"], game.State.StackItems.Take(2).Select(i => i.SourceObjectId));
+        foreach (var player in new[] { "P1", "P2" })
+        {
+            if (player == "P1" || opponentChooses)
+            {
+                await game.Top();
+                Assert.Single(game.State.PlayerZones[player].Hand);
+            }
+            await game.Top();
+            var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Equal(player, look.PlayerId);
+            await game.Act(player, new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, []));
+        }
+        await game.Top();
+        Assert.Equal(3, game.State.CardObjects["B"].Power);
+        Assert.Equal(2, game.State.CardObjects["A"].Power);
+        await game.Top();
+        Assert.Equal(3, game.State.CardObjects["A"].Power);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task RecoveryRequiresTheWholeAnswerBeforePassingTheChoiceToTheOpponent()
+    {
+        var state = Put(Create(), "SEER", "OGN·100/298", "P2", "BASE");
+        foreach (var n in new[] { "1", "2" })
+        {
+            state = Put(state, "STUDENT" + n, "OGN·103/298", "P1", "BASE");
+            state = Put(state, "VEX" + n, "UNL-150/219", "P1", "BATTLEFIELD", "BF");
+        }
+        var game = await PlayBothFromBrightFuture(state, "OGN·096/298");
+        var queue = game.State.TriggerQueue;
+        string Id(string id) => Assert.Single(queue, t => t.SourceObjectId == id).TriggerId;
+        var order = PromptOrder(game, "P1", Id("STUDENT1"), Id("STUDENT2"), Id("VEX1"), Id("VEX2"));
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: order));
+        await game.ColdCheckpoint();
+        Assert.All(game.State.TriggerQueue, t => Assert.Equal(t.ControllerId == "P1", t.ControllerOrderConfirmed));
+
+        // Keeping only the students' answer would split one submission in two.
+        var partial = game.State with { TriggerQueue = game.State.TriggerQueue.Select(t =>
+            t.UnitEntryContext is null ? t : t with { ControllerOrderConfirmed = false }).ToArray() };
+        Assert.Contains("invalid trigger controller order confirmations", OfficialInsightAndSpellLockTests.Errors(partial));
+        var draw = Assert.Single(queue, t => t.PermanentPlayStackItemId is not null);
+        var predict = Assert.Single(queue, t => t.InsightContext is not null);
+        await OrderPair(game, "P2", draw.TriggerId, predict.TriggerId);
+        Assert.Empty(game.State.TriggerQueue);
     }
 
     [Theory]
@@ -151,6 +414,58 @@ public sealed class UnitPlayOrderTests
         await game.Replay();
     }
 
+    [Fact]
+    public async Task EarlierStudentsMustShareTheWatchersSlotAcrossRecovery()
+    {
+        var state = Put(Put(Create(), "A", "OGN·103/298", "P1", "BASE"), "B", "OGN·103/298", "P1", "BASE");
+        var game = await PlayBothFromBrightFuture(state, "OGN·096/298", "OGN·116/298");
+        await game.ColdCheckpoint();
+        var watcher = Assert.Single(game.State.StackItems, i => i.SourceObjectId == "P2-D0");
+        var queue = game.State.TriggerQueue;
+        Assert.All(queue, t => Assert.Equal(watcher.StackItemId, t.BeforeDeckSlotId));
+        var split = game.State with { TriggerQueue = queue.Select(t =>
+            t.SourceObjectId == "A" ? t with { BeforeDeckSlotId = null } : t).ToArray() };
+        Assert.Contains("invalid queued trigger chronology", OfficialInsightAndSpellLockTests.Errors(split));
+
+        await OrderPair(game, "P1", Assert.Single(queue, t => t.SourceObjectId == "A").TriggerId,
+            Assert.Single(queue, t => t.SourceObjectId == "B").TriggerId);
+        Assert.Equal(["B", "A", "P2-D0"], game.State.StackItems.Select(i => i.SourceObjectId));
+    }
+
+    // 383.3.d: Jinx and Scrapheap observe one discard, even though their events are collected separately.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ZedsDiscardLetsJinxAndScrapheapResolveInEitherOrderBeforeTheClone(bool drawFirst)
+    {
+        var state = Put(Put(Put(Create(), "JINX", "OGN·202/298", "P1", "BASE"),
+            "ZED", "VEN·023", "P1", "HAND"), "SCRAP", "OGN·182/298", "P1", "HAND");
+        state = CommonTriggerTimingTests.Change(state, "JINX", c => c with { IsExhausted = true });
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state,
+            new(4, 0, new Dictionary<string, int> { [RuneTrait.Red] = 2 })));
+        await game.Act("P1", new PlayCardCommand("ZED", "VEN·023", [], OptionalCosts: ["DISCARD_HAND_CARD:SCRAP"]));
+        await game.ColdCheckpoint();
+
+        var jinx = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "JINX");
+        var scrap = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "SCRAP");
+        var zed = Assert.Single(game.State.StackItems).StackItemId;
+        var sameStep = game.State with { TriggerQueue = [jinx with { BeforeDeckSlotId = zed }, scrap with { BeforeDeckSlotId = zed }] };
+        Assert.Contains("invalid queued trigger chronology", OfficialInsightAndSpellLockTests.Errors(sameStep));
+        await OrderPair(game, "P1", drawFirst ? scrap.TriggerId : jinx.TriggerId, drawFirst ? jinx.TriggerId : scrap.TriggerId);
+        await game.Top();
+        Assert.Equal(drawFirst, game.State.CardObjects["JINX"].IsExhausted);
+        Assert.Equal(drawFirst ? 1 : 0, game.State.PlayerZones["P1"].Hand.Count);
+        await game.Top();
+        Assert.Equal(state.CardObjects["JINX"].Power + 1, game.State.CardObjects["JINX"].Power);
+        Assert.Equal(state.PlayerZones["P1"].MainDeck[0], Assert.Single(game.State.PlayerZones["P1"].Hand));
+        Assert.Equal("ZED", Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.Top();
+        await game.PlaceTokensInBase();
+        Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == "VEN·T05");
+        Assert.Empty(game.State.StackItems);
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -209,7 +524,7 @@ public sealed class UnitPlayOrderTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task EachInstructorHasItsOwnOrderingWindow(bool echo, bool drawFirst)
+    public async Task OneAnswerOrdersBothInstructorsWithoutSwappingTheirGroups(bool echo, bool drawFirst)
     {
         const string instructor = "OGN·087/298";
         var spell = echo ? "OGN·102/298" : "RAD·135/167";
@@ -237,9 +552,12 @@ public sealed class UnitPlayOrderTests
             [Draw("FIRST"), Buff("SECOND"), Draw("SECOND"), Buff("FIRST")]));
         Assert.False(denied.Accepted);
         Assert.Equal(MatchStateHasher.Hash(game.State), MatchStateHasher.Hash(denied.State));
+        PromptOrder(game, "P1", Draw("FIRST"), Buff("FIRST"), Draw("SECOND"), Buff("SECOND"));
         await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: drawFirst
             ? [Draw("SECOND"), Buff("SECOND"), Buff("FIRST"), Draw("FIRST")]
             : [Buff("SECOND"), Draw("SECOND"), Draw("FIRST"), Buff("FIRST")]));
+        Assert.Empty(game.State.TriggerQueue);
+        await game.ColdCheckpoint();
         Assert.Equal([drawFirst ? "FIRST" : "CAPTAIN", drawFirst ? "CAPTAIN" : "FIRST",
             drawFirst ? "CAPTAIN" : "SECOND", drawFirst ? "SECOND" : "CAPTAIN"], game.State.StackItems.Select(i => i.SourceObjectId));
         await game.Top();

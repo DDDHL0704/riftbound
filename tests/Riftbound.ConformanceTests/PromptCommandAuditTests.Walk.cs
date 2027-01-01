@@ -252,7 +252,16 @@ public sealed partial class PromptCommandAuditTests
                 foreach (var a in (prompt.Candidates ?? []).Where(a => a.Enabled))
                 {
                     if (a.Action == CommandTypes.RefusePlayPayment) continue;
-                    if (!listed.Any(c => c.CmdType == a.Action)) Issue("unbuilt", state, seat, null, a.Action);
+                    if (!listed.Any(c => c.CmdType == a.Action))
+                    {
+                        // The shortcut redirects variable-size selections to the full play panel.
+                        if (a.Action == CommandTypes.RevealCard
+                            && a.Metadata?.GetValueOrDefault("sourceRequirements") is IEnumerable<IReadOnlyDictionary<string, object?>> shortcuts
+                            && shortcuts.Any() && shortcuts.All(r => r.GetValueOrDefault("composable") is false
+                                && listed.OfType<PlayCardCommand>().Any(p => Equals(p.SourceObjectId, r.GetValueOrDefault("sourceObjectId")))))
+                            Count("fullPlayPanel");
+                        else Issue("unbuilt", state, seat, null, a.Action);
+                    }
                     if (a.Metadata?.GetValueOrDefault("sourceRequirements") is not IEnumerable<IReadOnlyDictionary<string, object?>> rows
                         || a.Action == CommandTypes.DeclareBattle) continue;
                     foreach (var row in rows.Where(r => r.GetValueOrDefault("composable") is true))
@@ -377,6 +386,25 @@ public sealed partial class PromptCommandAuditTests
                             continue;
                         }
                     }
+                    if (c is RevealCardCommand reveal)
+                    {
+                        if (reveal.TargetObjectIds.Count > 0
+                            && offered.Contains(Fingerprint(reveal with { TargetObjectIds = [] }))
+                            && OffersAtResolution(state, seat, reveal.SourceObjectId, reveal.TargetObjectIds,
+                                reveal with { TargetObjectIds = [] }, trial))
+                        {
+                            Count("deferredReveal");
+                            continue;
+                        }
+                        // 811.1.d: both commands play the face-down card. Require the same result and events.
+                        if (listed.OfType<PlayCardCommand>().Any(p => p.SourceObjectId == reveal.SourceObjectId
+                            && p.TargetObjectIds.SequenceEqual(reveal.TargetObjectIds)
+                            && SameResult(Try(state, seat, p), trial)))
+                        {
+                            Count("fullPlay");
+                            continue;
+                        }
+                    }
                     Issue("missing", state, seat, c, "");
                 }
             }
@@ -385,10 +413,63 @@ public sealed partial class PromptCommandAuditTests
             if (hash != MatchStateHasher.Hash(state)) throw new InvalidOperationException("Probe changed walk position");
         }
 
+        private static bool SameResult(ResolutionResult first, ResolutionResult second)
+            => first.Accepted && second.Accepted && MatchStateHasher.Hash(first.State) == MatchStateHasher.Hash(second.State)
+                && MatchStateHasher.HashValue(first.Events) == MatchStateHasher.HashValue(second.Events);
+
+        // A different trigger may ask for payment before the preselection
+        // is checked. Compare both actual continuations for every offered answer.
+        private bool SameAfterOrder(ResolutionResult plain, ResolutionResult hinted)
+        {
+            if (SameResult(plain, hinted)) return true;
+            if (!plain.Accepted || !hinted.Accepted
+                || MatchStateHasher.HashValue(plain.Events) != MatchStateHasher.HashValue(hinted.Events)) return false;
+            var prompt = plain.Prompts.Values.FirstOrDefault(p => p.Actionable && p.Actions.Contains(CommandTypes.PayCost));
+            if (prompt == null) return false;
+            var other = hinted.Prompts[prompt.PlayerId];
+            var payments = Answers(prompt, plain.State).OfType<PayCostCommand>().ToArray();
+            return payments.Length > 0 && payments.Select(Wire).SequenceEqual(Answers(other, hinted.State).OfType<PayCostCommand>().Select(Wire))
+                && payments.All(p => SameResult(Try(plain.State, prompt.PlayerId, p), Try(hinted.State, prompt.PlayerId, p)));
+        }
+
+        // CN 355.17.a, 356.4. The row is a union. A price for one
+        // destination or target cannot be attached to every other one.
+        private bool CompatiblePayment(MatchState s, ActionPromptDto prompt, PlayCardCommand play, HashSet<(string, string)> offeredFees)
+        {
+            const string fieldCost = "BATTLEFIELD_UNIT_PLAY:";
+            const string cut = "SPELL_POWER_REDUCTION:";
+            var selected = play.OptionalCosts ?? [];
+            PlayCostQuoteDto Quote(PlayCardCommand declaration) =>
+                engine.PreviewPlayCard(s, prompt.PlayerId, new("probe", prompt.PromptId!, s.Tick, declaration));
+            if (s.PendingEffectPlay == null)
+            {
+                var fee = play.Destination.StartsWith("BATTLEFIELD:", StringComparison.Ordinal)
+                    ? fieldCost + play.Destination["BATTLEFIELD:".Length..] : "";
+                if (selected.Any(id => id.StartsWith(fieldCost, StringComparison.Ordinal) && id != fee)) return false;
+                if (fee.Length > 0 && offeredFees.Contains((play.SourceObjectId, fee)) && !selected.Contains(fee)
+                    && !Quote(play).IsValid && Quote(play with { OptionalCosts = [..selected, fee] }).IsValid) return false;
+            }
+            if (selected.FirstOrDefault(id => id.StartsWith(cut, StringComparison.Ordinal)) is { } split)
+            {
+                var plain = Quote(play with { OptionalCosts = selected.Where(id => id != split).ToArray() });
+                if (plain.Cost is { } cost && cost.SpellPowerReductionChoices?.Any(c => c.Id == split) != true) return false;
+            }
+            return true;
+        }
+
         private IEnumerable<GameCommand> Declarations(MatchState s, ActionPromptDto prompt)
         {
-            foreach (var c in Offered(s, prompt))
+            var offered = Offered(s, prompt).ToArray();
+            var fees = offered.OfType<PlayCardCommand>().SelectMany(p => (p.OptionalCosts ?? [])
+                .Where(id => id.StartsWith("BATTLEFIELD_UNIT_PLAY:", StringComparison.Ordinal))
+                .Select(id => (p.SourceObjectId, id))).ToHashSet();
+            foreach (var c in offered)
             {
+                if (c is PlayCardCommand play && !CompatiblePayment(s, prompt, play, fees))
+                {
+                    Count("conditionalFee");
+                    continue;
+                }
                 // The refusal prompt explicitly requires a nonzero final resource price.
                 if (c is RefusePlayPaymentCommand r &&
                     engine.PreviewPlayCard(s, prompt.PlayerId, new("probe", prompt.PromptId!, s.Tick, r.AsPlayCard())).Cost
@@ -453,28 +534,28 @@ public sealed partial class PromptCommandAuditTests
         // Unit entry skills can accept early targets. Prove that the ordinary
         // untargeted play reaches a prompt accepting exactly the same selection.
         internal bool OffersAtResolution(MatchState s, string player, PlayCardCommand early, ResolutionResult submitted)
+            => OffersAtResolution(s, player, early.SourceObjectId, early.TargetObjectIds, early with { TargetObjectIds = [] }, submitted);
+
+        private bool OffersAtResolution(MatchState s, string player, string entered, IReadOnlyList<string> targets,
+            GameCommand untargeted, ResolutionResult submitted)
         {
-            var trial = Try(s, player, early with { TargetObjectIds = [] });
-            // An object spent as an additional cost can be gone before the
-            // trigger asks. In that case verify that the early hint did nothing.
-            if (trial.Accepted && MatchStateHasher.Hash(trial.State) == MatchStateHasher.Hash(submitted.State))
+            var trial = Try(s, player, untargeted);
+            // CN 355.5.b: PERMANENT_CONFIRMED echoes the preselection even if
+            // the later trigger cannot use it. Compare every other event field.
+            string Effects(ResolutionResult r) => MatchStateHasher.HashValue(r.Events.Select(e => new
             {
-                // 355.5.b: PERMANENT_CONFIRMED echoes the preselection even if the
-                // later trigger cannot use it. Compare every other event field.
-                string Effects(ResolutionResult r) => MatchStateHasher.HashValue(r.Events.Select(e => new
-                {
-                    e.Kind, e.Description, e.ObjectRefs,
-                    Payload = e.Payload.Where(kv => kv.Key != "targetObjectIds" || e.Kind != "PERMANENT_CONFIRMED"
-                        || !Equals(e.Payload.GetValueOrDefault("sourceObjectId"), early.SourceObjectId)).ToArray()
-                }).ToArray());
-                if (Effects(trial) == Effects(submitted)) return true;
-            }
+                e.Kind, e.Description, e.ObjectRefs,
+                Payload = e.Payload.Where(kv => kv.Key != "targetObjectIds" || e.Kind != "PERMANENT_CONFIRMED"
+                    || !Equals(e.Payload.GetValueOrDefault("sourceObjectId"), entered)).ToArray()
+            }).ToArray());
+            if (trial.Accepted && MatchStateHasher.Hash(trial.State) == MatchStateHasher.Hash(submitted.State)
+                && Effects(trial) == Effects(submitted)) return true;
             // 355.5.b, 383.3.d: a trailing target can belong to the observer
             // of the play. Don't satisfy it with a different trigger's menu.
-            var source = early.SourceObjectId;
-            if (early.TargetObjectIds is [var target])
+            var source = entered;
+            if (targets is [var target])
             {
-                bool Requested(UnitPlayMightContext? context) => context?.PlayedUnit.ObjectId == early.SourceObjectId
+                bool Requested(UnitPlayMightContext? context) => context?.PlayedUnit.ObjectId == entered
                     && context.RequestedTarget?.ObjectId == target;
                 source = submitted.State.TriggerQueue.FirstOrDefault(t => Requested(t.UnitPlayMight))?.SourceObjectId
                     ?? submitted.State.StackItems.FirstOrDefault(i => Requested(i.UnitPlayMight))?.SourceObjectId
@@ -484,12 +565,12 @@ public sealed partial class PromptCommandAuditTests
             {
                 s = trial.State;
                 if (s.StackItems.Any(i => i.SourceObjectId == source
-                    && i.TargetObjectIds.SequenceEqual(early.TargetObjectIds))) return true;
+                    && i.TargetObjectIds.SequenceEqual(targets))) return true;
                 if (s.PendingCardChoice is { } q && q.PlayerId == player)
                 {
                     var choices = Answers(trial.Prompts[player], s).OfType<ChooseCardsCommand>();
                     if (q.SourceObjectId == source)
-                        return choices.Any(a => a.ChosenObjectIds?.SequenceEqual(early.TargetObjectIds) == true
+                        return choices.Any(a => a.ChosenObjectIds?.SequenceEqual(targets) == true
                             && Try(s, player, a).Accepted);
                     if (q.ChoiceWindow != "TRIGGER_CONFIRMATION" || choices.FirstOrDefault() is not { } other) return false;
                     trial = Try(s, player, other);
@@ -498,6 +579,16 @@ public sealed partial class PromptCommandAuditTests
                 var ordering = trial.Prompts.Values.FirstOrDefault(p => p.Actionable && p.Actions.Contains(CommandTypes.OrderTriggers));
                 if (ordering != null && Answers(ordering, s).OfType<OrderTriggersCommand>().FirstOrDefault() is { } order)
                 {
+                    // CN 355.5.b. An early hint may remain on a placeholder until
+                    // ordering. It is inert only if every offered order leads to
+                    // exactly the same confirmation state and events without it.
+                    if (n == 0 && submitted.State.StackItems.Any(i => i.PermanentPlayTargetsPending
+                            && i.SourceObjectId == entered && i.TargetObjectIds.SequenceEqual(targets)
+                            && submitted.State.TriggerQueue.Any(t => t.PermanentPlayStackItemId == i.StackItemId))
+                        && Effects(trial) == Effects(submitted)
+                        && Answers(ordering, s).OfType<OrderTriggersCommand>()
+                            .All(o => SameAfterOrder(Try(s, ordering.PlayerId, o), Try(submitted.State, ordering.PlayerId, o))))
+                        return true;
                     trial = Try(s, ordering.PlayerId, order);
                     continue;
                 }

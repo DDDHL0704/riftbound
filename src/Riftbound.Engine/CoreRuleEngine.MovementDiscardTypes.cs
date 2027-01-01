@@ -17,6 +17,9 @@ public sealed partial class CoreRuleEngine
     {
         if (state.TriggerQueue.Any(t => t.TriggeredByEventKind == "CARD_DISCARDED"
             && (t.EffectKind != MovementDiscardInlineEffect || t.MovementObserver?.DiscardInline is null)
+            // 被弃置的牌自身也能触发，来源和牌面由 ValidUnitEvent 核对。
+            && !(t.EffectKind == UnitEventEffect && t.UnitEvent is { } self
+                && self.CardNo == t.SourceCardNo && UnitEventTimingMatches(self.Timing, "SELF_DISCARDED"))
             && !(t.HandDiscardObserver is { } captured && ValidHandDiscardObserver(state, captured,
                 t.EffectKind, t.SourceObjectId, t.ControllerId, t.SourceCardNo)))) return false;
         if (state.TriggerQueue.Any(t => t.EffectKind == MovementDiscardInlineEffect
