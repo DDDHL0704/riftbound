@@ -50,10 +50,9 @@ public sealed partial class CoreRuleEngine
             or CardTargetScopes.OpponentMainDeckTopCard or CardTargetScopes.AnyMainDeckTopFiveCard or CardTargetScopes.StackSpell
             || scope==CardTargetScopes.FriendlyMainDeckCard && index>=behavior.MainDeckLookTargetStartIndex
             || (scope is CardTargetScopes.FriendlyUnitThenStackSpell or CardTargetScopes.FriendlyBattlefieldUnitThenStackSpell) && index>0
-            // The skill chooses its own battlefield. Its dependent unit target follows that choice.
-            || behavior.PlaysSourceToBaseAsUnit && scope == CardTargetScopes.BattlefieldThenEnemyUnit
             || behavior.TargetReferencedMovement is { ReferenceIsBattlefield: true } movement && index == movement.MovingTargetIndex
             || behavior.SwapsSourceWithFirstTargetLocation || behavior.SwapsTargetLocations && index>0)return true;
+        // CN 199.1, 811.1.d.3: a targeted battlefield is itself an object at that location.
         // CN 811.1.d.3.a: the skill asks its permanent for the battlefield. Once that permanent has left the field, no target is legal.
         if(behavior.StandbyPlaySkill is { } skill && PlayInstructionSource(state,skill) is { } source
             && CombatMightSourceLocation(state,source.ObjectId,source.Generation) is null)return false;
