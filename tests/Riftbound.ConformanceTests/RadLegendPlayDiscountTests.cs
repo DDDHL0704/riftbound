@@ -25,7 +25,7 @@ public sealed class RadLegendPlayDiscountTests
                 ["P1"] = s.PlayerZones["P1"] with { LegendZone = [..s.PlayerZones["P1"].LegendZone, id] } }
         };
 
-    private static MatchState Position(string no = Legend, int units = 3, int mana = 30, string spell = Spell)
+    internal static MatchState Position(string no = Legend, int units = 3, int mana = 30, string spell = Spell)
     {
         var s = OfficialHoldSequenceTests.State("OGN·294/298") with {
             Phase = MatchPhases.Main, TimingState = TimingStates.NeutralOpen, TurnPlayerId = "P1",

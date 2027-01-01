@@ -91,6 +91,14 @@ public sealed partial class PromptCommandAuditTests
             }
             if (b.CountersTargetStackSpell) pool = s.StackItems.Select(item => item.StackItemId).ToArray();
             var max = b.AnyNumberOfTargets ? pool.Length : b.RequiredTargetCount;
+            // Standby can add a play target absent from the face-up card, e.g. the
+            // unit to attach to. Keep the untargeted declaration for entry effects.
+            var standby = s.CardObjects[hand].IsFaceDown;
+            if (standby)
+            {
+                max = Math.Max(max, b.StandbyReactionMaxTargetCount);
+                if (StandbyRules.AttachesSelfOnPlay(no)) max = Math.Max(max, 1);
+            }
             var cost = b.RequiresDestroyFriendlyUnitAdditionalCost ? "DESTROY_FRIENDLY_UNIT:"
                 : b.RequiresDestroyFriendlyPowerfulUnitAdditionalCost ? "DESTROY_FRIENDLY_POWERFUL_UNIT:"
                 : b.RequiresDestroyFriendlyTraitUnitAdditionalCost ? "DESTROY_FRIENDLY_TRAIT_UNIT:"
@@ -120,6 +128,14 @@ public sealed partial class PromptCommandAuditTests
             fees = fees.Concat(CardPermissionKeywordRules.HasteReadyCostChoices(b).Keys.Select(id => new[] { id }));
             string[] places = b.PlaysSourceToBaseAsUnit || b.MovesTargetsToChosenLocation || b.CommandedMovement != null
                 ? destinations : [""];
+            // Chosen movement identifies whose base the unit enters. BASE alone
+            // is the default (no destination), still worth probing for zero targets.
+            if (b.MovesTargetsToChosenLocation)
+                places = [.. places, .. s.Seats.Keys.Select(id => "BASE:" + id)];
+            // 811.1.d.1: an omitted destination (also encoded as BASE) defaults
+            // to the placement battlefield. Probe each actual location once.
+            if (standby && (b.PlaysSourceToBaseAsUnit || b.PlaysSourceToBaseAsEquipment))
+                places = destinations.Where(d => d != "BASE").ToArray();
             if (b.PlaysSourceToBaseAsUnit && min > 0)
                 foreach (var destination in places)
                 foreach (var fee in fees)

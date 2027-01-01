@@ -75,19 +75,26 @@ internal static class PakaaProtectorSqlAcceptance
                 await Command("P1", "original-observation", new PayCostCommand(choice.Request.Id, "RULE_REPLACEMENT", [option == "KEEP" ? "KEEP" : "BANISH"]));
                 if (option != "KEEP")
                 {
-                    var pending = current.PendingEffectPlay ?? throw new InvalidOperationException("Mandatory original play confirmation missing.");
+                    var pending = current.PendingEffectPlay ?? throw new InvalidOperationException("Original play choice missing.");
                     var observed = current.ObservedDeckPlays!.Single();
-                    Check(pending.Parent.ObservedPlayPermission!.Context == observed && observed.Instruction.Parent.MovementObserver?.CardNo == "VEN·033"
+                    Check(pending.Optional && pending.Parent.ObservedPlayPermission!.Context == observed && observed.Instruction.Parent.MovementObserver?.CardNo == "VEN·033"
                         && observed.Instruction.Kind == "REVEAL" && observed.Instruction.Seen.Single().ObjectId == top,
                         "Exact original source and top identity survive observation and parent completion.");
                     await Cold();
-                    var earlierObservation = WithObserved(current, observed with { CapturedTick = observed.CapturedTick - 1 });
-                    Check(MatchRecoveryValidator.ValidateComponentStateAndViews(earlierObservation).Count == 0,
+                    // Only the time changes. Bind it into the ID shared by the slot, choice and permission.
+                    var earlier = observed with { CapturedTick = observed.CapturedTick - 1 };
+                    var occurrence = new { observed.Instruction.Parent.StackItemId, observed.Instruction.ExecutionIndex, card = observed.Card.ObjectId };
+                    var earlierObservation = WithObserved(current, earlier with {
+                        Id = $"OBSERVED-{earlier.CapturedTick}-{MatchStateHasher.HashValue(occurrence)}" });
+                    var componentErrors = MatchRecoveryValidator.ValidateComponentStateAndViews(earlierObservation);
+                    Console.WriteLine($"paka-move-reveal earlier observation component ValidationErrors=[{string.Join("; ", componentErrors)}]");
+                    Check(componentErrors.Count == 0,
                         "The coordinated earlier observation retains valid component shapes and matching views.");
                     await RejectForgeries([
                         ("look-for-public-reveal", WithObserved(current, observed with { Instruction = observed.Instruction with { Kind = "LOOK" } }), false, null),
                         ("wrong-observed-generation", WithObserved(current, observed with { Card = observed.Card with { Generation = observed.Card.Generation + 1 } }), false, null),
                         ("free-observed-unit", WithObserved(current, observed with { PowerCost = 0 }), false, null),
+                        ("stale-observation-id", WithObserved(current, earlier), false, "invalid observed deck play history"),
                         ("coordinated-earlier-observation-tick", earlierObservation, false,
                             "observed deck play differs from its original accepted observation") ]);
                     await RejectIntent("P1", new EndTurnCommand()); await RejectIntent("P2", new PlayCardCommand(top, "OGN·194/298", []));
@@ -196,6 +203,8 @@ internal static class PakaaProtectorSqlAcceptance
                     }
                     var attackedDigest = await Digest();
                     var bad = await store.LoadAsync(room, default) ?? throw new InvalidOperationException("Missing forged SQL frame.");
+                    if (scenario is "stale-observation-id" or "coordinated-earlier-observation-tick")
+                        Console.WriteLine($"paka-move-reveal {scenario} ValidationErrors=[{string.Join("; ", bad.ValidationErrors)}]");
                     Check(JsonSerializer.Serialize(new { bad.Commands, bad.Events }, json) == originalLog, "Accepted commands/events cannot be rewritten.");
                     Check(bad.IsConsistent == passesStoreValidation
                         && (expectedStoreError is null || bad.ValidationErrors.Contains(expectedStoreError)),
@@ -245,7 +254,6 @@ internal static class PakaaProtectorSqlAcceptance
     private static MatchState WithObserved(MatchState state, ObservedDeckPlayContext context)
     {
         var original = state.ObservedDeckPlays!.Single();
-        context = context with { Id = $"OBSERVED:{context.CapturedTick}:{context.Instruction.Parent.StackItemId}:{context.Instruction.ExecutionIndex}:{context.Card.ObjectId}" };
         var pending = state.PendingEffectPlay!;
         return state with { ObservedDeckPlays = [context],
             StackItems = state.StackItems.Select(item => item.ObservedDeckPlay?.Id == original.Id

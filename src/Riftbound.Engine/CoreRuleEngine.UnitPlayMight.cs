@@ -118,6 +118,12 @@ public sealed partial class CoreRuleEngine
         if (trigger.StandbyObserver is { } standby)
             return item.PlayedFromStandby is not null && ValidStandbyObserver(state, standby, trigger.EffectKind,
                 trigger.SourceObjectId, trigger.SourceCardNo, trigger.ControllerId);
+        // 817.1.b–c：预知由进场的单位触发，授予者并不是这次打出的来源。
+        if (trigger.InsightContext is { Kind: "GRANTED_PREDICT" } predict)
+            return trigger.SourceObjectId == play.Source.ObjectId && predict.SourceGeneration == play.Source.Generation
+                && predict.PredictGrant?.CapturedTick == play.Tick
+                && ValidInsightTrigger(predict, trigger.EffectKind, trigger.ControllerId, play.CardNo)
+                && ValidGrantedPredictBindings(state, predict, trigger.SourceObjectId);
         if (trigger.InsightContext is { Kind: "FIRST_PERMANENT" } field)
             return item.Destination == "BATTLEFIELD:" + field.BattlefieldObjectId
                 && ValidInsightTrigger(field, trigger.EffectKind, trigger.ControllerId, trigger.SourceCardNo)

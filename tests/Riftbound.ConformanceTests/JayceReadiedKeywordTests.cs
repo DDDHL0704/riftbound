@@ -111,7 +111,7 @@ public sealed class JayceReadiedKeywordTests
         Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(game.State)["P2"].Stack));
         // The original independent skill resolves before this physical card can be played again.
         var count = game.Events().Length; await game.Top();
-        Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(game.Events().Skip(count)));
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(count), "HOST");
         if (replaySource) await game.Act("P1", new PlayCardCommand("HOST", "VEN·088", []));
         Assert.Empty(game.State.CardObjects["HOST"].UntilEndOfTurnEffects); await game.Replay();
     }

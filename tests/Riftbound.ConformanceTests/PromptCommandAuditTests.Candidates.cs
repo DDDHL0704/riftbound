@@ -136,6 +136,45 @@ public sealed partial class PromptCommandAuditTests
         }
     }
 
+    // 355.1.a, 356.4.c. A reduction and its supporting units form one payment.
+    // Reductions on a specific extra cost are required only when it was chosen.
+    private static IEnumerable<string[]> PlayFees(JsonElement row, string[] targets, bool walk)
+    {
+        var fees = Costs(row, targets, walk);
+        if (!walk) return fees;
+        var sources = Items(Value(row, "optionalPlayCostReductionGroups")).ToArray();
+        var reductions = Items(Value(row, "optionalCostReductionGroups")).ToArray();
+        if (sources.Length + reductions.Length == 0) return fees;
+
+        var grouped = sources.SelectMany(g => Ids(Value(g, "unitChoiceIds")).Append(g.GetProperty("choiceId").ToString()))
+            .Concat(reductions.SelectMany(g => Ids(Value(g, "choiceIds")))).ToHashSet();
+        fees = fees.Where(f => !f.Any(grouped.Contains));
+        foreach (var g in reductions)
+        {
+            var triggers = Items(Value(g, "requiresOneOfOptionalCostSelections")).Select(Ids).ToArray();
+            var cuts = Ids(Value(g, "choiceIds"));
+            fees = fees.SelectMany(f => triggers.Any(set => set.Length > 0 && set.All(f.Contains))
+                ? cuts.Select(c => f.Append(c).ToArray()) : [f]);
+        }
+        if (sources.Length == 0) return fees;
+        var objects = Items(Value(row, "optionalCostChoices")).Where(c => c.ValueKind == JsonValueKind.Object)
+            .ToDictionary(c => c.GetProperty("id").ToString(), c => Ids(Value(c, "objectIds")));
+        foreach (var source in sources)
+        {
+            var parent = source.GetProperty("choiceId").ToString();
+            var count = Number(source, "requiredUnitCount");
+            var support = Ids(Value(source, "unitChoiceIds"));
+            fees = fees.SelectMany(f =>
+            {
+                var used = f.Where(id => grouped.Contains(id) || id.StartsWith("EXHAUST_FRIENDLY_UNIT:", StringComparison.Ordinal))
+                    .SelectMany(id => objects.GetValueOrDefault(id) ?? []).ToHashSet();
+                var available = support.Where(id => !objects[id].Any(used.Contains)).ToArray();
+                return Groups(available, count, count).Select(units => f.Append(parent).Concat(units).ToArray()).Prepend(f);
+            });
+        }
+        return fees;
+    }
+
     private static IEnumerable<SpellModeChoice[]?> Modes(JsonElement row)
     {
         var modes = Items(Value(row, "modeChoices")).ToArray();
@@ -171,8 +210,18 @@ public sealed partial class PromptCommandAuditTests
             ? targets.Skip(index.GetInt32()).Take(1) : targets;
         foreach (var d in Ids(Value(row, "destinationChoices")).DefaultIfEmpty(""))
         {
-            // A spell can map targets to their common location without asking for a destination.
-            if (d.Length > 0 && moving.Any(id => Value(places,id) is { ValueKind: JsonValueKind.Array } valid && !Ids(valid).Contains(d))) continue;
+            // 811.1.d.2: the targets of a standby spell share a battlefield.
+            // STACK is where the spell goes, never where its targets must stand.
+            if (places.ValueKind == JsonValueKind.Object)
+            {
+                var locations = moving.Select(id => Value(places, id))
+                    .Where(v => v.ValueKind == JsonValueKind.Array).Select(Ids).ToArray();
+                if (d is "" or "STACK")
+                {
+                    if (locations.Length > 0 && !locations[0].Any(place => locations.All(set => set.Contains(place)))) continue;
+                }
+                else if (locations.Any(set => !set.Contains(d))) continue;
+            }
             foreach (var modes in Modes(row))
                 yield return new(mode, targets, Destination: d, ModeChoices: modes);
         }
@@ -186,7 +235,7 @@ public sealed partial class PromptCommandAuditTests
         var repeat = Ids(Value(row, "repeatCostChoiceIds"));
         foreach (var targets in Targets(row, state, exact))
         foreach (var first in Executions(row, targets))
-        foreach (var costs in Costs(row, targets, walk))
+        foreach (var costs in PlayFees(row, targets, walk))
         {
             var play = new PlayCardCommand(source, card, targets, first.Mode, costs,
                 first.Destination ?? "", MovementDestinations: first.MovementDestinations, ModeChoices: first.ModeChoices);
@@ -299,6 +348,11 @@ public sealed partial class PromptCommandAuditTests
         }
     }
 
+    private static bool TakesPaymentResources(string choice) => choice == "PAY"
+        || choice.StartsWith("SPEND_MANA:", StringComparison.Ordinal)
+        || choice.StartsWith("SPEND_POWER:", StringComparison.Ordinal)
+        || choice.StartsWith("RETURN_UNIT:", StringComparison.Ordinal);
+
     internal static IEnumerable<GameCommand> Answers(ActionPromptDto prompt, MatchState state)
     {
         foreach (var a in (prompt.Candidates ?? []).Where(a => a.Enabled && a.Action is
@@ -311,8 +365,7 @@ public sealed partial class PromptCommandAuditTests
                 {
                     // A named payment can also need runes. Respect the same price and ordering as PAY.
                     var payment = new List<string> { choice };
-                    if (choice == "PAY" || choice.StartsWith("SPEND_MANA:", StringComparison.Ordinal)
-                        || choice.StartsWith("RETURN_UNIT:", StringComparison.Ordinal))
+                    if (Value(m, "paymentWindow").ToString() != CoreRuleEngine.RuleChoiceWindow && TakesPaymentResources(choice))
                     {
                         if (Value(m, "payable").ValueKind == JsonValueKind.False) continue;
                         var resources = Ids(Value(m, "paymentResourceChoices"));

@@ -86,7 +86,7 @@ internal static class BanishEffectPlaySqlAcceptance
                 originalNextAfterCold = true;
             }
         }
-        Check(checkpoints.Count == 2 && attacks.Count == 2, "Both cold boundaries and both independent forgery paths must execute.");
+        Check(checkpoints.Count == 2 && attacks.Count == 3, "Both cold boundaries and all three forgery paths must execute.");
         var final = await Cold();
         Check(current.PlayerZones[actor].Battlefields.Contains(unit) && current.ObjectLocations[unit].BattlefieldObjectId == battlefield
             && current.CardObjects[unit].OwnerId == actor && current.CardObjects[unit].ControllerId == actor
@@ -99,7 +99,7 @@ internal static class BanishEffectPlaySqlAcceptance
             fixtureSha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), databaseRoomRetained = true,
             scope = "Actual blank SEATING and new legal Rengar deck, Hunting Rhythm owner selects an enemy-controlled battlefield; two pending SQL cold restores, two original next commands, independent permission and coordinated-generation rejection, unchanged accepted rows and full original replay. Other own/legend ability combinations and native Windows are separate."
         }, json));
-        Console.WriteLine("POSTGRES_BANISH_OWNER_PLAY_PASS: actual blank opening,2 cold boundaries,2 forgery rejections,2 original next commands and full original replay.");
+        Console.WriteLine("POSTGRES_BANISH_OWNER_PLAY_PASS: actual blank opening,2 cold boundaries,3 forgery rejections,2 original next commands and full original replay.");
 
         async Task<MatchRecoveryFrame> Cold()
         {
@@ -134,13 +134,15 @@ internal static class BanishEffectPlaySqlAcceptance
                     while (await rows.ReadAsync()) saved.Add((table, rows.GetInt64(0), rows.IsDBNull(1) ? null : rows.GetString(1), rows.GetString(2)));
                 }
             Check(saved.Count == 5, "Retain one authoritative and two original player snapshots/prompts.");
-            foreach (var coordinated in new[] { false, true })
+            foreach (var scenario in new[] { "optional", "stale-slot-id", "coordinated-generation" })
             {
+                var coordinated = scenario == "coordinated-generation";
                 var p = current.PendingEffectPlay!;
                 var forged = current with { PendingEffectPlay = p with { Optional = true } };
-                if (coordinated)
+                if (scenario != "optional")
                 {
-                    // Move every reference together so only replay of the accepted log can expose the change.
+                    // The pending slot ID now binds the generation too. Keep the stale-ID
+                    // case, then update every reference so only the original log can distinguish it.
                     var sequence = p.Parent.DeckPlaySequence!;
                     var original = sequence.Queue.Single();
                     var binding = original.Card with { Generation = original.Card.Generation + 1 };
@@ -151,7 +153,10 @@ internal static class BanishEffectPlaySqlAcceptance
                                 TargetGenerations = new Dictionary<string, long> { [unit] = changed.BeforeBanishGeneration },
                                 DeckPlaySequence = sequence with { Queue = [changed] } } },
                         StackItems = current.StackItems.Select(item => item.DeckPlayPendingCard is { } slot && slot.Card == original.Card
-                            ? item with { DeckPlayPendingCard = slot with { Card = binding } } : item).ToArray(),
+                            ? item with { DeckPlayPendingCard = slot with { Card = binding },
+                                StackItemId = coordinated
+                                    ? $"PENDING-{slot.OrderIndex}-{MatchStateHasher.HashValue(new { slot.ParentStackItemId, Card = binding })}"
+                                    : item.StackItemId } : item).ToArray(),
                         CardObjects = new Dictionary<string, CardObjectState>(current.CardObjects) {
                             [unit] = current.CardObjects[unit] with { ObjectGeneration = binding.Generation } } };
                 }
@@ -169,9 +174,11 @@ internal static class BanishEffectPlaySqlAcceptance
                     var attackedDigest = await Digest();
                     var bad = await store.LoadAsync(room, default) ?? throw new InvalidOperationException("Missing forged SQL frame.");
                     Check(JsonSerializer.Serialize(new { bad.Commands, bad.Events }, json) == originalLog, "Accepted commands/events cannot be rewritten.");
+                    Console.WriteLine($"banish-effect-play {scenario} ValidationErrors=[{string.Join("; ", bad.ValidationErrors)}]");
                     Check(coordinated ? bad.IsConsistent : !bad.IsConsistent
-                        && bad.ValidationErrors.Contains("invalid effect play queue continuation"),
-                        "Simple permission fails independent structure; coordinated generation reaches the original action-log audit.");
+                        && bad.ValidationErrors.Contains(scenario == "optional"
+                            ? "invalid effect play queue continuation" : "invalid deck pending card"),
+                        $"{scenario}: only the coordinated generation should reach the original action-log audit.");
                     var registry = new InMemoryMatchSessionRegistry(engine, journal, store, players);
                     try { await registry.GetOrCreateAsync(room, default); throw new InvalidOperationException("Forged owner-play permission was accepted."); }
                     catch (MatchSessionException error)
@@ -181,7 +188,7 @@ internal static class BanishEffectPlaySqlAcceptance
                     }
                     Check(await registry.FindAsync(room, default) is null && await Digest() == attackedDigest,
                         "Rejection cannot cache a session or write any SQL row.");
-                    attacks.Add(new { coordinatedGeneration = coordinated, rebuiltBothPlayerViews = true, structuralValidationPassed = bad.IsConsistent,
+                    attacks.Add(new { scenario, coordinatedGeneration = coordinated, rebuiltBothPlayerViews = true, structuralValidationPassed = bad.IsConsistent,
                         productionRegistryRejected = true, acceptedHistoryUnchanged = true, allSqlRowsUnchangedByRejection = true });
                 }
                 finally

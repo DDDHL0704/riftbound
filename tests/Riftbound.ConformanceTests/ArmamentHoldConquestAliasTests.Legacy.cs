@@ -183,6 +183,29 @@ public sealed partial class ArmamentHoldConquestAliasTests
     }
 
     [Fact]
+    public async Task WinningOnLuciansFirstConquestKeepsItsUseAcrossColdRecovery()
+    {
+        var initial = RadUnitEffectTestFixture.Place(Board("SFD·113/221", copies: 0), "ALLY", "P1", "BATTLEFIELD", "BF");
+        var game = new Driver(initial with {
+            TurnPlayerId = "P2", ActivePlayerId = "P2",
+            PlayerScores = new Dictionary<string, int> { ["P1"] = 6, ["P2"] = 0 }
+        });
+        await game.Act("P2", new EndTurnCommand());
+        Assert.Equal(7, game.State.PlayerScores["P1"]);
+        await game.Act("P1", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:OTHER", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
+
+        Assert.Equal(8, game.State.PlayerScores["P1"]);
+        Assert.Equal("P1", game.State.WinnerPlayerId);
+        // 473.2.a、474：最后一次征服也先记下已触发的技能，再判胜。
+        var use = Assert.Single(game.Events(), e => e.Event.Kind == "TRIGGER_QUEUED"
+            && e.Event.Payload.ContainsKey("firstConquestUse")).Event.Payload["firstConquestUse"];
+        Assert.Contains(Assert.IsType<string>(use), game.State.UntilEndOfTurnEffects);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
     public async Task CopyingThePrintedSkillAfterTheFirstConquestCannotMakeTheNextEventFirstAgain()
     {
         var initial = Board("SFD·113/221");

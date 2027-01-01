@@ -132,7 +132,7 @@ public sealed class ArmamentHeldEquipmentTokenTests
         }
         var before = game.Events().Length; await game.Top();
         Assert.Equal(2, Gold(game.State).Count());
-        if (host) Assert.DoesNotContain(game.Events().Skip(before), e => Equals(e.Event.Payload.GetValueOrDefault("sourceObjectId"), "HOST"));
+        if (host) PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(before), "HOST");
         await game.Replay();
     }
 

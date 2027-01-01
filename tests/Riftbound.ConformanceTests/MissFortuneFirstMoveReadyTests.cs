@@ -194,7 +194,7 @@ public sealed class MissFortuneFirstMoveReadyTests
         var count = game.Events().Length;
         await game.Top(); await game.Top();
         Assert.False(game.State.CardObjects["TARGET"].IsExhausted); Assert.False(game.State.CardObjects["GEAR"].IsExhausted);
-        Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(game.Events().Skip(count))); await game.Replay();
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(count), "HOST"); await game.Replay();
     }
 
     [Theory]
@@ -212,7 +212,7 @@ public sealed class MissFortuneFirstMoveReadyTests
         await game.Top();
         if (returned == "TARGET") Assert.Equal(MatchStateHasher.HashValue(targetBefore), MatchStateHasher.HashValue(game.State.CardObjects["TARGET"]));
         else Assert.False(game.State.CardObjects["TARGET"].IsExhausted);
-        if (returned == "HOST") Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(game.Events().Skip(count)));
+        if (returned == "HOST") PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(count), "HOST");
         else Assert.DoesNotContain(game.Events().Skip(count), e => e.Event.Kind == "UNIT_READIED");
         await game.Replay();
     }

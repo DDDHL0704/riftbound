@@ -6,9 +6,9 @@ internal sealed partial class RuleAudit
 {
     private readonly HashSet<string> seenCards = [], equipmentPlayed = [], usedSites = [], hasty = [], discarded = [];
     private readonly List<(string Player,string Id)> confirmed = [];
+    private readonly HashSet<string> gainedExperience = [], paidFourForSpell = [];
     private readonly Dictionary<string,int> conquests = [];
     private readonly HashSet<string> playedHere = [], lostUnit = [];
-    private readonly HashSet<string> expensiveSpell = [];
     private readonly HashSet<(string Id,long Generation,string Ability)> used = [];
 
     private void ResetKeywords()
@@ -17,13 +17,14 @@ internal sealed partial class RuleAudit
         extraPerBoon.Clear();
         conquests.Clear();
         playedHere.Clear();
-        expensiveSpell.Clear();
         lostUnit.Clear();
         equipmentPlayed.Clear();
         usedSites.Clear();
         used.Clear();
         hasty.Clear();
         discarded.Clear();
+        gainedExperience.Clear();
+        paidFourForSpell.Clear();
     }
 
     private int Queued(string id, string effect) => events.Count(e => e.Kind == "TRIGGER_QUEUED"
@@ -56,10 +57,6 @@ internal sealed partial class RuleAudit
         {
             var id = Text(e,"sourceObjectId") ?? "";
             var p = Text(e,"playerId") ?? "";
-            // Use the actual price of a single spell, not the sum of the player's spending.
-            if (e.Kind == "COST_PAID" && Text(e,"paymentWindow") == "PLAY_CARD" && Number(e,"totalManaCost") >= 4
-                && cards.TryGetValue(Text(e,"cardNo") ?? "", out var spell) && IsSpell(spell))
-                expensiveSpell.Add(p);
             switch (e.Kind)
             {
                 case "TURN_START_BEGAN":
@@ -105,8 +102,15 @@ internal sealed partial class RuleAudit
                     }
                     confirmed.Add((p,id));
                     break;
-                case "COST_PAID" when Choices(e).Any(c => c.StartsWith("HASTE_READY")):
-                    hasty.Add(id);
+                case "EXPERIENCE_GAINED" when Number(e,"amount") > 0:
+                    gainedExperience.Add(p);
+                    break;
+                case "COST_PAID":
+                    if (Choices(e).Any(c => c.StartsWith("HASTE_READY"))) hasty.Add(id);
+                    // 看本回合单次实际支付，法术后来被无效化也不撤销付款。
+                    if (Text(e,"paymentWindow") == "PLAY_CARD" && Number(e,"totalManaCost") >= 4
+                        && cards.TryGetValue(Text(e,"cardNo") ?? "", out var spell) && IsSpell(spell))
+                        paidFourForSpell.Add(p);
                     break;
                 case "ABILITY_ACTIVATED" when Text(e,"abilityId") is { } ability && before.CardObjects.TryGetValue(id,out var active):
                     if (active.AttachedRuleText == null && Regex.IsMatch(Printed(active),"每回合仅[可限能]使用一次"))

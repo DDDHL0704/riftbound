@@ -46,7 +46,10 @@ public sealed class EndDeckPlayTests
         var initial=RunePosition("OGS·017/024",false);var driver=Driver(initial,"chosen-rune-recycled");
         await driver.Act("P1",new EndTurnCommand());var c=driver.State.PendingCardChoice!;
         await driver.Act("P1",new ChooseCardsCommand(c.ChoiceId,c.ChoiceWindow,[RuneIds[0],RuneIds[1]]));
-        await driver.Act("P1",new RecycleRuneCommand(RuneIds[0]));await driver.Top();
+        var recycled = await driver.Act("P1",new RecycleRuneCommand(RuneIds[0]));
+        Assert.Empty(PrivateObjectIdAudit.Leaks(1, recycled));
+        Assert.DoesNotContain(RuneIds[0], System.Text.Json.JsonSerializer.Serialize(recycled.Snapshots["P1"].Stack));
+        await driver.Top();
         Assert.Contains(RuneIds[0],driver.State.PlayerZones["P1"].RuneDeck);
         Assert.False(driver.State.CardObjects[RuneIds[1]].IsExhausted);Assert.True(driver.State.CardObjects[RuneIds[2]].IsExhausted);
         Assert.DoesNotContain(driver.Events(),e=>e.Event.Kind=="RUNE_READIED"&&System.Text.Json.JsonSerializer.Serialize(e.Event.Payload).Contains(RuneIds[0]));

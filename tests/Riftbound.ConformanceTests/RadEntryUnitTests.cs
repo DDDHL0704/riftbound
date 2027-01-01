@@ -177,6 +177,13 @@ public sealed class RadEntryUnitTests
         if (no == "RAD·081/167") {
             Assert.Equal(response == "none" ? power + 3 : power, driver.State.CardObjects["HOST"].Power);
             Assert.Equal(response == "source" ? "HAND" : "MAIN_DECK", driver.State.ObjectLocations["SHADOW"].Zone);
+            if (response == "none")
+            {
+                Assert.Contains(driver.State.ContinuousEffects, effect => effect.SourceObjectId == "SHADOW");
+                var effects = Assert.IsAssignableFrom<IEnumerable<Dictionary<string, object?>>>(driver.SnapshotFor("P1").Timing["continuousEffects"]);
+                Assert.Contains(effects, row => Equals(row["sourceObjectId"], "HIDDEN"));
+                Assert.DoesNotContain(effects, row => Equals(row["sourceObjectId"], "SHADOW"));
+            }
             if (response != "source") Assert.True(driver.State.CardObjects["SHADOW"].ObjectGeneration > generation);
         }
         else {

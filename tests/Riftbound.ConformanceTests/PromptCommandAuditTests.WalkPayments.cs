@@ -6,13 +6,41 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class PromptCommandAuditTests
 {
+    // Some resource selectors reject a wrong-color recycle as INVALID_TARGET.
+    // Only classify after submission and only when the listed colors prove a
+    // deficit, even using the player's wildcard power (164.2.b.1).
+    private static bool MissingAbilityColor(MatchState state, ActionPromptDto prompt, GameCommand command)
+    {
+        if (command is not ActivateAbilityCommand { OptionalCosts: { Count: > 0 } costs } skill
+            || !costs.All(id => id.StartsWith("RECYCLE_RUNE:", StringComparison.Ordinal)
+                || id.StartsWith("TAP_RUNE:", StringComparison.Ordinal))) return false;
+        var metadata = prompt.Candidates?.FirstOrDefault(a => a.Action == skill.CmdType)?.Metadata;
+        if (metadata?.GetValueOrDefault("sourceRequirements") is not IEnumerable<IReadOnlyDictionary<string, object?>> rows)
+            return false;
+        var row = rows.FirstOrDefault(r => Equals(r["sourceObjectId"], skill.SourceObjectId)
+            && Equals(r["abilityId"], skill.AbilityId));
+        if (row?["powerCostByTrait"] is not IReadOnlyDictionary<string, int> price ||
+            row["paymentResourcePowerByChoice"] is not IReadOnlyDictionary<string, IReadOnlyDictionary<string, object?>> gains)
+            return false;
+        var colors = costs.Where(id => id.StartsWith("RECYCLE_RUNE:", StringComparison.Ordinal))
+            .Select(id => gains.GetValueOrDefault(id)?.GetValueOrDefault("trait") as string).ToArray();
+        var pool = state.RunePools[prompt.PlayerId];
+        return colors.Length > 0 && colors.All(c => c != null) && price.Sum(p => Math.Max(0, p.Value
+            - pool.PowerByTrait.GetValueOrDefault(p.Key) - colors.Count(c => c == p.Key))) > pool.Power;
+    }
+
     // A payment resource is an ingredient in a cost, not a complete alternative
     // to the spell, equipment or ability cost. Tap before recycling the same rune.
-    private static IEnumerable<GameCommand> Inline(MatchState s, ActionPromptDto prompt, GameCommand command,
+    private static IEnumerable<(string Method, GameCommand Command)> Inline(MatchState s, ActionPromptDto prompt, GameCommand command,
         string source, PlayCostBreakdownDto? quote)
     {
-        if (command is not (PlayCardCommand or ActivateAbilityCommand or AssembleEquipmentCommand or LegendActCommand
-            or PayCostCommand { PaymentChoiceIds: ["PAY", ..] })) yield break;
+        if (command is PayCostCommand pay)
+        {
+            if (pay.PaymentWindow == CoreRuleEngine.RuleChoiceWindow ||
+                pay.PaymentChoiceIds is not [var choice, ..] || !TakesPaymentResources(choice)) yield break;
+        }
+        else if (command is not (PlayCardCommand or ActivateAbilityCommand or AssembleEquipmentCommand or LegendActCommand))
+            yield break;
         var m = prompt.Candidates?.FirstOrDefault(a => a.Action == command.CmdType)?.Metadata;
         if (m == null) yield break;
         var (ability, targets, costs) = command switch
@@ -73,19 +101,26 @@ public sealed partial class PromptCommandAuditTests
             {
                 if (typed.ValueKind == JsonValueKind.Object && typed.EnumerateObject().Any(p =>
                         first.Count(id => Value(Value(byChoice, id), "trait").ToString() == p.Name) != p.Value.GetInt32())) continue;
-                foreach (var ready in Batches(taps, n))
-                foreach (var recycled in Batches(recycle.Except(first).ToArray(), k))
+                foreach (var recycled in Groups(recycle.Except(first).ToArray(), k, k))
                 {
-                    string[] payment = [..ready, ..first, ..extra, ..recycled, ..costs ?? []];
-                    yield return command switch
+                    // 164.2.b.1: distinguish the colors actually gained, even when the
+                    // same number of runes is recycled. Taps all produce one mana.
+                    string Colors(string[] runes) => string.Join(',', runes.Select(id => Value(Value(byChoice, id), "trait").ToString()).Order());
+                    var method = $"{Colors(first)}|{extra.FirstOrDefault()}|{Colors(recycled)}";
+                    foreach (var ready in Batches(taps, n))
                     {
-                        PlayCardCommand p => p with { OptionalCosts = payment },
-                        ActivateAbilityCommand a => a with { OptionalCosts = payment },
-                        AssembleEquipmentCommand a => a with { OptionalCosts = payment },
-                        LegendActCommand l => l with { OptionalCosts = payment },
-                        PayCostCommand c => c with { PaymentChoiceIds = ["PAY", ..payment] },
-                        _ => throw new InvalidOperationException()
-                    };
+                        string[] payment = [..ready, ..first, ..extra, ..recycled, ..costs ?? []];
+                        GameCommand paid = command switch
+                        {
+                            PlayCardCommand p => p with { OptionalCosts = payment },
+                            ActivateAbilityCommand a => a with { OptionalCosts = payment },
+                            AssembleEquipmentCommand a => a with { OptionalCosts = payment },
+                            LegendActCommand l => l with { OptionalCosts = payment },
+                            PayCostCommand c => c with { PaymentChoiceIds = [c.PaymentChoiceIds![0], ..payment] },
+                            _ => throw new InvalidOperationException()
+                        };
+                        yield return (method, paid);
+                    }
                 }
             }
         }

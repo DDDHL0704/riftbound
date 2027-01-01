@@ -20,7 +20,7 @@ internal sealed partial class RuleAudit
             Regex.Count(m.Groups[2].Value, "A|色"));
     }
 
-    private void Costs()
+    private void Costs(GameCommand command)
     {
         foreach (var e in events.Where(e => e.Kind == "COST_PAID"))
         {
@@ -67,7 +67,10 @@ internal sealed partial class RuleAudit
             var item = after.StackItems.FirstOrDefault(i => i.StackItemId == Text(e,"playId"));
             Sample("playsPaid");
             // Permanents confirm immediately and need not leave a stack item.
-            PlayCost(e, id, item, face, options, mana, power);
+            // 356.1.a：替代费用在生成付款方案时已从可选额外费用中移除，按原命令核对。
+            var alternative = command is PlayCardCommand play && play.SourceObjectId == id
+                && play.OptionalCosts?.Contains("SPELL_MANA_ALTERNATIVE_COST:4:1:blue") == true;
+            PlayCost(e, id, item, face, options, mana, power, alternative);
         }
     }
 
@@ -106,10 +109,13 @@ internal sealed partial class RuleAudit
         return sum;
     }
 
-    private void PlayCost(GameEvent e, string sourceId, StackItemState? item, OfficialCard face, string[] choices, int mana, int power)
+    private void PlayCost(GameEvent e, string sourceId, StackItemState? item, OfficialCard face, string[] choices, int mana, int power, bool alternative)
     {
         if (Text(e,"playerId") is not { } player) return;
-        var echo = choices.Where(c => c == "ECHO" || c.StartsWith("ECHO:")).ToArray();
+        // 820.1.d、820.3：弃手牌的回响也多执行一次，其他弃牌费用不算。
+        var discardEcho = face.CardEffect.Contains("{{回响}} — 弃置一张手牌");
+        var echo = choices.Where(c => c == "ECHO" || c.StartsWith("ECHO:")
+            || discardEcho && c.StartsWith("DISCARD_HAND_CARD:")).ToArray();
         var haste = choices.Any(c => c.StartsWith("HASTE_READY"));
         var reveal = choices.Contains("STANDBY_REVEAL_0") || before.CardObjects.GetValueOrDefault(sourceId)?.IsFaceDown == true;
         var spell = IsSpell(face);
@@ -163,6 +169,9 @@ internal sealed partial class RuleAudit
         var own = board.Where(c => c.ControllerId == player && c.AttachedToObjectId == null).ToArray();
         var friends = own.Where(Unit).ToArray();
         var text = face.CardEffect;
+        if (alternative)
+            Check("spellAlternative", paidFourForSpell.Contains(player)
+                && text.Contains("消耗了不低于{{4}}的费用来打出一个法术，则你可以选择支付{{蓝色}}来将我打出"), no);
         var xp = before.PlayerExperience.GetValueOrDefault(player);
         var floorOne = 0;
         var morePower = 0;
@@ -227,10 +236,10 @@ internal sealed partial class RuleAudit
             discount += text.Contains("最高战力值") ? values.DefaultIfEmpty().Max() : 2 * values.Count(v => v >= 5);
         }
         if (face.CardName is "御衡守念" or "超大型约德尔人" or "忠诚不渝" or "小菊！") return;
-        var gross = (reveal ? 0 : face.Energy ?? 0) + extraMana + increase;
+        var gross = (reveal || alternative ? 0 : face.Energy ?? 0) + extraMana + increase;
         int Reduce(int value) => Math.Max(0,value - Math.Min(floorOne,Math.Max(0,value-1)));
         var m = Math.Max(0,Reduce(gross) - discount);
-        var r = Math.Max(0,(reveal ? 0 : face.ReturnEnergy ?? 0) + extraPower + tax.Value + reaction + morePower - targetDiscount);
+        var r = Math.Max(0,(reveal ? 0 : alternative ? 1 : face.ReturnEnergy ?? 0) + extraPower + tax.Value + reaction + morePower - targetDiscount);
         var ok = (m == mana || Reduce(gross-discount) == mana) && r == power;
         var detail = $"{no} {mana}+{power}/{m}+{r}";
         Check(increase+discount+floorOne+morePower+targetDiscount+reaction == 0 ? "printedPrice" : "modifiedPrice",ok,detail);

@@ -17,7 +17,8 @@ internal sealed class SqlAcceptancePartition
     private readonly int? index;
     private readonly int count;
     private readonly List<object> executions = [];
-    private readonly List<string> completed = [];
+    private readonly List<string> executed = [];
+    private readonly List<string> failures = [];
     private readonly HashSet<string> started = new(StringComparer.Ordinal);
 
     private SqlAcceptancePartition(Manifest manifest, int? index, int count, string manifestPath)
@@ -69,7 +70,7 @@ internal sealed class SqlAcceptancePartition
     internal string[] Expected() => manifest.Cases.Where((entry, ordinal) => Selected(entry, ordinal))
         .Select(c => c.Id).ToArray();
 
-    internal async Task RunAsync(string id, Func<Task> run)
+    internal async Task RunAsync(string id, Func<Task> run, Func<Task>? cleanup = null)
     {
         // Even an unselected unknown call fails: a new helper cannot disappear
         // from the fixed execution identity list or from aggregate coverage.
@@ -78,19 +79,37 @@ internal sealed class SqlAcceptancePartition
         if (!Selected(manifest.Cases[ordinal], ordinal)) return;
         var startedAt = DateTimeOffset.UtcNow; var watch = Stopwatch.StartNew();
         Console.WriteLine("SQL_CASE_STARTED " + id);
-        await run();
-        watch.Stop(); completed.Add(id);
+        // Each case has its own rooms. A broken database, output directory or cleanup
+        // invalidates the rest of the partition and must escape immediately.
+        try
+        {
+            await run();
+        }
+        catch (Exception error) when (IsPartition && error is not (System.Data.Common.DbException
+            or IOException or UnauthorizedAccessException or OperationCanceledException or TimeoutException or OutOfMemoryException))
+        {
+            failures.Add(id);
+            Console.Error.WriteLine($"SQL_CASE_FAILED {id} {error}");
+        }
+        finally
+        {
+            if (cleanup is not null) await cleanup();
+        }
+        executed.Add(id);
+        if (failures.Contains(id)) return;
+        watch.Stop();
         executions.Add(new { id, ordinal, status = "PASSED", startedAtUtc = startedAt,
             finishedAtUtc = DateTimeOffset.UtcNow, seconds = watch.Elapsed.TotalSeconds });
         Console.WriteLine("SQL_CASE_PASSED " + id);
     }
 
-    internal async Task CompleteAsync(string output)
+    internal async Task<string[]> CompleteAsync(string output)
     {
         var expected = Expected();
-        if (expected.Length == 0 || !completed.SequenceEqual(expected)
+        if (expected.Length == 0 || !executed.SequenceEqual(expected)
             || started.Count != manifest.Cases.Count)
             throw new InvalidOperationException("Every default SQL case must be present exactly once in its original order.");
+        if (failures.Count != 0) return failures.ToArray();
         var file = Path.Combine(output, "partition-receipt.json");
         if (File.Exists(file)) throw new InvalidOperationException("Never replace a SQL partition receipt.");
         var assemblies = new[] { typeof(SqlAcceptancePartition).Assembly, typeof(CoreRuleEngine).Assembly,
@@ -106,7 +125,7 @@ internal sealed class SqlAcceptancePartition
             status = IsPartition ? "REAL_POSTGRES_PARTITION_COMPLETE" : "REAL_POSTGRES_ALL_DEFAULT_CASES_COMPLETE",
             fixedCommit = Environment.GetEnvironmentVariable("RIFTBOUND_FIXED_COMMIT") ?? Environment.GetEnvironmentVariable("GITHUB_SHA"), partitionIndex = index, partitionCount = count,
             manifestSha256 = FileHash(manifestPath), orderedDefaultCases = manifest.Cases.Select(c => c.Id),
-            expectedCases = expected, completedCases = completed, executions,
+            expectedCases = expected, completedCases = executed, executions,
             executionRuntime = new { processorCount = Environment.ProcessorCount,
                 serverGC = System.Runtime.GCSettings.IsServerGC,
                 regexCacheSize = System.Text.RegularExpressions.Regex.CacheSize },
@@ -117,6 +136,7 @@ internal sealed class SqlAcceptancePartition
             nativeVisibleOrWholeRuleCertification = false };
         await using var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         await JsonSerializer.SerializeAsync(stream, receipt, Json);
+        return [];
     }
 
     private static string FileHash(string path)
