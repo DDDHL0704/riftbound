@@ -98,6 +98,7 @@ internal sealed partial class RuleAudit
                 continue;
             }
             calculated[id] = expected;
+            if (unit.TokenFactoryCardNo != null) Sample("tokenMight");
             CountCard("might", unit.CardNo);
             foreach (var gear in board.Where(c => c.AttachedToObjectId == id)) CountCard("attached", gear.CardNo);
             var present = visible.TryGetValue(id, out var shown);
@@ -129,12 +130,33 @@ internal sealed partial class RuleAudit
     // active text and each lower box. Never read Power or the resolved bonus tags.
     private int? PrintedMight(MatchState state, CardObjectState u, CardObjectState[] board)
     {
-        // Orianna sets the equipment's base might to its printed mana cost.
-        if (u.CardNo is not { } no || !cards.TryGetValue(no, out var face)
-            || (u.LegendEquipmentUnit is null ? face.Power : face.Energy) is not int ink
-            || u.TokenFactoryCardNo != null || u.CopyFaceTransitions?.Count > 0 || u.AttachedRuleText != null
-            || u.GrantedTags?.Any(t => t.StartsWith("强攻") || t.StartsWith("坚守")) == true) return null;
-        var text = face.CardEffect;
+        int? Skip(string reason)
+        {
+            Sample("mightSkip/" + reason);
+            CountCard("mightSkip/" + reason, u.CardNo);
+            return null;
+        }
+
+        if (u.CopyFaceTransitions?.Count > 0 || u.TokenFactoryCardNo is { } original && original != u.CardNo)
+            return Skip("copy");
+        if (u.AttachedRuleText != null) return Skip("extraText");
+        if (u.GrantedTags?.Any(t => t.StartsWith("强攻") || t.StartsWith("坚守")) == true)
+            return Skip("grantedRank");
+        var no = u.CardNo ?? "";
+        var face = cards.GetValueOrDefault(no);
+        // CN 185.3.a.1, 187.1–12: use the token's rules text even when it has no gallery entry.
+        var printed = u.TokenFactoryCardNo switch
+        {
+            null => u.LegendEquipmentUnit is null ? face?.Power : face?.Energy,
+            "OGN·271/298" or "OGN·272/298" or "OGN·273/298" or "VEN·T04" or "VEN·T06" or "UNL·T02" => 1,
+            "SFD·T02" => 2,
+            "OGN·274/298" or "UNL·T07" or "SFD·T01" or "VEN·T03" => 3,
+            "VEN·T05" or "UNL·T06" => 0,
+            "SFD·T03" or "UNL·T05" or "VEN·T02" or "RAD·T02" when u.LegendEquipmentUnit != null => 0,
+            _ => null
+        };
+        if (printed is not int ink) return Skip("unknownBase");
+        var text = face?.CardEffect ?? "";
         var change = u.UntilEndOfTurnEffects.FirstOrDefault(t => t.StartsWith("BASE_MIGHT_THIS_TURN:"));
         if (change != null)
         {
@@ -150,7 +172,7 @@ internal sealed partial class RuleAudit
         var others = friends.Where(c => c != u && Here(c)).ToArray();
         var gear = board.Where(c => c.AttachedToObjectId == u.ObjectId).ToArray();
         var equipment = board.Count(c => Ally(c) && c.Tags.Contains("CARD_TYPE:EQUIPMENT"));
-        var mechanical = face.Tag.Contains("机械");
+        var mechanical = no is "SFD·T01" or "VEN·T03" || face?.Tag.Contains("机械") == true;
         var attack = Symbol(text,"强攻") + Granted(u,"强攻");
         var guard = Symbol(text,"坚守") + Granted(u,"坚守");
         if (text.Contains("如果你本回合内已经弃置过手牌") && discarded.Contains(p)) attack++;
@@ -167,12 +189,14 @@ internal sealed partial class RuleAudit
         if (text.Contains("消耗了不低于{{4}}的费用来打出一个法术，则我获得{{S}}+4") && paidFourForSpell.Contains(p)) bonus += 4;
         foreach (var item in gear)
         {
-            if (!Lower.Value.TryGetValue(item.CardNo ?? "", out var box) || box.CardNo == "SFD·042/221") return null;
+            if (!Lower.Value.TryGetValue(item.CardNo ?? "", out var box)) return Skip("armament");
             // CN 136.2.c: the lower box can also grant the trait checked by an aura.
             mechanical |= box.LowerText.Contains("我拥有“机械”属性");
             attack += Symbol(box.LowerText,"强攻");
             guard += Symbol(box.LowerText,"坚守");
             bonus += box.BaseMightBonus * (text.Contains("武装提供双倍基础战力加成") ? 2 : 1);
+            if (box.LowerText.Contains("如果此牌是在本回合贴附到我身上的") &&
+                item.UntilEndOfTurnEffects.Contains("ARMAMENT_ATTACHED_THIS_TURN")) bonus += 2;
             if (box.CardNo == "UNL-039/219" && xp >= 3) bonus++;
             if (box.CardNo == "VEN·027" && field != null && others.Length == 1) bonus += 2;
         }
@@ -180,7 +204,7 @@ internal sealed partial class RuleAudit
         if (level.Success && xp >= int.Parse(level.Groups[1].Value)) bonus += int.Parse(level.Groups[2].Value);
         var empowered = Regex.Match(text, @"\{\{已强化>}}\s*我获得\{\{S}}\+(\d+)");
         if (empowered.Success && u.EmpowermentCount > 0) bonus += int.Parse(empowered.Groups[1].Value);
-        if (text.Contains("我每拥有1个") && face.CardName == "凯尔") bonus += 2 * u.EmpowermentCount;
+        if (text.Contains("我每拥有1个") && face?.CardName == "凯尔") bonus += 2 * u.EmpowermentCount;
         if (text.Contains("如果我拥有增益，则我额外获得") && u.BoonCount > 0) bonus++;
         if (text.Contains("如果我独自进攻或防守") && (u.IsAttacking || u.IsDefending) && others.Length == 0) bonus += 2;
         if (text.Contains("如果我和另一名单位一起进攻") && u.IsAttacking && others.Any(c => c.IsAttacking)) bonus += 2;
@@ -193,14 +217,14 @@ internal sealed partial class RuleAudit
         if (text.Contains("如果你拥有不少于八枚符文") && board.Count(c => Ally(c) && c.Tags.Contains("CARD_TYPE:RUNE")) >= 8) bonus += 4;
         if (text.Contains("如果此处有一名被眩晕的敌方单位") && board.Any(c => !Ally(c) && Here(c) && Stunned(c))) bonus += 2;
         if (text.Contains("你在此处每控制一名和我同名的其他单位"))
-            bonus += others.Count(c => cards.GetValueOrDefault(c.CardNo ?? "")?.CardName == face.CardName);
+            bonus += others.Count(c => cards.GetValueOrDefault(c.CardNo ?? "")?.CardName == face?.CardName);
         if (field != null)
         {
-            if (face.CardName == "慎的弟子" && others.Length == 1) guard += 3;
+            if (face?.CardName == "慎的弟子" && others.Length == 1) guard += 3;
             if (text.Contains("我所处的战场每有一名拥有增益")) bonus += friends.Count(c => Here(c) && c.BoonCount > 0);
             if (text.Contains("我所处的战场你每有一名拥有")) bonus += friends.Count(c => Here(c) && c.Tags.Contains("瞬息"));
-            if (face.CardName == "满载的旅人" && board.Any(c => Here(c) && Ally(c) && HasDeploy(c))) bonus++;
-            if (face.CardName == "坚定游骑" && board.Count(c => c != u && Here(c) && Ally(c)
+            if (face?.CardName == "满载的旅人" && board.Any(c => Here(c) && Ally(c) && HasDeploy(c))) bonus++;
+            if (face?.CardName == "坚定游骑" && board.Count(c => c != u && Here(c) && Ally(c)
                 && (Unit(c) || c.Tags.Contains("CARD_TYPE:EQUIPMENT"))) >= 2) bonus += 2;
         }
         var aura = 0;
@@ -217,6 +241,11 @@ internal sealed partial class RuleAudit
             }
             if (source != u && line.Contains("其他友方单位获得{{S}}+2") && line.Contains("男爵巢穴")) aura += 2;
             if (line.Contains("你的所有单位具有{{S}}+2")) aura += 2;
+            if (u.TokenFactoryCardNo != null && line.Contains("你的指示物单位获得{{S}}+1"))
+            {
+                aura++;
+                Sample("tokenAura");
+            }
             if (line.Contains("你的单位获得{{S}}+1。如果我{{已强化}}")) aura += source.EmpowermentCount > 0 ? 2 : 1;
             if (line.Contains("你的{{已强化}}单位获得") && source.EmpowermentCount > 0 && u.EmpowermentCount > 0) aura += 2;
             if (line.Contains("{{等级6>}} 你的单位获得") && xp >= 6) aura++;
@@ -233,14 +262,22 @@ internal sealed partial class RuleAudit
         {
             var line = Printed(site);
             if (line.Contains("此处的所有单位获得{{S}}+1")) aura++;
-            if (line.Contains("此处的英雄单位具有") && face.CardCategoryName == "英雄单位") aura++;
+            if (line.Contains("此处的英雄单位具有") && face?.CardCategoryName == "英雄单位") aura++;
             if (line.Contains("此处拥有{{壁垒}}的单位获得") && HasRank(u,"壁垒")) aura++;
             if (line.Contains("此处拥有{{瞬息}}的单位获得") && u.Tags.Contains("瞬息")) guard++;
             if (line.Contains("如果防守此处的单位落单") && u.IsDefending && others.Length == 0) aura -= 2;
-            if (site.TokenFactoryCardNo != null) return null;
+            // CN 187.8–9: the nest changes movement only. Brush grants one bonus even with several traits.
+            if (site.TokenFactoryCardNo == "UNL·T03")
+            {
+                if (no == "UNL·T02" || face?.Hero == "艾翁"
+                    || face?.Tag.Split('|').Any(t => t is "鸟类" or "猫科" or "犬形" or "魄罗") == true) aura++;
+                Sample("brushMight");
+            }
+            else if (site.TokenFactoryCardNo == "UNL·T01") Sample("nestMight");
+            else if (site.TokenFactoryCardNo != null) return Skip("unknownSite");
         }
         attack += guard * Grants(u).Count(t => t == "强攻等同于坚守");
-        if (Stunned(u) && board.Any(c => Here(c) && !Ally(c) && Printed(c).Contains("此处被眩晕的敌方单位"))) return null;
+
         if (gear.Length > 0) Sample("attached");
         if (aura != 0) Sample("aura");
         if (attack > 0 && u.IsAttacking) Sample("assault");
@@ -253,6 +290,17 @@ internal sealed partial class RuleAudit
         Check("temporaryLedger", temporary == u.UntilEndOfTurnPowerModifier, no);
         var value = ink + u.BoonCount + bonus + temporary + aura + (u.IsAttacking ? attack : 0) + (u.IsDefending ? guard : 0);
         if (u.IsDefending && text.Contains("如果我变为{{强力}}单位") && value >= 5) value++;
+        if (Stunned(u))
+        {
+            var reductions = board.Count(c => Here(c) && !Ally(c) && Printed(c).Contains("此处被眩晕的敌方单位{{S}}-8,不得低于1"));
+            if (reductions > 0)
+            {
+                // CN 479.4.e, 482: a second reduction may apply on the other side of the floor.
+                if (aura < 0 || u.UntilEndOfTurnPowerModifiers.Any(m => m.PowerDelta < 0)) return Skip("mixedFloor");
+                if (value > 0) value = Math.Max(1, value - 8 * reductions);
+                Sample("stunFloor");
+            }
+        }
         return Math.Max(0, value);
     }
 }
