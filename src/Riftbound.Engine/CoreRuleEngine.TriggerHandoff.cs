@@ -67,6 +67,18 @@ public sealed partial class CoreRuleEngine
     internal static bool IsDeckInstructionSlot(StackItemState item)
         => item.DeckPlayPendingCard is not null || item.ObservedDeckPlay is not null || item.DeckPlayReflexive is not null;
 
+    // 已确认的常驻牌也能作为链位，只有待确认的牌堆指令才会暂停后续打出。
+    private static bool HasTriggerBeforeDeckSlot(MatchState state)
+        => state.TriggerQueue.Any(t => t.BeforeDeckSlotId is { } id
+            && state.StackItems.Any(s => s.StackItemId == id && IsDeckInstructionSlot(s)));
+
+    // 有同次观察技能的打出会随队列重新入链，原占位不能再作为插入位置。
+    internal static CardPlayHistoryEntry? ConfirmedPlayAtSlot(MatchState state, StackItemState item)
+        => item.SourceConfirmed && !state.TriggerQueue.Any(t => t.PermanentPlayStackItemId == item.StackItemId)
+            ? state.CardPlays.Resolved.FirstOrDefault(p => (p.Types & 3) != 0 && p.PlayId == item.StackItemId
+                && p.Source.ObjectId == item.SourceObjectId)
+            : null;
+
     private static string? DeckSlotAtInstruction(GameEvent ev, IReadOnlyList<StackItemState> slots)
     {
         if (ev.Kind == "STACK_ITEM_PENDING" && ev.Payload.GetValueOrDefault("stackItemId") is string id
@@ -107,6 +119,41 @@ public sealed partial class CoreRuleEngine
             return slot is null ? t : t with { BeforeDeckSlotId = slot };
         }).ToArray();
         // 无需选择也要占据原链位，否则后打出的法术反而在该技能之后结算。
+        return result with { State = state with { TriggerQueue = queue } };
+    }
+
+    private static ResolutionResult BindEarlierTriggersBeforePlay(MatchState before, ResolutionResult result)
+    {
+        var state = result.State;
+        // 383.3.d：同一步的观察技能可能在不同阶段补记，不能按事件写出的位置拆组。
+        if (!result.Accepted || !state.TriggerQueue.Any(t => t.EnqueuedAtTick < state.Tick)) return result;
+        // 同一步清理待命容量时会再次收集触发，已确认的牌不能再给后来的技能定位。
+        var plays = state.StackItems.Where(s => ConfirmedPlayAtSlot(state, s)?.Tick == state.Tick
+            && !before.StackItems.Any(b => b.StackItemId == s.StackItemId && b.SourceConfirmed))
+            .Select(s => s.StackItemId).ToArray();
+        if (plays.Length == 0) return result;
+
+        // 337.1.b：原队列早于本次打出。付款回答的事件整段保留，可区分进场前付款和进场后清理。
+        var slots = before.TriggerQueue.ToDictionary(t => t.TriggerId, _ => plays[0]);
+        string? next = null;
+        foreach (var ev in result.Events.Reverse())
+        {
+            if (ev.Kind == "PERMANENT_CONFIRMED" && ev.Payload.GetValueOrDefault("stackItemId") is string id
+                && plays.Contains(id)) next = id;
+            if (next is not null && ev.Kind == "TRIGGER_QUEUED" && ev.Payload.GetValueOrDefault("triggerId") is string triggerId)
+                slots.TryAdd(triggerId, next);
+        }
+
+        var queue = state.TriggerQueue.ToArray();
+        foreach (var batch in Enumerable.Range(0, queue.Length)
+            .Where(i => queue[i].EnqueuedAtTick < state.Tick && IsImmediateTrigger(queue[i]))
+            .GroupBy(i => queue[i].EnqueuedAtTick))
+        {
+            var slot = slots.GetValueOrDefault(queue[batch.First()].TriggerId);
+            if (slot is null || batch.Any(i => queue[i].BeforeDeckSlotId is not null
+                || slots.GetValueOrDefault(queue[i].TriggerId) != slot)) continue;
+            foreach (var i in batch) queue[i] = queue[i] with { BeforeDeckSlotId = slot };
+        }
         return result with { State = state with { TriggerQueue = queue } };
     }
 
@@ -156,7 +203,7 @@ public sealed partial class CoreRuleEngine
         {
             var slot = state.StackItems.FirstOrDefault(s => s.DeckPlayPendingCard is { } card
                 && card.ParentStackItemId == play.Parent.StackItemId && card.OrderIndex == sequence.PlayIndex);
-            if (slot is not null && (state.TriggerQueue.Any(t => t.BeforeDeckSlotId is not null)
+            if (slot is not null && (HasTriggerBeforeDeckSlot(state)
                 || state.StackItems.TakeWhile(s => s.StackItemId != slot.StackItemId).Any(NeedsTriggerConfirmation)))
             {
                 state = state with { PendingEffectPlay = null, StackItems = state.StackItems.Select(s =>

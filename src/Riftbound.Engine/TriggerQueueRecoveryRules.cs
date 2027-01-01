@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Riftbound.Engine;
 
 internal static class TriggerQueueRecoveryRules
@@ -17,7 +15,10 @@ internal static class TriggerQueueRecoveryRules
         return ticks.All(t => t > 0 && t <= state.Tick)
             && ticks.SequenceEqual(ticks.Order())
             && state.TriggerQueue.All(t => t.BeforeDeckSlotId is null || state.StackItems.Any(s =>
-                s.StackItemId == t.BeforeDeckSlotId && CoreRuleEngine.IsDeckInstructionSlot(s)))
+                s.StackItemId == t.BeforeDeckSlotId && (CoreRuleEngine.IsDeckInstructionSlot(s)
+                    || t.EnqueuedAtTick < CoreRuleEngine.ConfirmedPlayAtSlot(state, s)?.Tick
+                        && state.TriggerQueue.Where(other => other.EnqueuedAtTick == t.EnqueuedAtTick && CoreRuleEngine.IsImmediateTrigger(other))
+                            .All(other => other.BeforeDeckSlotId == t.BeforeDeckSlotId))))
             && state.TriggerQueue.All(t => t.InstructionOrder is null || t.EnqueuedAtTick is not null
                 && (t.InstructionOrder is CoreRuleEngine.SpellPlayedMoment or CoreRuleEngine.SpellCleanupMoment
                     || t.InstructionOrder == CoreRuleEngine.TargetSelectionMoment && CoreRuleEngine.IsTargetSelectionTrigger(t)
@@ -32,30 +33,18 @@ internal static class TriggerQueueRecoveryRules
 
     internal static bool ValidControllerOrderConfirmations(MatchState state)
     {
-        if (!state.TriggerQueue.Any(t => t.ControllerOrderConfirmed)) return true;
-        var choices = CoreRuleEngine.TriggerChoiceControllerIds(state).ToHashSet(StringComparer.Ordinal);
         var confirmed = state.TriggerQueue.Where(t => t.ControllerOrderConfirmed)
-            .Select(t => t.ControllerId).Distinct(StringComparer.Ordinal).ToHashSet();
-        if (!confirmed.IsSubsetOf(choices) || confirmed.Count >= choices.Count
-            || state.TriggerQueue.Any(t => !state.Seats.ContainsKey(t.ControllerId) || t.EnqueuedAtTick >= state.Tick
-                || t.ControllerOrderConfirmed != confirmed.Contains(t.ControllerId))) return false;
+            .Select(t => t.TriggerId).ToHashSet(StringComparer.Ordinal);
+        if (confirmed.Count == 0) return true;
+        if (state.TriggerQueue.Any(t => !state.Seats.ContainsKey(t.ControllerId) || t.EnqueuedAtTick >= state.Tick))
+            return false;
 
-        var first = state.TurnPlayerId;
-        if (state.TriggerQueue.Any(t => t.TriggeredByEventKind == "BATTLE_ROLES_ESTABLISHED"))
+        // 只允许停在两次提问之间。一次回答涉及的各组必须全部确认，最后一次答完就已入链。
+        foreach (var question in CoreRuleEngine.TriggerOrderQuestions(state))
         {
-            const string prefix = "BATTLE_RESPONSE_DECLARATION_CONTEXT:";
-            var markers = state.UntilEndOfTurnEffects.Where(s => s.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
-            if (markers.Length != 1) return false;
-            try
-            {
-                using var document = JsonDocument.Parse(Convert.FromBase64String(markers[0][prefix.Length..]));
-                if (document.RootElement.TryGetProperty("InitialAttackingPlayerId", out var player)
-                    && player.ValueKind == JsonValueKind.String) first = player.GetString()!;
-            }
-            catch (Exception error) when (error is FormatException or JsonException) { return false; }
+            if (confirmed.Count == 0) return true;
+            if (!question.TriggerIds.All(confirmed.Remove)) return false;
         }
-        var apnap = new[] { first }.Concat(state.Seats.OrderBy(p => p.Value, StringComparer.Ordinal).Select(p => p.Key))
-            .Distinct(StringComparer.Ordinal).Where(choices.Contains).ToArray();
-        return confirmed.SetEquals(apnap.Take(confirmed.Count));
+        return false;
     }
 }

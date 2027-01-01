@@ -2126,32 +2126,22 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         if (!TriggerQueueRecoveryRules.Valid(state) || !TriggerQueueRecoveryRules.ValidControllerOrderConfirmations(state)
             || orderedTriggers.Any(t => !PermanentPlayTriggerRecoveryRules.ValidQueued(state, t) || !RengarPlayRecoveryRules.ValidQueued(state, t)))
             return RejectWithCorePrompts(state, "触发排序的打出技能起源已失效。", ErrorCodes.InvalidTarget);
-        if (!MatchesLegalApnapResolutionOrder(state, orderedTriggers))
-        {
-            return RejectWithCorePrompts(
-                state,
-                "触发顺序必须保留先后关系，以及同一时机内各玩家的技能分组。",
-                ErrorCodes.InvalidPayload);
-        }
+        var choices = PendingTriggerChoices(state).ToArray();
+        var current = choices.FirstOrDefault()?.TriggerIds ?? [];
+        if (!MatchesTriggerOrder(state, triggerIds, current))
+            return RejectWithCorePrompts(state, "只能在本次可排序的各组内调整技能顺序。", ErrorCodes.InvalidPayload);
 
-        var defaultOrder = TriggerResolutionOrderIds(state);
-        if (orderedTriggers.Where((trigger, index) => trigger.ControllerId != intent.PlayerId
-                && trigger.TriggerId != defaultOrder[index]).Any())
-            return RejectWithCorePrompts(state, "只能选择自己控制的同时技能顺序。", ErrorCodes.InvalidPayload);
-
-        if (TriggerChoiceControllerIds(state).Any(controller => controller != intent.PlayerId
-                && state.TriggerQueue.Any(t => t.ControllerId == controller && !t.ControllerOrderConfirmed)))
+        if (choices.Length > 1)
         {
             var confirmedQueue = BuildApnapTriggerControllerBlocks(state).SelectMany(block =>
                 orderedTriggers.Where(t => block.TriggerIds.Contains(t.TriggerId)))
-                .Select(t => t.ControllerId == intent.PlayerId ? t with { ControllerOrderConfirmed = true } : t).ToArray();
+                .Select(t => current.Contains(t.TriggerId) ? t with { ControllerOrderConfirmed = true } : t).ToArray();
             var waiting = state with { Tick = state.Tick + 1, TriggerQueue = confirmedQueue };
             return new ResolutionResult(true, null, waiting,
-                [new("TRIGGER_ORDER_CHOICE_RECORDED", "已记录本方顺序，等待其他控制者选择", new Dictionary<string, object?> {
+                [new("TRIGGER_ORDER_CHOICE_RECORDED", "已记录本次顺序，等待对方选择", new Dictionary<string, object?> {
                     ["orderingPlayerId"] = intent.PlayerId,
-                    ["orderedOwnTriggerIds"] = orderedTriggers.Where(t => t.ControllerId == intent.PlayerId)
-                        .Select(t => t.TriggerId).ToArray(),
-                    ["nextOrderingPlayerId"] = NextTriggerChoiceControllerId(waiting)
+                    ["orderedOwnTriggerIds"] = triggerIds.Where(current.Contains).ToArray(),
+                    ["nextOrderingPlayerId"] = choices[1].ControllerId
                 })], ResolutionResult.BuildSnapshots(waiting), BuildCorePrompts(waiting));
         }
 
@@ -2207,19 +2197,17 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private static string? ResolveOrderTriggersOrderingPlayerId(MatchState state)
         => ResolutionResult.OrderTriggersOrderingPlayerId(state);
 
-    private static bool MatchesLegalApnapResolutionOrder(
-        MatchState state,
-        IReadOnlyList<TriggerQueueItemState> orderedTriggers)
+    private static bool MatchesTriggerOrder(MatchState state, IReadOnlyList<string> submitted, IReadOnlyList<string> current)
     {
-        // 连续两次打出可能由同一玩家排序。按每组的长度核对，不能按玩家把两组合并。
-        var offset = 0;
-        foreach (var block in BuildLegalResolutionTriggerControllerBlocks(state))
+        // 已核对整份编号无重无漏。即使一次询问覆盖多组，每个位置也只能换成原组内的技能。
+        var index = 0;
+        foreach (var group in BuildLegalResolutionTriggerControllerBlocks(state))
+        foreach (var id in group.TriggerIds)
         {
-            if (!block.TriggerIds.ToHashSet(StringComparer.Ordinal).SetEquals(
-                    orderedTriggers.Skip(offset).Take(block.TriggerIds.Count).Select(t => t.TriggerId))) return false;
-            offset += block.TriggerIds.Count;
+            var replacement = submitted[index++];
+            if (replacement != id && (!current.Contains(id) || !group.TriggerIds.Contains(replacement))) return false;
         }
-        return offset == orderedTriggers.Count;
+        return index == submitted.Count;
     }
 
     private static IReadOnlyList<TriggerControllerBlock> BuildLegalResolutionTriggerControllerBlocks(MatchState state)
@@ -2634,7 +2622,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 : state.BattleState.IsActive ? TimingStates.NeutralClosed : OrderedTriggerTimingContext) { NextUnitPlayGrant = trigger.NextUnitPlayGrant, TurnUnitPlayBoon = trigger.TurnUnitPlayBoon, TurnUnitPlayDraw = trigger.TurnUnitPlayDraw, StandbyObserver = trigger.StandbyObserver, DamageDistribution = trigger.DamageDistribution, AttachmentObserver = trigger.AttachmentObserver, Tempered = trigger.Tempered, HandDiscardObserver = trigger.HandDiscardObserver, MovementObserver = trigger.MovementObserver, DeathObserver = trigger.DeathObserver, DelayedEmpower = trigger.DelayedEmpower, BombRebuild = trigger.BombRebuild, EmpowerOtherObserver = trigger.EmpowerOtherObserver, OutsideHandPlayObserver = trigger.OutsideHandPlayObserver, HighCostPlayObserver = trigger.HighCostPlayObserver, DelayedDestruction = trigger.DelayedDestruction, DamageDestruction = trigger.DamageDestruction, GraveyardPlay = trigger.GraveyardPlay, LegendConquest = trigger.LegendConquest, UnitConquest = trigger.UnitConquest, ReflexiveDuel = trigger.ReflexiveDuel, BeginningRecycle = trigger.BeginningRecycle, BeginningRune = trigger.BeginningRune, EndAbility = trigger.EndAbility, BeginningDraw = trigger.BeginningDraw, EphemeralStart = trigger.EphemeralStart, BattlefieldStart = trigger.BattlefieldStart, ReflexiveCopy = trigger.ReflexiveCopy, CreatedTokenReady = trigger.CreatedTokenReady, UnitEntryContext = trigger.UnitEntryContext, UnitPlayMight = trigger.UnitPlayMight, SourcePlayDraw = trigger.SourcePlayDraw, SourceUnitTokens = trigger.SourceUnitTokens, ReadyObjectTrigger = trigger.ReadyObjectTrigger, SourceReadied = trigger.SourceReadied, UnitBattleWinDraw = trigger.UnitBattleWinDraw, LegendBattleWinDraw = trigger.LegendBattleWinDraw, KhazixBattleWin = trigger.KhazixBattleWin, DravenBattleWinScore = trigger.DravenBattleWinScore, DravenBattleDeathScore = trigger.DravenBattleDeathScore, DrawHandThreshold = trigger.DrawHandThreshold, HeldContext = trigger.HeldContext, InsightContext = trigger.InsightContext, SivirRuneRecycle = trigger.SivirRuneRecycle, ConquestToken = trigger.ConquestToken, ConquestFlow = trigger.ConquestFlow, ConquestSource = trigger.ConquestSource, DeathRevealContext = trigger.DeathRevealContext, FieldContext = trigger.FieldContext, LastBreathMight = trigger.LastBreathMight, LastBreathUnitCreation = trigger.LastBreathUnitCreation, LastBreathRuneCall = trigger.LastBreathRuneCall, LastBreathDraw = trigger.LastBreathDraw, LastBreathBattlefieldDamage = trigger.LastBreathBattlefieldDamage, MightySkill = trigger.MightySkill, BattlefieldConquestMight = trigger.BattlefieldConquestMight, BattlefieldConquestMill = trigger.BattlefieldConquestMill, BattlefieldConquest = trigger.BattlefieldConquest, UnitConquestReturn = trigger.UnitConquestReturn, BattlefieldConquestConsumeBoon = trigger.BattlefieldConquestConsumeBoon, BattlefieldConquestDiscardDraw = trigger.BattlefieldConquestDiscardDraw, BattlefieldConquestReadyEquipment = trigger.BattlefieldConquestReadyEquipment, SpellContext = trigger.SpellContext, RecastContext = trigger.RecastContext, EmpowerInteraction = trigger.EmpowerInteraction, TimingAlias = trigger.TimingAlias, UnitEvent = trigger.UnitEvent };
     }
 
-    private sealed record TriggerControllerBlock(
+    internal sealed record TriggerControllerBlock(
         string ControllerId,
         IReadOnlyList<string> TriggerIds,
         long? EnqueuedAtTick);

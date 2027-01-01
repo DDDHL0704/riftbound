@@ -62,24 +62,8 @@ public sealed partial record ResolutionResult
     }
 
     internal static string? OrderTriggersOrderingPlayerId(MatchState state)
-    {
-        // Each controller chooses only their own simultaneous blocks, in APNAP order.
-        if (CoreRuleEngine.NextTriggerChoiceControllerId(state) is { } choosingController)
-            return choosingController;
-
-        var controllerIds = state.TriggerQueue
-            .Select(trigger => trigger.ControllerId)
-            .Where(controllerId => !string.IsNullOrWhiteSpace(controllerId))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        var firstPlayer = CoreRuleEngine.BattleRoleOrderingPlayer(state) ?? state.TurnPlayerId;
-        if (controllerIds.Contains(firstPlayer, StringComparer.Ordinal))
-        {
-            return firstPlayer;
-        }
-
-        return CoreRuleEngine.OrderTriggerApnapControllerIds(state, controllerIds).FirstOrDefault();
-    }
+        => CoreRuleEngine.NextTriggerChoiceControllerId(state)
+            ?? CoreRuleEngine.OrderTriggerApnapControllerIds(state, state.TriggerQueue.Select(t => t.ControllerId)).FirstOrDefault();
 
     internal static IReadOnlyList<string> OrderTriggerIds(MatchState state)
     {

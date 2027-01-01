@@ -6,6 +6,18 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class TriggerChronologyRecoveryTests
 {
+    [Fact]
+    public async Task APlayWaitingToBeOrderedCannotAlsoBeAnInsertionSlot()
+    {
+        var (initial, driver) = await RengarUnitPlayConfirmationTests.OpenConcurrentPlay();
+        await BanishEffectPlayTests.Replay(initial, driver);
+        var state = driver.State;
+        var slot = Assert.Single(state.TriggerQueue, t => t.PermanentPlayStackItemId is not null).PermanentPlayStackItemId;
+        var forged = state with { TriggerQueue = state.TriggerQueue.Select(t =>
+            t.UnitPlayMight is null ? t : t with { BeforeDeckSlotId = slot }).ToArray() };
+        Assert.Contains("invalid queued trigger chronology", OfficialInsightAndSpellLockTests.Errors(forged));
+    }
+
     [Theory]
     [InlineData("missing-legend")]
     [InlineData("zero-legend")]
