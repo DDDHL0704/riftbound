@@ -36,11 +36,11 @@ internal static class TriggerQueueRecoveryRules
         if (state.TriggerQueue.Any(t => !state.Seats.ContainsKey(t.ControllerId) || t.EnqueuedAtTick >= state.Tick))
             return false;
 
-        // 只允许按提问顺序确认完整的组，最后一组答完就已入链。
-        foreach (var group in CoreRuleEngine.TriggerChoiceGroups(state))
+        // 只允许停在两次提问之间。一次回答涉及的各组必须全部确认，最后一次答完就已入链。
+        foreach (var question in CoreRuleEngine.TriggerOrderQuestions(state))
         {
             if (confirmed.Count == 0) return true;
-            if (!group.TriggerIds.All(confirmed.Remove)) return false;
+            if (!question.TriggerIds.All(confirmed.Remove)) return false;
         }
         return false;
     }

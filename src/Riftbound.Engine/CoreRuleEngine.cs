@@ -2124,11 +2124,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             return RejectWithCorePrompts(state, "触发排序的打出技能起源已失效。", ErrorCodes.InvalidTarget);
         var choices = PendingTriggerChoices(state).ToArray();
         var current = choices.FirstOrDefault()?.TriggerIds ?? [];
-        var defaultOrder = TriggerResolutionOrderIds(state);
-        // 已核对整份编号无重无漏。只允许改动这次询问的那一组。
-        if (triggerIds.Count != defaultOrder.Count
-            || triggerIds.Where((id, i) => id != defaultOrder[i] && !current.Contains(id)).Any())
-            return RejectWithCorePrompts(state, "只能选择当前这组同时技能的顺序。", ErrorCodes.InvalidPayload);
+        if (!MatchesTriggerOrder(state, triggerIds, current))
+            return RejectWithCorePrompts(state, "只能在本次可排序的各组内调整技能顺序。", ErrorCodes.InvalidPayload);
 
         if (choices.Length > 1)
         {
@@ -2137,7 +2134,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 .Select(t => current.Contains(t.TriggerId) ? t with { ControllerOrderConfirmed = true } : t).ToArray();
             var waiting = state with { Tick = state.Tick + 1, TriggerQueue = confirmedQueue };
             return new ResolutionResult(true, null, waiting,
-                [new("TRIGGER_ORDER_CHOICE_RECORDED", "已记录本组顺序，等待下一组选择", new Dictionary<string, object?> {
+                [new("TRIGGER_ORDER_CHOICE_RECORDED", "已记录本次顺序，等待对方选择", new Dictionary<string, object?> {
                     ["orderingPlayerId"] = intent.PlayerId,
                     ["orderedOwnTriggerIds"] = triggerIds.Where(current.Contains).ToArray(),
                     ["nextOrderingPlayerId"] = choices[1].ControllerId
@@ -2195,6 +2192,19 @@ public sealed partial class CoreRuleEngine : IRuleEngine
 
     private static string? ResolveOrderTriggersOrderingPlayerId(MatchState state)
         => ResolutionResult.OrderTriggersOrderingPlayerId(state);
+
+    private static bool MatchesTriggerOrder(MatchState state, IReadOnlyList<string> submitted, IReadOnlyList<string> current)
+    {
+        // 已核对整份编号无重无漏。即使一次询问覆盖多组，每个位置也只能换成原组内的技能。
+        var index = 0;
+        foreach (var group in BuildLegalResolutionTriggerControllerBlocks(state))
+        foreach (var id in group.TriggerIds)
+        {
+            var replacement = submitted[index++];
+            if (replacement != id && (!current.Contains(id) || !group.TriggerIds.Contains(replacement))) return false;
+        }
+        return index == submitted.Count;
+    }
 
     private static IReadOnlyList<TriggerControllerBlock> BuildLegalResolutionTriggerControllerBlocks(MatchState state)
     {

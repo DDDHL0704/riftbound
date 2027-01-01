@@ -16,13 +16,30 @@ public sealed partial class CoreRuleEngine
     internal static string[][] TriggerOrderGroups(MatchState state)
         => BuildLegalResolutionTriggerControllerBlocks(state).Select(block => block.TriggerIds.ToArray()).ToArray();
 
-    // 383.3.d.1：各时刻内部已按回合顺序排好，不能跨时刻再按玩家排。
-    internal static IEnumerable<TriggerControllerBlock> TriggerChoiceGroups(MatchState state)
-        => BuildApnapTriggerControllerBlocks(state).Where(block => block.TriggerIds.Count > 1);
+    internal sealed record TriggerOrderQuestion(string ControllerId, IReadOnlyList<string> TriggerIds);
 
-    internal static IEnumerable<TriggerControllerBlock> PendingTriggerChoices(MatchState state)
-        => TriggerChoiceGroups(state).SkipWhile(block => state.TriggerQueue.Any(t =>
-            t.ControllerOrderConfirmed && t.TriggerId == block.TriggerIds[0]));
+    // 383.3.d：同一玩家连续要排的组一次问完。单条技能无需选择，不打断提问，也不能换位。
+    internal static IEnumerable<TriggerOrderQuestion> TriggerOrderQuestions(MatchState state)
+    {
+        string? controller = null;
+        List<string> ids = [];
+        foreach (var group in BuildApnapTriggerControllerBlocks(state))
+        {
+            if (group.TriggerIds.Count < 2) continue;
+            if (controller is not null && controller != group.ControllerId)
+            {
+                yield return new(controller, ids);
+                ids = [];
+            }
+            controller = group.ControllerId;
+            ids.AddRange(group.TriggerIds);
+        }
+        if (controller is not null) yield return new(controller, ids);
+    }
+
+    internal static IEnumerable<TriggerOrderQuestion> PendingTriggerChoices(MatchState state)
+        => TriggerOrderQuestions(state).SkipWhile(question => state.TriggerQueue.Any(t =>
+            t.ControllerOrderConfirmed && t.TriggerId == question.TriggerIds[0]));
 
     internal static string? NextTriggerChoiceControllerId(MatchState state)
         => PendingTriggerChoices(state).FirstOrDefault()?.ControllerId;
