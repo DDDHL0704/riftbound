@@ -517,7 +517,7 @@ public sealed partial record StackItemState
     }
 }
 
-public enum PermanentPlayPhase { RunePayment = -2, AdditionalCost = -1, Cleanup = 1 }
+public enum PermanentPlayPhase { RunePayment = -2, AdditionalCost = -1, BeforeEntryCleanup = 0, Cleanup = 1 }
 public sealed record PermanentPlayMoment(string PlayId, long Tick, PermanentPlayPhase Phase);
 
 public sealed partial record TriggerQueueItemState

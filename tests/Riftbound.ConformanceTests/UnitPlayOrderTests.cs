@@ -9,6 +9,96 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class UnitPlayOrderTests
 {
+    [Fact]
+    public async Task SubstitutionExhaustsMordekaiserDuringPaymentBeforeTheSwimmerEnters()
+    {
+        var state = Put(Create(), "MORDE", "RAD·020/167", "P1", "BASE");
+        state = Put(state, "SPIDER", "VEN·097", "P1", "BASE");
+        state = Put(state, "RIVEN", "RAD·114/167", "P1", "BASE");
+        state = CommonTriggerTimingTests.Change(state, "RIVEN", c => c with { Damage = 3, DamageMarkedByPlayerIds = ["P2"] });
+        var game = new Driver(Put(state, "SWIMMER", "RAD·014/167", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("SWIMMER", "RAD·014/167", [],
+            OptionalCosts: ["DESTROY_FRIENDLY_PERMANENT:MORDE"]));
+        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["SACRIFICE_RECALL:MORDE:SPIDER"]));
+        Assert.True(game.State.CardObjects["MORDE"].IsExhausted);
+        Assert.Contains("SPIDER", game.State.PlayerZones["P1"].Graveyard);
+        var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["RIVEN"]));
+        await game.ColdCheckpoint();
+        Assert.Equal(["RIVEN", "SWIMMER"], game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.Top();
+        Assert.Contains("RIVEN", game.State.PlayerZones["P1"].Graveyard);
+        await game.Top();
+        await game.ColdCheckpoint();
+    }
+
+    [Theory]
+    [InlineData("UNL-062/219")]
+    [InlineData("UNL-053/219")]
+    public async Task SwimmerHitsBeforeThePaymentVictimsLastBreathChoice(string victim)
+    {
+        var state = Put(Create(), "COST", victim, "P1", "BASE");
+        state = Put(state, "HAND", "OGN·219/298", "P2", "HAND");
+        var game = new Driver(Put(state, "SWIMMER", "RAD·014/167", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("SWIMMER", "RAD·014/167", [],
+            OptionalCosts: ["DESTROY_FRIENDLY_PERMANENT:COST"]));
+        var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["ENEMY"]));
+        await game.ColdCheckpoint();
+        Assert.Equal(["COST", "SWIMMER"], game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.Top();
+        Assert.Equal(2, game.State.CardObjects["ENEMY"].Damage);
+        await game.Top();
+        await game.ColdCheckpoint();
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+        if (victim == "UNL-062/219")
+        {
+            var order = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Equal("INSIGHT_ORDER", order.ChoiceWindow);
+            await game.Act("P1", new ChooseCardsCommand(order.ChoiceId, order.ChoiceWindow, order.LegalObjectIds.Reverse().ToArray()));
+        }
+        else Assert.Equal(1, game.State.PlayerExperience["P1"]);
+        Assert.Empty(game.State.StackItems);
+        await game.ColdCheckpoint();
+    }
+
+    [Theory]
+    [InlineData("OGN·136/298", 2, false)]
+    [InlineData("OGN·096/298", 1, true)]
+    public async Task PreEntryCleanupKeepsSivirAndCithriaSeparate(string unit, int damage, bool draws)
+    {
+        var state = Put(Create(), "SIVIR", "SFD·203/221", "P1", "LEGEND");
+        state = Put(state, "ORANGE", "OGN·126/298", "P1", "BASE");
+        state = Put(state, "CITHRIA", "OGN·139/298", "P1", "BASE");
+        state = Put(state, "PAYER", unit, "P1", "BASE");
+        Assert.True(BoonRules.TryGrant(state.CardObjects["PAYER"], state.PlayerZones, state.CardObjects, out var granted));
+        state = CommonTriggerTimingTests.Change(state, "PAYER", _ => granted with { Damage = damage, DamageMarkedByPlayerIds = ["P2"] });
+        state = state with { RunePools = new Dictionary<string, RunePool>(state.RunePools) { ["P1"] = new(3, 0) } };
+        var game = new Driver(Put(state, "HUNTER", "OGN·150/298", "P1", "HAND"));
+        Assert.True(CardBehaviorRegistry.TryGetByCardNo("OGN·150/298", out var hunter));
+        var boon = Assert.Single(CoreRuleEngine.BoonPlayCostChoices(game.State, "P1", hunter));
+        await game.Act("P1", new PlayCardCommand("HUNTER", "OGN·150/298", [], OptionalCosts: ["RECYCLE_RUNE:ORANGE", boon.Id]));
+        await game.ColdCheckpoint();
+        Assert.Contains("PAYER", game.State.PlayerZones["P1"].Graveyard);
+        Assert.False(ResolutionResult.HasOpenOrderTriggersWindow(game.State));
+        var cost = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(cost.ChoiceId, cost.ChoiceWindow, ["SIVIR"]));
+        Assert.Equal(draws ? new[] { "SIVIR", "PAYER", "CITHRIA" } : ["SIVIR", "CITHRIA"], game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.Top();
+        Assert.Equal(1, BoonRules.Count(game.State.CardObjects["CITHRIA"]));
+        Assert.Empty(game.State.PlayerZones["P1"].Hand);
+        if (draws)
+        {
+            await game.Top();
+            Assert.Single(game.State.PlayerZones["P1"].Hand);
+        }
+        await game.Top();
+        Assert.Contains(game.Events(), e => e.Event.Kind == "EQUIPMENT_TOKEN_CREATED");
+        await game.ColdCheckpoint();
+    }
+
     // 357.2 / 359.2 / 337.1.b: destruction pays the cost before entry, so its draw resolves last.
     [Theory]
     [InlineData("OGN·182/298")]

@@ -34,6 +34,7 @@ public sealed partial class CoreRuleEngine
             {
                 var trigger = LastBreathDrawTrigger(birth with {
                     CreatedAtTick = RuleChoices.Value?.CompletionTick ?? result.State.Tick });
+                RecordDestructionPhase(trigger, captured);
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
         }

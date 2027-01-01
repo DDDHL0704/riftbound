@@ -39,7 +39,7 @@ public sealed partial class CoreRuleEngine
 
     internal static bool IsCapturedInsightKind(string? kind) => kind is "LAST_BREATH" or "DUEL" or "EMPOWERED" or "HELD" or "EXHAUSTED";
 
-    private static IReadOnlyList<InsightTriggerContext> CaptureLastBreathInsights(
+    private static InsightTriggerContext[] CaptureLastBreathInsights(
         MatchState state, IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
         CardObjectState unit, string controller)
     {
@@ -213,6 +213,7 @@ public sealed partial class CoreRuleEngine
                 var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId($"insight-{prefix}", result.State.Tick, new { index, source, ordinal })
                     + LastBreathOccurrenceSuffix(context.Repetition), context.ControllerId,
                     source, InsightTriggerEffect, ev.Kind) { InsightContext = context, SourceCardNo = context.CardNo };
+                RecordDestructionPhase(trigger, contexts);
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
         }

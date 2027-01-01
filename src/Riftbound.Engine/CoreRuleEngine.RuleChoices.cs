@@ -115,14 +115,16 @@ public sealed partial class CoreRuleEngine
         public bool InCleanup { get; set; }
         public HashSet<string> CleanedUpObjects { get; } = new(StringComparer.Ordinal);
         public HashSet<string> CleanupTriggers { get; } = new(StringComparer.Ordinal);
-        public bool CleanedUpBeforeEntry { get; set; }
+        public bool ConfirmingPermanent { get; set; }
         public bool PayingPlayDestruction { get; set; }
-        // 观察者可能稍后才入队，按实际付掉的对象找回付款阶段。
-        public Dictionary<string, PermanentPlayPhase> PlayCosts { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, PermanentPlayPhase> PlayCostTriggers { get; } = new(StringComparer.Ordinal);
-        public void RecordPlayCostTrigger(string triggerId, string paidObject)
+        // 观察和入队可能隔着多次选择。观察时保留阶段，不按技能来源反查祭品。
+        public PermanentPlayPhase? ObservationPhase => CommandType != CommandTypes.PlayCard ? null
+            : InCleanup ? ConfirmingPermanent ? PermanentPlayPhase.Cleanup : PermanentPlayPhase.BeforeEntryCleanup
+            : PayingPlayDestruction ? PermanentPlayPhase.AdditionalCost : null;
+        public Dictionary<string, PermanentPlayPhase> PlayTriggerPhases { get; } = new(StringComparer.Ordinal);
+        public void RecordPlayPhase(string triggerId, PermanentPlayPhase? phase)
         {
-            if (PlayCosts.TryGetValue(paidObject, out var phase)) PlayCostTriggers[triggerId] = phase;
+            if (phase is { } observed) PlayTriggerPhases[triggerId] = observed;
         }
         public Dictionary<string, int> DeckInstructionOrders { get; } = new(StringComparer.Ordinal);
         public List<FieldTriggerContext> BattlefieldUnitReturns { get; } = [];
