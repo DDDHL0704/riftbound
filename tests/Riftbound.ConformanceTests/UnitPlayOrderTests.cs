@@ -8,6 +8,38 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class UnitPlayOrderTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InstructorDrawAndGrantedPredictResolveInEitherOrder(bool predictFirst)
+    {
+        const string seer = "OGN·100/298", instructor = "OGN·087/298";
+        var game = new Driver(Put(Put(Create(), "SEER", seer, "P1", "HAND"), "INSTRUCTOR", instructor, "P1", "HAND"));
+        await game.PlayQuoted("P1", new("SEER", seer, []));
+        await game.Top();
+        var first = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(first.ChoiceId, first.ChoiceWindow, []));
+
+        var deck = game.State.PlayerZones["P1"].MainDeck;
+        await game.PlayQuoted("P1", new("INSTRUCTOR", instructor, []));
+        var predict = Assert.Single(game.State.TriggerQueue, t => t.InsightContext?.Kind == "GRANTED_PREDICT");
+        var draw = Assert.Single(game.State.TriggerQueue, t => t.PermanentPlayStackItemId is not null);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: predictFirst
+            ? [predict.TriggerId, draw.TriggerId] : [draw.TriggerId, predict.TriggerId]));
+        if (!predictFirst) await game.Top();
+        await game.Top();
+        var look = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        var seen = deck[predictFirst ? 0 : 1];
+        Assert.Equal(seen, Assert.Single(look.LegalObjectIds));
+        await game.Act("P1", new ChooseCardsCommand(look.ChoiceId, look.ChoiceWindow, [seen]));
+        if (predictFirst) await game.Top();
+        Assert.Equal(deck[predictFirst ? 1 : 0], Assert.Single(game.State.PlayerZones["P1"].Hand));
+        Assert.Empty(game.State.StackItems);
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
     [Fact]
     public async Task BrightFutureKeepsTheFirstUnitSkillBelowTheSecondUnitsSkill()
     {

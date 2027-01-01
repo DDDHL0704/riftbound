@@ -375,11 +375,14 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult QueueUnitEvents(MatchState before, ResolutionResult result)
     {
         if (!result.Accepted) return result;
+        // 196、474：计分后才判胜。终局仍须从事件中移除内部观察记录，但不再发布技能。
+        var finished = result.State.WinnerPlayerId is not null;
         var queue = result.State.TriggerQueue.ToList(); var events = result.Events.ToList();
         var ordinal = RuleChoices.Value?.UnitEventOrdinal ?? 0;
         foreach (var (ev, index) in result.Events.Select((e, i) => (e, i))) {
             if (ev.Payload.GetValueOrDefault(UnitEventCaptureKey) is not UnitEventObservation[] observations) continue;
             events[index] = ev with { Payload = ev.Payload.Where(p => p.Key != UnitEventCaptureKey).ToDictionary(p => p.Key, p => p.Value) };
+            if (finished) continue;
             foreach (var observation in observations) {
                 var timing = ev.Kind == "BATTLE_CLOSED" ? null : before.StackItems.LastOrDefault()?.TimingContext;
                 if (timing is not (TimingStates.SpellDuelOpen or TimingStates.NeutralClosed))
@@ -406,6 +409,7 @@ public sealed partial class CoreRuleEngine
                 events.Add(RedactQueuedUnitEventSource(result.State, trigger, BuildTriggerQueuedEvent(trigger)));
             }
         }
+        if (finished) return result with { Events = events };
         if (RuleChoices.Value is { } frame) frame.UnitEventOrdinal = ordinal;
         if (events.Count == result.Events.Count) return RecordFirstConquestUses(QueueInstructionUnitEvents(before, result));
         var next = result.State with { TriggerQueue = queue };
