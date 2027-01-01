@@ -362,6 +362,58 @@ public sealed class UnitPlayOrderTests
         await game.Replay();
     }
 
+    [Fact]
+    public async Task EarlierStudentsMustShareTheWatchersSlotAcrossRecovery()
+    {
+        var state = Put(Put(Create(), "A", "OGN·103/298", "P1", "BASE"), "B", "OGN·103/298", "P1", "BASE");
+        var game = await PlayBothFromBrightFuture(state, "OGN·096/298", "OGN·116/298");
+        await game.ColdCheckpoint();
+        var watcher = Assert.Single(game.State.StackItems, i => i.SourceObjectId == "P2-D0");
+        var queue = game.State.TriggerQueue;
+        Assert.All(queue, t => Assert.Equal(watcher.StackItemId, t.BeforeDeckSlotId));
+        var split = game.State with { TriggerQueue = queue.Select(t =>
+            t.SourceObjectId == "A" ? t with { BeforeDeckSlotId = null } : t).ToArray() };
+        Assert.Contains("invalid queued trigger chronology", OfficialInsightAndSpellLockTests.Errors(split));
+
+        await OrderPair(game, "P1", Assert.Single(queue, t => t.SourceObjectId == "A").TriggerId,
+            Assert.Single(queue, t => t.SourceObjectId == "B").TriggerId);
+        Assert.Equal(["B", "A", "P2-D0"], game.State.StackItems.Select(i => i.SourceObjectId));
+    }
+
+    // 383.3.d: Jinx and Scrapheap observe one discard, even though their events are collected separately.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ZedsDiscardLetsJinxAndScrapheapResolveInEitherOrderBeforeTheClone(bool drawFirst)
+    {
+        var state = Put(Put(Put(Create(), "JINX", "OGN·202/298", "P1", "BASE"),
+            "ZED", "VEN·023", "P1", "HAND"), "SCRAP", "OGN·182/298", "P1", "HAND");
+        state = CommonTriggerTimingTests.Change(state, "JINX", c => c with { IsExhausted = true });
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state,
+            new(4, 0, new Dictionary<string, int> { [RuneTrait.Red] = 2 })));
+        await game.Act("P1", new PlayCardCommand("ZED", "VEN·023", [], OptionalCosts: ["DISCARD_HAND_CARD:SCRAP"]));
+        await game.ColdCheckpoint();
+
+        var jinx = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "JINX");
+        var scrap = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "SCRAP");
+        var zed = Assert.Single(game.State.StackItems).StackItemId;
+        var sameStep = game.State with { TriggerQueue = [jinx with { BeforeDeckSlotId = zed }, scrap with { BeforeDeckSlotId = zed }] };
+        Assert.Contains("invalid queued trigger chronology", OfficialInsightAndSpellLockTests.Errors(sameStep));
+        await OrderPair(game, "P1", drawFirst ? scrap.TriggerId : jinx.TriggerId, drawFirst ? jinx.TriggerId : scrap.TriggerId);
+        await game.Top();
+        Assert.Equal(drawFirst, game.State.CardObjects["JINX"].IsExhausted);
+        Assert.Equal(drawFirst ? 1 : 0, game.State.PlayerZones["P1"].Hand.Count);
+        await game.Top();
+        Assert.Equal(state.CardObjects["JINX"].Power + 1, game.State.CardObjects["JINX"].Power);
+        Assert.Equal(state.PlayerZones["P1"].MainDeck[0], Assert.Single(game.State.PlayerZones["P1"].Hand));
+        Assert.Equal("ZED", Assert.Single(game.State.StackItems).SourceObjectId);
+        await game.Top();
+        await game.PlaceTokensInBase();
+        Assert.Single(game.State.CardObjects.Values, c => c.TokenFactoryCardNo == "VEN·T05");
+        Assert.Empty(game.State.StackItems);
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]

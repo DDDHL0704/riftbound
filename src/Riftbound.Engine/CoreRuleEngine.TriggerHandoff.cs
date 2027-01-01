@@ -94,8 +94,8 @@ public sealed partial class CoreRuleEngine
     {
         var state = result.State;
         if (!result.Accepted || state.TriggerQueue.Count == 0) return result;
-        var slots = state.StackItems.Where(s => (IsDeckInstructionSlot(s) || ConfirmedPlayAtSlot(state, s) is not null)
-            && !before.StackItems.Any(b => b.StackItemId == s.StackItemId && b.SourceConfirmed == s.SourceConfirmed)).ToArray();
+        var slots = state.StackItems.Where(s => IsDeckInstructionSlot(s)
+            && !before.StackItems.Any(b => b.StackItemId == s.StackItemId)).ToArray();
         if (slots.Length == 0) return result;
 
         var boundaries = new Dictionary<string, string>();
@@ -104,11 +104,7 @@ public sealed partial class CoreRuleEngine
         string? next = null;
         foreach (var ev in result.Events.Reverse())
         {
-            // 付款中的资源技能记在回答那一步。用实际入场事件区分进场费用与随后清理中的付款。
-            if (ev.Kind == "PERMANENT_CONFIRMED" && ev.Payload.GetValueOrDefault("stackItemId") is string id
-                && slots.Any(s => s.SourceConfirmed && s.StackItemId == id))
-                next = id;
-            else next = DeckSlotAtInstruction(ev, slots) ?? next;
+            next = DeckSlotAtInstruction(ev, slots) ?? next;
             if (next is null) continue;
             if (ev.Kind == "UNIT_DESTROYED" && ev.Payload.GetValueOrDefault("targetObjectId") is string destroyed)
                 foreach (var trigger in deaths[destroyed]) boundaries[trigger.TriggerId] = next;
@@ -123,6 +119,39 @@ public sealed partial class CoreRuleEngine
             return slot is null ? t : t with { BeforeDeckSlotId = slot };
         }).ToArray();
         // 无需选择也要占据原链位，否则后打出的法术反而在该技能之后结算。
+        return result with { State = state with { TriggerQueue = queue } };
+    }
+
+    private static ResolutionResult BindEarlierTriggersBeforePlay(MatchState before, ResolutionResult result)
+    {
+        var state = result.State;
+        // 383.3.d：同一步的观察技能可能在不同阶段补记，不能按事件写出的位置拆组。
+        if (!result.Accepted || !state.TriggerQueue.Any(t => t.EnqueuedAtTick < state.Tick)) return result;
+        var plays = state.StackItems.Where(s => ConfirmedPlayAtSlot(state, s)?.Tick == state.Tick)
+            .Select(s => s.StackItemId).ToArray();
+        if (plays.Length == 0) return result;
+
+        // 337.1.b：原队列早于本次打出。付款回答的事件整段保留，可区分进场前付款和进场后清理。
+        var slots = before.TriggerQueue.ToDictionary(t => t.TriggerId, _ => plays[0]);
+        string? next = null;
+        foreach (var ev in result.Events.Reverse())
+        {
+            if (ev.Kind == "PERMANENT_CONFIRMED" && ev.Payload.GetValueOrDefault("stackItemId") is string id
+                && plays.Contains(id)) next = id;
+            if (next is not null && ev.Kind == "TRIGGER_QUEUED" && ev.Payload.GetValueOrDefault("triggerId") is string triggerId)
+                slots.TryAdd(triggerId, next);
+        }
+
+        var queue = state.TriggerQueue.ToArray();
+        foreach (var batch in Enumerable.Range(0, queue.Length)
+            .Where(i => queue[i].EnqueuedAtTick < state.Tick && IsImmediateTrigger(queue[i]))
+            .GroupBy(i => queue[i].EnqueuedAtTick))
+        {
+            var slot = slots.GetValueOrDefault(queue[batch.First()].TriggerId);
+            if (slot is null || batch.Any(i => queue[i].BeforeDeckSlotId is not null
+                || slots.GetValueOrDefault(queue[i].TriggerId) != slot)) continue;
+            foreach (var i in batch) queue[i] = queue[i] with { BeforeDeckSlotId = slot };
+        }
         return result with { State = state with { TriggerQueue = queue } };
     }
 
