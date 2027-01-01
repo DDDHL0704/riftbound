@@ -84,8 +84,9 @@ internal sealed partial class RuleAudit
         {
             if (!before.CardObjects.TryGetValue(id,out var c) || c.ControllerId == player || c.IsFaceDown) continue;
             if (Field(before,c) is { } at && Printed(before.CardObjects[at]).Contains("无视{{法盾}}")) continue;
-            if (c.TokenFactoryCardNo != null) return null;
             var text = Printed(c);
+            // 国服 187.7：战鹰的法盾可直接从指示物牌面核对。
+            if (c.TokenFactoryCardNo != null && c.CardNo != "UNL·T02") return null;
             if (c.AttachedRuleText != null || c.GrantedTags?.Any(t => t.StartsWith("法盾")) == true
                 || text.Contains("如果我变为{{强力}}单位")) return null;
             var value = Symbol(text,"法盾") + Granted(c,"法盾");

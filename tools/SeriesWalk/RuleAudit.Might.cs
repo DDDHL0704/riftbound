@@ -189,7 +189,7 @@ internal sealed partial class RuleAudit
             if (face.CardName == "慎的弟子" && others.Length == 1) guard += 3;
             if (text.Contains("我所处的战场每有一名拥有增益")) bonus += friends.Count(c => Here(c) && c.BoonCount > 0);
             if (text.Contains("我所处的战场你每有一名拥有")) bonus += friends.Count(c => Here(c) && c.Tags.Contains("瞬息"));
-            if (face.CardName == "满载的旅人" && board.Any(c => Here(c) && Ally(c) && Printed(c).StartsWith("{{部署}}"))) bonus++;
+            if (face.CardName == "满载的旅人" && board.Any(c => Here(c) && Ally(c) && HasDeploy(c))) bonus++;
             if (face.CardName == "坚定游骑" && board.Count(c => c != u && Here(c) && Ally(c)
                 && (Unit(c) || c.Tags.Contains("CARD_TYPE:EQUIPMENT"))) >= 2) bonus += 2;
         }
