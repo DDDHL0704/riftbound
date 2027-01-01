@@ -194,9 +194,10 @@ public static class GameEventObjectRefProjector
                 && marker.IndexOf('|') != marker.LastIndexOf('|'))
                 payload = new Dictionary<string, object?>(payload) { ["effectId"] = CoreRuleEngine.PublicEffectText(marker) };
             // 393：结算事件记录的是已公开链项的牌面。来源后来换区，只裁掉对象引用。
-            if (changed && gameEvent.Kind is ("STACK_ITEM_RESOLVED" or "STACK_ITEM_SUSPENDED" or "EFFECT_PLAY_REQUESTED")
-                && gameEvent.Payload.GetValueOrDefault("cardNo") is { } face && payload.GetValueOrDefault("cardNo") is null)
-                payload = new Dictionary<string, object?>(payload) { ["cardNo"] = face };
+            var publicFace = gameEvent.Kind is "STACK_ITEM_RESOLVED" or "STACK_ITEM_SUSPENDED" or "EFFECT_PLAY_REQUESTED"
+                ? ReadText(gameEvent.Payload.GetValueOrDefault("cardNo")) : null;
+            if (changed && publicFace is not null && payload.GetValueOrDefault("cardNo") is null)
+                payload = new Dictionary<string, object?>(payload) { ["cardNo"] = publicFace };
             if (gameEvent.Kind == "MANA_GAINED" && gameEvent.Payload.ContainsKey("deckRevealHash"))
                 payload = new Dictionary<string, object?>(payload) { ["sourceCardNo"] = gameEvent.Payload["sourceCardNo"] };
             if (gameEvent.Kind == "MULLIGAN_COMPLETED" && ReadText(payload.GetValueOrDefault("playerId")) != viewer)
@@ -218,6 +219,7 @@ public static class GameEventObjectRefProjector
             {
                 description = ResolutionResult.ReplaceObjectId(state, description, id, "一张牌");
                 var cardNo = state.CardObjects.GetValueOrDefault(id)?.CardNo;
+                if (cardNo == publicFace) continue; // StackAction 的公开牌名和编号分开处理。
                 var name = OfficialCardSourceIdentityGroups.KnownDisplayName(cardNo);
                 if (cardNo is not null) description = description.Replace(cardNo, "一张牌", StringComparison.Ordinal);
                 if (name is not null) description = description.Replace(name, "一张牌", StringComparison.Ordinal);

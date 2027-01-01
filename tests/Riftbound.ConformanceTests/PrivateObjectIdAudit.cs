@@ -13,7 +13,7 @@ public static class PrivateObjectIdAudit
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static IEnumerable<string> Leaks(int game, ResolutionResult result)
+    public static IEnumerable<string> Leaks(int game, ResolutionResult result, Action? onPublicToken = null)
     {
         var room = result.State;
         var publicRunes = EventPrivacyGuard.PublicRecycledRunes(result.Events);
@@ -23,10 +23,10 @@ public static class PrivateObjectIdAudit
             var self = viewer == ProjectionViewers.Spectator ? null : viewer;
             var state = CoreRuleEngine.VisibleRuleChoiceState(room, self);
             var hidden = Hidden(state, viewer);
-            var privateIds = SearchValues.Create(hidden, StringComparison.Ordinal);
+            var privateIds = new PrivateIds(hidden, state, onPublicToken);
             var board = completed ? CoreRuleEngine.VisibleRuleChoiceState(room.LastCompletedSeriesGame!.State, self) : state;
             var boardHidden = completed ? Hidden(board, viewer) : hidden;
-            var frameIds = completed ? SearchValues.Create(boardHidden, StringComparison.Ordinal) : privateIds;
+            var frameIds = completed ? new PrivateIds(boardHidden, board, onPublicToken) : privateIds;
             var label = self ?? "spectator";
             var snapshot = self is null ? ResolutionResult.BuildSpectatorSnapshot(room) : result.Snapshots[self];
             if (Find(snapshot, privateIds) is { } snapshotPath) yield return $"{label} snapshot{snapshotPath}";
@@ -36,13 +36,27 @@ public static class PrivateObjectIdAudit
             if (Find(frame, frameIds) is { } framePath) yield return $"{label} frame{framePath}";
             // 基地符文的公开移动限于本批事件。425.1 的公开展示仅豁免展示事件本身。
             var eventIds = publicRunes.Count == 0 ? frameIds
-                : SearchValues.Create(boardHidden.Except(publicRunes).ToArray(), StringComparison.Ordinal);
-            foreach (var item in GameEventObjectRefProjector.ProjectEvents(result.Events, room, self))
+                : new PrivateIds(boardHidden.Except(publicRunes).ToArray(), board, onPublicToken);
+            var message = result.EventMessages.SingleOrDefault(m => m.PlayerId == self);
+            var live = message?.Payload as IReadOnlyList<GameEvent>
+                ?? GameEventObjectRefProjector.ProjectEvents(result.Events, room, self);
+            var history = message is null ? null : MatchSession.ForHistory(message).Payload as IReadOnlyList<GameEvent>;
+            for (var i = 0; i < live.Count; i++)
             {
+                var item = live[i];
                 var shown = GameEventObjectRefProjector.PublicReveals(item);
                 var ids = shown.Count == 0 ? eventIds
-                    : SearchValues.Create(boardHidden.Except(publicRunes).Except(shown).ToArray(), StringComparison.Ordinal);
+                    : new PrivateIds(boardHidden.Except(publicRunes).Except(shown).ToArray(), board, onPublicToken);
                 if (Find(item, ids) is { } eventPath) yield return $"{label} {item.Kind}{eventPath}";
+
+                // 本步补发与直播共用其余事件。展示结束后，即使本人也只从记录里取牌面。
+                if (history is null) continue;
+                var temporary = item.Kind is "HAND_REVEALED" or "CARDS_REVEALED";
+                if (!temporary && ReferenceEquals(history[i], item)) continue;
+                var historyIds = temporary
+                    ? new PrivateIds(boardHidden.Except(publicRunes).Union(shown).ToArray(), board, onPublicToken)
+                    : ids;
+                if (Find(history[i], historyIds) is { } path) yield return $"{label} history {item.Kind}{path}";
             }
         }
     }
@@ -82,16 +96,35 @@ public static class PrivateObjectIdAudit
         return ids.ToArray();
     }
 
+    internal sealed class PrivateIds(string[] ids, MatchState? state = null, Action? onPublicToken = null)
+    {
+        private readonly SearchValues<string> search = SearchValues.Create(ids, StringComparison.Ordinal);
+
+        internal bool Contains(string text)
+        {
+            if (!text.AsSpan().ContainsAny(search)) return false;
+            if (state?.LastTokenNumbers is null || !text.Contains("-TOKEN-", StringComparison.Ordinal)) return true;
+
+            // 已发行的指示物编号整体公开。只跳过这一处，仍检查同一段文字里的其他引用。
+            foreach (var id in ids)
+                for (var start = text.IndexOf(id, StringComparison.Ordinal); start >= 0;
+                    start = text.IndexOf(id, start + 1, StringComparison.Ordinal))
+                    if (!ResolutionResult.IsIssuedTokenPrefix(state, text, start + id.Length, id)) return true;
+            onPublicToken?.Invoke();
+            return false;
+        }
+    }
+
     // 读解码后的键和值，连拼在别的编号或说明里的片段一起检查。诊断不打印牌号或原文。
-    internal static string? Find(object value, SearchValues<string> search)
+    internal static string? Find(object value, PrivateIds ids)
     {
         string? Scan(JsonElement node)
         {
-            if (node.ValueKind == JsonValueKind.String && node.GetString().AsSpan().ContainsAny(search)) return "";
+            if (node.ValueKind == JsonValueKind.String && ids.Contains(node.GetString()!)) return "";
             if (node.ValueKind == JsonValueKind.Object)
                 foreach (var property in node.EnumerateObject())
                 {
-                    if (property.Name.AsSpan().ContainsAny(search)) return ".<key>";
+                    if (ids.Contains(property.Name)) return ".<key>";
                     if (Scan(property.Value) is { } path) return "." + property.Name + path;
                 }
             if (node.ValueKind == JsonValueKind.Array)
@@ -150,21 +183,69 @@ public sealed class PrivateObjectIdAuditTests
     }
 
     [Fact]
-    public async Task CounteredSpellIsPrivateDuringInsightAndOnCompletion()
+    public async Task ShowcaseHistoryKeepsTheGearFaceWithoutItsHandId()
+    {
+        const string gear = "REVEALED-GEAR", face = "SFD·022/221";
+        var state = Put(Put(Create(), "RITE", "RAD·032/167", "P1", "HAND"), gear, face, "P1", "HAND");
+        state = Put(Put(state, "R1", "OGN·007/298", "P1", "BASE"), "R2", "OGN·007/298", "P2", "BASE");
+        var game = new Driver(state) { RecoverAfterEveryCommand = false };
+        var live = await game.TryAct("P1", new PlayCardCommand("RITE", "RAD·032/167", ["ALLY", "R1", "R2"],
+            OptionalCosts: ["SHOWCASE:" + gear]));
+        Assert.True(live.Accepted, live.ErrorMessage);
+        Assert.Empty(PrivateObjectIdAudit.Leaks(1, live));
+        Assert.Equal(2, live.EventMessages.Count);
+        foreach (var message in live.EventMessages)
+            Assert.Contains(gear, GameEventObjectRefProjector.PublicReveals(Reveal(message)));
+        await game.Top();
+        await CheckHistory();
+        await game.RestoreWithHistory();
+        await CheckHistory();
+
+        static GameEvent Reveal(WsServerMessage message) =>
+            Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<GameEvent>>(message.Payload), e => e.Kind == "CARDS_REVEALED");
+
+        async Task CheckHistory()
+        {
+            foreach (var seat in new[] { "P1", "P2" })
+            {
+                var page = await game.History(seat);
+                Assert.Null(page.Error);
+                var item = Reveal(page.Batches.First());
+                Assert.DoesNotContain(gear, JsonSerializer.Serialize(item));
+                var cards = JsonSerializer.SerializeToElement(item.Payload["cards"]);
+                Assert.Equal(face, Assert.Single(Assert.Single(cards.EnumerateArray()).EnumerateObject()).Value.GetString());
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CounteredSpellIsPrivateDuringInsightAndOnCompletion(bool fizz)
     {
         const string source = "RETURNED-SPELL";
-        var state = Put(Create(), source, "UNL-061/219", "P1", "HAND");
+        var spell = fizz ? "OGN·048/298" : "UNL-061/219";
+        var state = Put(Create(), source, spell, "P1", fizz ? "GRAVEYARD" : "HAND");
+        if (fizz) state = Put(state, "FIZZ", "SFD·140/221", "P1", "HAND");
         var game = new Driver(Put(state, "ABANDON", "UNL-131/219", "P2", "HAND"));
-        await game.Act("P1", new PlayCardCommand(source, "UNL-061/219", []));
+        if (fizz)
+        {
+            await game.Act("P1", new PlayCardCommand("FIZZ", "SFD·140/221", []));
+            var confirm = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(confirm.ChoiceId, confirm.ChoiceWindow, [source]));
+            await game.Top();
+        }
+        await game.Act("P1", new PlayCardCommand(source, spell, []));
         var target = Assert.Single(game.State.StackItems).StackItemId;
         await game.Act("P1", new PassPriorityCommand());
         await game.Act("P2", new PlayCardCommand("ABANDON", "UNL-131/219", [target]));
         var suspended = await Resolve(game);
-        Assert.Contains(source, game.State.PlayerZones["P1"].Hand);
+        var zones = game.State.PlayerZones["P1"];
+        Assert.Contains(source, fizz ? zones.MainDeck : zones.Hand);
         foreach (var seat in new[] { "P1", "P2" })
         {
             var row = Assert.IsType<Dictionary<string, object?>>(Assert.Single(suspended.Snapshots[seat].Stack));
-            Assert.Equal(seat == "P1" ? target : "HIDDEN", Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<string>>(row["targetObjectIds"])));
+            Assert.Equal(!fizz && seat == "P1" ? target : "HIDDEN", Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<string>>(row["targetObjectIds"])));
         }
         var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         var completed = await game.TryAct("P2", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
@@ -271,7 +352,7 @@ public sealed class PrivateObjectIdAuditTests
     [Fact]
     public void ChecksEmbeddedKeysAndTextIncludingEscapedCharacters()
     {
-        var ids = SearchValues.Create(["PRIVATE·实例"], StringComparison.Ordinal);
+        var ids = new PrivateObjectIdAudit.PrivateIds(["PRIVATE·实例"]);
         Assert.Equal(".objects.<key>", PrivateObjectIdAudit.Find(new { objects = new Dictionary<string, int> { ["prefix-PRIVATE·实例-1"] = 1 } }, ids));
         Assert.Equal(".lines[].text", PrivateObjectIdAudit.Find(new { lines = new[] { new { text = "来自 PRIVATE·实例 的技能" } } }, ids));
         Assert.Null(PrivateObjectIdAudit.Find(new { sourceObjectId = "HIDDEN", cardNo = "OGN·104/298" }, ids));
