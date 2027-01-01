@@ -83,6 +83,36 @@ public sealed class LinkedArmamentReplayTests
         await game.Replay();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LinkedUnitsKeepSeparatePlayTriggersEvenWithDifferentOwners(bool drawFirst)
+    {
+        const string instructor = "OGN·087/298";
+        var state = RadGearTestPosition.Put(Position(second: true), "ALLY", instructor, "P1", "BASE");
+        var game = new Driver(RadGearTestPosition.Put(state, "CAPTAIN", "VEN·121", "P1", "BASE"));
+        await Link(game);
+        await Link(game, "SECOND", "KILL-SECOND");
+        await BeginPlay(game);
+        await ChooseOrder(game, "SECOND", "ALLY");
+        await game.Act("P1", new PlayCardCommand("SECOND", Unit, []));
+        await game.Act("P1", new PlayCardCommand("ALLY", instructor, []));
+        var queue = game.State.TriggerQueue;
+        var draw = Assert.Single(queue, t => t.SourceObjectId == "ALLY");
+        string Buff(string id) => Assert.Single(queue, t => t.UnitEvent?.Other?.Binding.ObjectId == id).TriggerId;
+        await game.ColdCheckpoint();
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: drawFirst
+            ? [draw.TriggerId, Buff("ALLY"), Buff("SECOND")] : [Buff("ALLY"), draw.TriggerId, Buff("SECOND")]));
+        var hand = game.State.PlayerZones["P1"].Hand.Count;
+        await game.Top();
+        Assert.Equal(hand + (drawFirst ? 1 : 0), game.State.PlayerZones["P1"].Hand.Count);
+        await game.Top();
+        await game.Top();
+        Assert.Equal(hand + 1, game.State.PlayerZones["P1"].Hand.Count);
+        Assert.Equal(7, game.State.CardObjects["CAPTAIN"].Power);
+        await game.ColdCheckpoint();
+    }
+
     private static async Task ChooseOrder(Driver game, params string[] ids)
     {
         foreach (var id in ids)

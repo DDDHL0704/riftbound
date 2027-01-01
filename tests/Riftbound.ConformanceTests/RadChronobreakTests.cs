@@ -80,6 +80,33 @@ public sealed class RadChronobreakTests
         Assert.Null(g.State.PendingEffectPlay);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnEarlierReplayedCaptainObservesTheNewInstructorIncarnation(bool drawFirst)
+    {
+        const string captain = "VEN·121", instructor = "OGN·087/298";
+        var state = RadGearTestPosition.Put(Position(), "ALLY", instructor, "P1", "BASE");
+        var game = new Driver(RadGearTestPosition.Put(state, "CAPTAIN", captain, "P1", "BASE"));
+        await game.Act("P1", Cast(2));
+        await game.Top();
+        await Choose(game, "CAPTAIN");
+        await game.Act("P1", new PlayCardCommand("CAPTAIN", captain, []));
+        await game.Act("P1", new PlayCardCommand("ALLY", instructor, []));
+        var draw = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "ALLY");
+        var buff = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "CAPTAIN");
+        Assert.Equal(game.State.CardObjects["ALLY"].ObjectGeneration, buff.UnitEvent!.Other!.Binding.Generation);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: drawFirst
+            ? [draw.TriggerId, buff.TriggerId] : [buff.TriggerId, draw.TriggerId]));
+        await game.Top();
+        Assert.Equal(drawFirst ? 1 : 0, game.State.PlayerZones["P1"].Hand.Count);
+        await game.Top();
+        Assert.Single(game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(5, game.State.CardObjects["CAPTAIN"].Power);
+        await game.ColdCheckpoint();
+    }
+
     // DOC-17 / 303.2.a: the explicit five-unit example groups three owned
     // units before two borrowed units, with each owner choosing their order.
     [Theory]

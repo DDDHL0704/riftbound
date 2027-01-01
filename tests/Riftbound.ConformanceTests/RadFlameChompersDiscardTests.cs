@@ -406,6 +406,28 @@ public sealed class RadFlameChompersDiscardTests
         await game.ColdCheckpoint();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ADrawObserverCannotBeAssignedToEitherReplacementPlay(bool reverse)
+    {
+        var state = Put(Put(TwoCopiesPosition(), "CAPTAIN", "VEN·121", "P1", "BASE"),
+            "GEM", "UNL-074/219", "P1", "BASE");
+        var game = new Driver(TriggerPowerRecyclePaymentTests.Pool(state,
+            new(3, 1, new Dictionary<string, int> { [RuneTrait.Red] = 2 })));
+        await DiscardBothHands(game);
+        await game.Act("P1", Payment(game, "P1", Chompers));
+        await game.Act("P1", Payment(game, "P1", "PAY_RED"));
+        await game.Act("P1", Payment(game, "P1", "PAY_RED"));
+        await game.PlaceTokensInBase();
+        Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "GEM");
+        Assert.Equal(2, game.State.TriggerQueue.Count(t => t.SourceObjectId == "CAPTAIN"));
+        var group = Assert.Single(CoreRuleEngine.TriggerOrderGroups(game.State));
+        await game.ColdCheckpoint();
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: reverse ? group.Reverse().ToArray() : group));
+        await game.ColdCheckpoint();
+    }
+
     [Fact]
     public async Task SimultaneousDiscardsLetThePlayerChooseWhichCopyUsesTheOnlyRedRune()
     {
