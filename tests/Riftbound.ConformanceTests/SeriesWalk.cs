@@ -117,7 +117,9 @@ public sealed partial class SeriesWalk(int seed)
         foreach (var player in Players)
         {
             if (format == "standard")
-                (decks[player], sideboards[player]) = Constructed(catalog, player == "alice");
+                (decks[player], sideboards[player]) = targetPlan is null
+                    ? Constructed(catalog, player == "alice")
+                    : (targetPlan.Deck(seed, player == "alice" ? 0 : 1), []);
             else
             {
                 var pool = State.PlayerSealedPools![player];
@@ -142,7 +144,9 @@ public sealed partial class SeriesWalk(int seed)
         commands[command.CmdType] = commands.GetValueOrDefault(command.CmdType) + 1;
         var before = State;
         clock?.Advance(100);
+        var payment = await WatchPayment(command, player);
         var result = await run.Act(player, command);
+        payment?.Invoke(result);
         if (resume is not null) await resume(game, run.Journal.Entries[^1], command, run.Live);
         observe?.Invoke(game, before, player, command, result);
         // A public battle record can name an older incarnation. The shared check proves its generation before scanning private IDs.
@@ -491,9 +495,9 @@ public sealed partial class SeriesWalk(int seed)
             }
             if (limitedSet == null && actions.Contains(CommandTypes.PlayCard))
             {
+                if (targetPlan != null && await PreferredPlay(state, prompt) is { } reaction) return reaction;
                 var response = TokenRecoveryWalkTests.Choose(state, prompt, random);
-                if (response is PlayCardCommand && (await new CoreRuleEngine().ResolveAsync(state,
-                    new("walk", prompt.PlayerId, response.CmdType), response, default)).Accepted) return response;
+                if (response is PlayCardCommand && (await ProbePayment(new CoreRuleEngine(), state, prompt, response, "walk")).Accepted) return response;
             }
         }
         if (actions.Contains(CommandTypes.EndTurn))
@@ -526,23 +530,34 @@ public sealed partial class SeriesWalk(int seed)
             }
             if (limitedSet == null && actions.Contains(CommandTypes.PlayCard))
             {
+                if (targetPlan != null && await PreferredPlay(state, prompt) is { } play) return play;
                 var engine = new CoreRuleEngine();
                 for (var i = 0; i < 5; i++)
                 {
                     var candidate = TokenRecoveryWalkTests.Choose(state, prompt, random);
                     if (candidate is not PlayCardCommand) continue;
-                    var legal = await engine.ResolveAsync(state, new("walk", prompt.PlayerId, candidate.CmdType), candidate, default);
+                    var legal = await ProbePayment(engine, state, prompt, candidate, "walk");
                     if (legal.Accepted) return candidate;
                 }
             }
         }
-        var choice = TokenRecoveryWalkTests.Finish(state, prompt, moves, random);
+        var choice = TokenRecoveryWalkTests.TryFinish(state, prompt, moves, random);
+        // Keep the walk's choices unchanged when available. Forced effects may require
+        // a different declaration, such as splitting damage or refusing a play cost.
+        if (choice == null)
+        {
+            var engine = new CoreRuleEngine();
+            foreach (var option in PromptCommandAuditTests.Offered(state, prompt)
+                .Where(c => c is not SurrenderCommand))
+                if ((await engine.ResolveAsync(state, new("walk", prompt.PlayerId, option.CmdType), option, default)).Accepted)
+                    return option;
+            throw new InvalidOperationException("No legal continuation in the current prompt");
+        }
         // A list of eligible objects is not a legal combination. Try each prompt step in order.
         if (choice is ChooseCardsCommand or PayCostCommand)
         {
             var engine = new CoreRuleEngine();
-            async Task<bool> Legal(GameCommand option) => (await engine.ResolveAsync(state,
-                new("walk", prompt.PlayerId, option.CmdType), option, default)).Accepted;
+            async Task<bool> Legal(GameCommand option) => (await ProbePayment(engine, state, prompt, option, "walk")).Accepted;
             if (await Legal(choice)) return choice;
             var candidate = prompt.Candidates!.First(c => c.Enabled && c.Action == choice.CmdType);
             if (choice is ChooseCardsCommand pick && candidate.SelectionSteps is { } steps)

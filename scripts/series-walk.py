@@ -45,7 +45,7 @@ def check_capacity(shards, current_id, running_ids, l2_prs):
             sys.exit('::error::至少两个 PR 正在运行或排队等待 L2，请等到只剩一个或没有时再试。')
 
 
-def summarize(mode, seeds, lines):
+def summarize(mode, seeds, lines, unseen=None):
     seen, problems = set(), []
     for line in lines:
         tag, _, rest = line.strip().partition(' ')
@@ -58,6 +58,8 @@ def summarize(mode, seeds, lines):
                 problems.append(f"{seed} 提示不符 {len(signals)} 项 " + ' / '.join(signals[:2]))
             if tag == 'STOP':
                 problems.append(f'{seed} 中断{rest[end:]}')
+            elif unseen:
+                unseen.difference_update(row['seenCards'])
         elif mode == 'pairs' and tag in ('DIFF', 'PAIR'):
             seed, _, detail = rest.partition(' ')
             if tag == 'DIFF':
@@ -84,11 +86,19 @@ def summarize(mode, seeds, lines):
     return problems
 
 
+def preferred_cards(mode, text):
+    cards = text.replace(',', ' ').replace('、', ' ').split()
+    if cards and mode not in ('rules single', 'rules sealed', 'rules draft'):
+        raise ValueError('此模式不支持优先牌号')
+    return list(dict.fromkeys(cards))
+
+
 def main(action):
     mode = os.environ['WALK_MODE']
     args = MODES[mode]
     shards = int(os.environ['SHARDS'])
     parts = ranges(int(os.environ['FIRST_SEED']), int(os.environ['SEED_COUNT']), shards)
+    cards = preferred_cards(mode, os.environ.get('PREFERRED_CARDS', ''))
     if action == 'plan':
         if mode in ('pairs', 'rules sealed', 'rules draft') and f'"{args[-1]}"' not in Path('tools/SeriesWalk/Program.cs').read_text():
             sys.exit(f'当前分支的 SeriesWalk 尚未接入 {mode}，请选择包含该模式的分支。')
@@ -102,19 +112,28 @@ def main(action):
         OUTPUT.mkdir(parents=True, exist_ok=True)
         command = ['dotnet', 'tools/SeriesWalk/bin/Release/net10.0/SeriesWalk.dll',
                    *args, str(seeds.start), str(len(seeds))]
+        if cards:
+            path = OUTPUT / 'preferred.txt'
+            path.write_text('\n'.join(cards) + '\n', encoding='utf-8')
+            command.append(str(path))
         with (OUTPUT / f'{index}.log').open('wb') as log:
             return subprocess.run(command, stdout=log, stderr=subprocess.STDOUT).returncode
     elif action == 'summary':
         problems = []
+        unseen = set(cards)
         for i, seeds in enumerate(parts):
             path = OUTPUT / f'{i}.log'
             try:
-                problems.extend(summarize(mode, seeds, path.read_text().splitlines() if path.exists() else []))
+                problems.extend(summarize(mode, seeds, path.read_text().splitlines() if path.exists() else [], unseen))
             except (ValueError, IndexError, KeyError) as error:
                 problems.append(f'{seeds.start}–{seeds.stop - 1} 输出不完整，请检查分片 {i} 附件 ({error})')
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
             print(f'## {mode} · {parts[0].start}–{parts[-1].stop - 1} · {len(parts)} 个分片', file=out)
             print('完整输出见 walk-output 附件，保留 3 天。', file=out)
+            if cards:
+                print(f'已完成对局公开出现的优先牌号 {len(cards) - len(unseen)}/{len(cards)}。', file=out)
+                if unseen:
+                    print('未出现的牌号可用于下一批。<pre>' + html.escape(','.join(sorted(unseen))) + '</pre>', file=out)
             print('<pre>' + html.escape('\n'.join(problems) or '全部种子完成，未报告不符。') + '</pre>', file=out)
         return int(bool(problems))
     else:

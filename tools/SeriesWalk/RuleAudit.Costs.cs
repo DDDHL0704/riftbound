@@ -1,29 +1,27 @@
-using System.Text.RegularExpressions;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 
 internal sealed partial class RuleAudit
 {
+    public int SkillShields => counts.GetValueOrDefault("skillShield");
+
     private static string[] Choices(GameEvent e) =>
         (e.Payload.GetValueOrDefault("optionalCosts") as IEnumerable<string>)?.ToArray() ?? [];
 
     // Printed CN symbols, e.g. {{回响2红色}}, {{强化2AA}}, {{装配绿色}}.
     // Blank symbols followed by a textual cost are not zero-cost activations.
-    private static (int Mana,int Power)? Price(string text, string keyword)
-    {
-        var m = Regex.Match(text, @"\{\{" + keyword + @"(\d*)((?:A|[红蓝黄绿紫橙]色)*)}}");
-        if (!m.Success || m.Groups[1].Length + m.Groups[2].Length == 0) return null;
-        return (m.Groups[1].Length == 0 ? 0 : int.Parse(m.Groups[1].Value),
-            Regex.Count(m.Groups[2].Value, "A|色"));
-    }
+    private static (int Mana,int Power)? Price(string text, string keyword) =>
+        Symbols(text,keyword) is { } p ? (p.Mana,p.Symbols.Count) : null;
 
     private void Costs(GameCommand command)
     {
+        PaymentLedger(command);
         foreach (var e in events.Where(e => e.Kind == "COST_PAID"))
         {
-            var mana = Number(e,"totalManaCost");
-            var power = Number(e,"totalPowerCost");
+            Sample("payment/" + Text(e,"paymentWindow"));
+            var mana = ManaFee(e);
+            var power = PowerFee(e);
             Check("floor", mana >= 0 && power >= 0 && Number(e,"experienceCost") >= 0);
             if (Text(e,"paymentWindow") == "TRIGGER_TARGET_COST" && before.PendingPayment is { } pending
                 && before.StackItems.FirstOrDefault(s => s.StackItemId == pending.ResolvingStackItemId) is { HighCostPlayObserver: null } trigger
@@ -32,6 +30,7 @@ internal sealed partial class RuleAudit
             if (Text(e,"sourceObjectId") is not { } id) continue;
             var options = Choices(e);
             var window = Text(e,"paymentWindow");
+            if (window != "PLAY_CARD") SkillPrice(e,id,window);
             if (window != "PLAY_CARD" && e.Payload.ContainsKey("spellshieldTaxPower")
                 && Text(e,"playerId") is { } payer && e.Payload.GetValueOrDefault("targetObjectIds") is IEnumerable<string> selected
                 && Shield(payer,selected) is int shield && (shield > 0 || Number(e,"spellshieldTaxPower") > 0))
@@ -57,6 +56,7 @@ internal sealed partial class RuleAudit
                     c.ControllerId == source.ControllerId && c.Tags.Contains("CARD_TYPE:RUNE")) <= 4)
                     price.Mana = Math.Max(0,price.Mana-3);
                 var altar = Field(before,source) is { } site && Printed(before.CardObjects[site]).Contains("强化}}费用减少");
+                CompareSymbols(e,"payEmpower", Symbols(Printed(source),"强化")!.Symbols, altar && mana == price.Mana && power < price.Power ? 1 : 0);
                 Check("empowerCost", !altar ? price == (mana,power) :
                     (mana,power) == (Math.Max(0,price.Mana-1),price.Power) ||
                     (mana,power) == (price.Mana,Math.Max(0,price.Power-1)), source.CardNo!);
@@ -65,10 +65,13 @@ internal sealed partial class RuleAudit
             var item = after.StackItems.FirstOrDefault(i => i.StackItemId == Text(e,"playId"));
             Sample("playsPaid");
             // Permanents confirm immediately and need not leave a stack item.
-            // 356.1.a：替代费用在生成付款方案时已从可选额外费用中移除，按原命令核对。
+            var priced = counts.GetValueOrDefault("payPrintedColors") + counts.GetValueOrDefault("payFree");
+            // CN 356.1.a. An alternative replaces the printed base, not the optional extras.
             var alternative = command is PlayCardCommand play && play.SourceObjectId == id
                 && play.OptionalCosts?.Contains("SPELL_MANA_ALTERNATIVE_COST:4:1:blue") == true;
             PlayCost(e, id, item, face, options, mana, power, alternative);
+            if (priced == counts.GetValueOrDefault("payPrintedColors") + counts.GetValueOrDefault("payFree"))
+                Sample("unpriced/" + face.CardNo);
         }
     }
 
@@ -96,6 +99,9 @@ internal sealed partial class RuleAudit
             if (Unit(c))
             {
                 value += friendly.Count(g => Printed(g).Contains("友方单位获得{{法盾}}"));
+                if (Field(before,c) is { } location)
+                    value += friendly.Count(g => g.ObjectId != id && Field(before,g) == location
+                        && Printed(g).Contains("你此处的其他单位获得{{法盾}}"));
                 if (cards.GetValueOrDefault(c.CardNo ?? "")?.Tag.Contains("机械") == true)
                     value += friendly.Count(g => Printed(g).Contains("你的“机械”属性单位获得{{法盾}}"));
                 if (value == 0 && c.BoonCount > 0 && friendly.Any(g => Printed(g).Contains("友方单位如未拥有{{法盾}}"))) value++;
@@ -110,50 +116,57 @@ internal sealed partial class RuleAudit
     private void PlayCost(GameEvent e, string sourceId, StackItemState? item, OfficialCard face, string[] choices, int mana, int power, bool alternative)
     {
         if (Text(e,"playerId") is not { } player) return;
-        // 820.1.d、820.3：弃手牌的回响也多执行一次，其他弃牌费用不算。
-        var discardEcho = face.CardEffect.Contains("{{回响}} — 弃置一张手牌");
-        var echo = choices.Where(c => c == "ECHO" || c.StartsWith("ECHO:")
-            || discardEcho && c.StartsWith("DISCARD_HAND_CARD:")).ToArray();
+        var submitted = declaration as PlayCardCommand;
+        if (submitted?.SourceObjectId != sourceId) submitted = null;
+        if (submitted != null) choices = (submitted.OptionalCosts ?? []).Where(c => !Funding(c)).ToArray();
+        var flow = choices.Any(c => c.StartsWith("FLOW_COST:")) || before.PendingEffectPlay == null
+            && before.PlayerZones[player].Graveyard.Contains(sourceId) && face.CardEffect.Contains("{{流转");
+        var echo = choices.Where(c => c == "ECHO" || c.StartsWith("ECHO:")).ToArray();
+        var discardEcho = face.CardEffect.Contains("{{回响}} — 弃置一张手牌") &&
+            choices.Any(c => c.StartsWith("DISCARD_HAND_CARD:")) ? 1 : 0;
+        var repeats = 1 + echo.Length + discardEcho;
         var haste = choices.Any(c => c.StartsWith("HASTE_READY"));
         var reveal = choices.Contains("STANDBY_REVEAL_0") || before.CardObjects.GetValueOrDefault(sourceId)?.IsFaceDown == true;
-        var spell = face.CardCategoryName == "法术";
-        var unit = face.CardCategoryName is "单位" or "英雄单位";
+        var spell = IsSpell(face);
+        var unit = IsUnit(face);
         var no = face.CardNo;
         if (echo.Length > 0 || spell && face.CardEffect.Contains("{{回响"))
-            Check("echoRepeats", item?.EffectRepeatCount == 1 + echo.Length && echo.Distinct().Count() == echo.Length, no);
-        if (before.PendingEffectPlay != null || !before.CardObjects.TryGetValue(sourceId,out var source)
-            || (before.ObjectLocations.GetValueOrDefault(source.ObjectId)?.Zone is not ("HAND" or "CHAMPION") && !reveal)) return;
+            Check("echoRepeats", item?.EffectRepeatCount == repeats && echo.Distinct().Count() == echo.Length, no);
+        if (before.PendingEffectPlay is { IgnoreAllCosts: true })
+        {
+            Check("payFree", mana == 0 && power == 0);
+            return;
+        }
+        if (!before.CardObjects.TryGetValue(sourceId,out var source)
+            || (before.ObjectLocations.GetValueOrDefault(source.ObjectId)?.Zone is not ("HAND" or "CHAMPION")
+                && !reveal && !flow && before.PendingEffectPlay == null)) return;
+        if (flow) Check("payFlowZone", before.PlayerZones[player].Graveyard.Contains(sourceId));
         var selected = item?.ModeExecutions?.SelectMany(m => m.Execution.TargetObjectIds)
             ?? item?.RepeatExecutions?.SelectMany(r => r.TargetObjectIds)
-            ?? Enumerable.Range(0,echo.Length+1).SelectMany(_ => item?.TargetObjectIds ?? []);
-        var targets = selected.ToArray();
+            ?? Enumerable.Range(0,repeats).SelectMany(_ => item?.TargetObjectIds ?? []);
+        var targets = submitted is { RepeatChoices: null, ModeChoices: null }
+            ? Enumerable.Range(0,repeats).SelectMany(_ => submitted.TargetObjectIds).ToArray()
+            : selected.ToArray();
         var tax = spell && !face.CardEffect.Contains("无视{{法盾}}") ? Shield(player,targets) : 0;
         if (spell && tax != null && (tax > 0 || Number(e,"spellshieldTaxPower") > 0))
             Check("shield", Number(e,"spellshieldTaxPower") == tax, $"{no} {Number(e,"spellshieldTaxPower")}/{tax}");
-        if (!reveal && !face.CardEffect.Contains("基础费用") && !face.CardEffect.Contains("替代费用"))
+        if (!reveal && !flow && before.PendingEffectPlay == null && !face.CardEffect.Contains("基础费用") && !face.CardEffect.Contains("替代费用"))
             Check("printedMana", Number(e,"baseMana") == (face.Energy ?? 0), no);
-        if (tax == null || choices.Any(c => !c.StartsWith("HASTE_READY") && !c.StartsWith("ECHO")
-            && !c.StartsWith("PRINTED_POWER:") && c != "STANDBY_REVEAL_0")
-            || Regex.IsMatch(face.CardEffect,"无视.*费用|替代费用|额外费用[，：](?!以重复)|额外支付(?!.*活跃)|另[外需]支付")) return;
+        // An unselected optional extra (including a sacrifice or discard)
+        // does not change the printed fee. Do not skip the entire card.
+        if (tax == null || choices.Any(c => !KnownOption(c,face.CardEffect))) return;
 
         var fields = Fields(before).Select(id => before.CardObjects[id]).ToArray();
         int Owned(string line) => fields.Count(f => f.ControllerId == player && Printed(f).Contains(line));
-        int extraMana = haste ? 1 : 0, extraPower = haste ? 1 : 0;
-        foreach (var choice in echo)
-        {
-            var cost = choice.StartsWith("ECHO:SOURCE:") ? (2,1) :
-                choice.StartsWith("ECHO:GRANTED:") || !face.CardEffect.Contains("{{回响")
-                    ? (face.Energy ?? 0,face.ReturnEnergy ?? 0) : Price(face.CardEffect,"回响");
-            if (cost == null) return;
-            extraMana += Math.Max(0,cost.Value.Item1-Owned("友方{{回响}}的费用减少"));
-            extraPower += cost.Value.Item2;
-        }
+        var price = Components(face,choices,reveal,flow,alternative,Owned("友方{{回响}}的费用减少"));
+        if (price == null) return;
         var increase = unit ? before.UntilEndOfTurnEffects.Count(t => t.StartsWith("BATTLEFIELD_HELD_NON_TOKEN_UNIT_COST_INCREASE:" + player)) : 0;
-        int discount = face.CardCategoryName == "装备" && !equipmentPlayed.Contains(player) ? Owned("每回合打出的第一件友方") : 0;
-        if (unit || face.CardCategoryName == "装备")
+        int discount = IsGear(face) && !equipmentPlayed.Contains(player) ? Owned("每回合打出的第一件友方") : 0;
+        if (unit || IsGear(face))
             foreach (var field in fields.Where(f => Printed(f).Contains("该玩家在其回合内在此处打出的首个")))
                 if (before.TurnPlayerId == player && !usedSites.Contains(field.ObjectId) && events.Any(a => a.Kind == "CARD_PLAYED"
                     && Text(a,"sourceObjectId") == sourceId && Text(a,"destination") == "BATTLEFIELD:" + field.ObjectId)) discount++;
+        discount += before.PendingEffectPlay?.ManaReduction ?? 0;
         var reaction = fields.Count(f => f.ObjectId == duel
             && Printed(f).Contains("拥有{{反应}}的卡牌费用增加") && (reveal || face.CardEffect.Contains("{{反应}}")));
         var targetDiscount = spell ? fields.Count(f => Printed(f).Contains("同为友方的一名或多名单位")
@@ -179,9 +192,14 @@ internal sealed partial class RuleAudit
         targetDiscount += 2 * heron;
         if (spell)
         {
-            if (targets.Any(t => before.CardObjects.TryGetValue(t,out var c) && c.ControllerId == player
-                && Printed(c).Contains("你以我为目标的法术费用减少"))) return; // player chooses mana or power
+            var selectable = targets.Distinct().Count(t => before.CardObjects.TryGetValue(t,out var c) && c.ControllerId == player
+                && Printed(c).Contains("你以我为目标的法术费用减少"));
+            var reductions = choices.Where(c => c.StartsWith("TARGETED_SPELL_REDUCTION:")).ToArray();
+            if (selectable != reductions.Length) return;
+            discount += reductions.Count(c => c.EndsWith(":MANA"));
+            targetDiscount += reductions.Count(c => c.EndsWith(":POWER"));
             discount += 5 * Markers("RAGING_DRAKE_NEXT_SPELL_COST_REDUCTION");
+            if (flow) floorOne += 2 * friends.Count(c => Printed(c).Contains("你从你的废牌堆中打出的{{流转}}法术费用减少{{2}}，不得低于{{1}}"));
             floorOne += friends.Count(c => Field(before,c) != null && Printed(c).Contains("则你打出法术所需的法力费用减少"));
             foreach (var c in board.Where(c => c.AttachedToObjectId == null))
             {
@@ -233,18 +251,42 @@ internal sealed partial class RuleAudit
             var values = friends.Select(c => calculated[c.ObjectId]);
             discount += text.Contains("最高战力值") ? values.DefaultIfEmpty().Max() : 2 * values.Count(v => v >= 5);
         }
-        if (face.CardName is "御衡守念" or "超大型约德尔人" or "忠诚不渝" or "小菊！") return;
-        var gross = (reveal || alternative ? 0 : face.Energy ?? 0) + extraMana + increase;
+        if (text.Contains("如果对手得分距离胜利得分不超过3分，则此法术的费用减少{{2}}") && before.PlayerScores.Any(p =>
+            p.Key != player && p.Value >= 5 + fields.Count(f => Printed(f).Contains("使赢得游戏所需的分数+1")))) discount += 2;
+        if (text.Contains("若如此做，则我的费用减少{{2}}") && choices.Any(c => c.StartsWith("RETURN_FRIENDLY_EQUIPMENT:")))
+            discount += 2;
+        if (face.CardName is "超大型约德尔人" or "忠诚不渝" or "小菊！") return;
+        // CN 206. Use the face immediately before the sacrifice, including
+        // a copied face. Neither combat might nor its old payment is relevant.
+        var yellow = 0;
+        foreach (var option in choices.Where(c => c.StartsWith("DESTROY_FRIENDLY_UNIT:")))
+        {
+            var victim = before.CardObjects.GetValueOrDefault(option["DESTROY_FRIENDLY_UNIT:".Length..]);
+            if (text.Contains("该单位每有1点法力费用"))
+            {
+                var printed = cards.GetValueOrDefault(victim?.CardNo ?? "");
+                discount += printed?.Energy ?? 0;
+                yellow += printed?.ReturnEnergy ?? 0;
+            }
+            if (text.Contains("每用这个方法摧毁一个友方单位")) yellow++;
+        }
+        for (int i = 0; i < yellow; i++) price.Symbols.Remove("yellow");
+        var gross = price.Mana + increase;
         int Reduce(int value) => Math.Max(0,value - Math.Min(floorOne,Math.Max(0,value-1)));
         var m = Math.Max(0,Reduce(gross) - discount);
-        var r = Math.Max(0,(reveal ? 0 : alternative ? 1 : face.ReturnEnergy ?? 0) + extraPower + tax.Value + reaction + morePower - targetDiscount);
+        price.Symbols.AddRange(Enumerable.Repeat("A", tax.Value + reaction + morePower));
+        var r = Math.Max(0,price.Symbols.Count - targetDiscount);
+        CompareSymbols(e,"payPrintedColors",price.Symbols,targetDiscount);
         var ok = (m == mana || Reduce(gross-discount) == mana) && r == power;
         var detail = $"{no} {mana}+{power}/{m}+{r}";
         Check(increase+discount+floorOne+morePower+targetDiscount+reaction == 0 ? "printedPrice" : "modifiedPrice",ok,detail);
         if (floorOne > 0) Check("discountFloor",ok,detail);
         if (fieldModifier) Check("fieldPrice",ok,detail);
+        if (flow) Check("payFlowPrice",ok,detail);
         if (reveal) Check("standbyPrice",ok,detail);
         if (haste) Check("hastePrice",ok,detail);
-        if (echo.Length > 0) Check("echoPrice",ok,detail);
+        if (repeats > 1) Check("echoPrice",ok,detail);
+        if (choices.Any(c => c.StartsWith("SPEND_MANA:") || c.StartsWith("SPEND_POWER:")))
+            Check("payExtraPrice",ok,detail);
     }
 }
