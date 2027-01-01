@@ -192,7 +192,9 @@ public sealed partial class ArmamentHoldConquestAliasTests
         });
         await game.Act("P2", new EndTurnCommand());
         Assert.Equal(7, game.State.PlayerScores["P1"]);
-        await Conquer(game);
+        await game.Act("P1", new MoveUnitCommand("HOST", "BASE", "BATTLEFIELD:OTHER", []));
+        await game.Act("P1", new PassFocusCommand());
+        await game.Act("P2", new PassFocusCommand());
 
         Assert.Equal(8, game.State.PlayerScores["P1"]);
         Assert.Equal("P1", game.State.WinnerPlayerId);
