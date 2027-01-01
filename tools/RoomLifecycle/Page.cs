@@ -182,9 +182,11 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
         return errorMessage!;
     }
 
-    public async Task WaitForView(long tick, int framesBefore = 0)
+    public async Task WaitForView(long tick, WsServerMessage? previous = null)
     {
-        bool Received() => Frames >= framesBefore + 2 && latest?.Tick == tick && prompt?.ServerTick == tick;
+        // READY can keep the same tick. Its events and snapshot alone don't mean the new prompt arrived.
+        bool Received() => prompt is { } current && !ReferenceEquals(current, previous)
+            && latest?.Tick == tick && current.ServerTick == tick;
         // The same page can receive a rejection of its own choice and the other
         // tab's accepted choice. A rejection cannot stand in for the new view.
         for (var i = 0; i < 500 && !Received(); i++) await Task.Delay(10, ct);

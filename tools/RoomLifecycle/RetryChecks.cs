@@ -192,7 +192,8 @@ sealed partial class RetryChecks(TestApi api, NpgsqlDataSource db, Page[] pair, 
             else secondReady = (FromPrompt(other, command), before.History.Sequence);
         }
         Page sender = actor;
-        var framesBefore = actor.Frames;
+        var actorPrompt = actor.CurrentPrompt;
+        var otherPrompt = other.CurrentPrompt;
         CommandReceiptDto? reply;
         if (tab != null) (sender, id, input, reply) = await Race(actor, tab, id, input, before.History);
         else if (lost == 0 && type is CommandTypes.EndTurn or CommandTypes.TapRune or CommandTypes.Ready)
@@ -200,7 +201,9 @@ sealed partial class RetryChecks(TestApi api, NpgsqlDataSource db, Page[] pair, 
         else reply = await Submit(actor, id, input);
 
         Check(reply is null || reply.Accepted, $"command {id}: {reply?.ErrorCode}");
-        if (reply != null) await actor.WaitForView(reply.ServerTick, framesBefore);
+        // Drain the accepted command on both connections before measuring the repeat.
+        if (reply != null) await actor.WaitForView(reply.ServerTick, actorPrompt);
+        await other.WaitForView(reply?.ServerTick ?? actor.Latest!.Tick, otherPrompt);
         var after = await Read();
         Check(after.History.Accepted == before.History.Accepted + 1 && after.Seats.All(s =>
             s.View.GetProperty("snapshot").GetProperty("Tick").GetInt64() == after.History.Tick), "wrong tick or accepted count");
