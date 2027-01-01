@@ -150,7 +150,7 @@ public sealed partial class CoreRuleEngine
             .GroupBy(i => queue[i].EnqueuedAtTick))
         {
             var slot = slots.GetValueOrDefault(queue[batch.First()].TriggerId);
-            if (slot is null || batch.Any(i => queue[i].BeforeDeckSlotId is not null
+            if (slot is null || batch.Any(i => queue[i].PlayMoment is not null || queue[i].BeforeDeckSlotId is not null
                 || slots.GetValueOrDefault(queue[i].TriggerId) != slot)) continue;
             foreach (var i in batch) queue[i] = queue[i] with { BeforeDeckSlotId = slot };
         }
@@ -166,7 +166,7 @@ public sealed partial class CoreRuleEngine
         if (stack.Any(item => item.SourceConfirmed))
         {
             var history = state.CardPlays.Resolved;
-            foreach (var batch in triggers.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, Instruction: TriggerInstructionOrder(t))))
+            foreach (var batch in triggers.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, t.PlayMoment, Instruction: TriggerInstructionOrder(t))))
             {
                 if (batch.Key.EnqueuedAtTick is not { } tick || PermanentPlayPositions(state, batch.ToArray(), tick) is not { } positions)
                     continue;
@@ -183,6 +183,8 @@ public sealed partial class CoreRuleEngine
         for (var i = triggers.Count - 1; i >= 0; i--)
         {
             var slot = triggers[i].BeforeDeckSlotId ?? before.GetValueOrDefault(triggers[i].TriggerId);
+            if (triggers[i].PlayMoment is { InCleanup: false } payment && stack.Any(s => s.StackItemId == payment.PlayId))
+                slot = payment.PlayId;
             if (slot is not null) position = Math.Min(position, stack.FindIndex(s => s.StackItemId == slot));
             stack.Insert(position, inConfirmationOrder[i]);
         }
