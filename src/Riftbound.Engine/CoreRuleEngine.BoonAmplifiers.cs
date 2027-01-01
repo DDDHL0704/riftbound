@@ -77,7 +77,8 @@ public sealed partial class CoreRuleEngine
     internal static IReadOnlyList<BoonAmplifier> BoonAmplifiersFor(MatchState state,
         IReadOnlyDictionary<string, PlayerZones> zones, CardObjectState unit)
     {
-        if (unit.IsFaceDown || unit.Tags.Contains(CardObjectTags.Standby) || !unit.Tags.Contains(CardObjectTags.Boon)
+        // CN 811.2–3: face-up units can still have the Standby keyword.
+        if (unit.IsFaceDown || !unit.Tags.Contains(CardObjectTags.Boon)
             || !IsFieldUnitObject(state with { PlayerZones = zones }, unit.ObjectId)) return [];
         var controller = EffectiveFieldControllerId(zones, unit.ObjectId, unit);
         return state.UntilEndOfTurnEffects.Where(e => e.StartsWith(BoonAmplifierPrefix, StringComparison.Ordinal))

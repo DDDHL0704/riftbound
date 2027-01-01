@@ -2,12 +2,67 @@ using Riftbound.Contracts;
 using Riftbound.Engine;
 using System.Text.Json;
 using Xunit;
+using BattlefieldOpening = Riftbound.ConformanceTests.FullGameEndToEndTests.BattlefieldOpening;
 
 namespace Riftbound.ConformanceTests;
 
 public sealed class SecretArtMercyCurrentTests
 {
     internal const string Card = "OGN·053/298";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FaceUpTeemoGetsTheExtraBoonMightUntilTurnEnd(bool fromStandby)
+    {
+        const string teemo = "OGN·197/298", poro = "OGN·052/298", home = "OGN·276/298";
+        var game = await BattlefieldOpening.Start($"mercy-teemo-{fromStandby}", home, "OGN·297/298",
+            p1Roles: ("OGN·259/298", "OGN·205/298"),
+            p1MainCards: [teemo, teemo, teemo, Card, Card, Card, poro, poro, poro],
+            seed: BattlefieldOpening.EarlyPairsSeed);
+        string? Hand(string no) => game.State.PlayerZones["P1"].Hand.FirstOrDefault(id => game.State.CardObjects[id].CardNo == no);
+        IEnumerable<string> Runes() => game.State.PlayerZones["P1"].Base.Where(id =>
+            !game.State.CardObjects[id].IsExhausted && game.State.CardObjects[id].Tags.Contains(CardObjectTags.RuneCard));
+        string[] Taps(int count) => Runes().Take(count).Select(id => $"TAP_RUNE:{id}").ToArray();
+
+        for (var round = 0; round < 10 && (Hand(teemo) is null || Hand(Card) is null || Hand(poro) is null); round++)
+            await game.Round();
+        var unit = Assert.IsType<string>(Hand(teemo));
+        var mercy = Assert.IsType<string>(Hand(Card));
+        var destination = "BASE";
+        if (fromStandby)
+        {
+            var anchor = Assert.IsType<string>(Hand(poro));
+            await game.Act("P1", new PlayCardCommand(anchor, poro, [], OptionalCosts: Taps(2), Destination: "BASE"));
+            await game.PassResponses();
+            await game.Round();
+            var field = game.Battlefield("P1", home);
+            await game.MoveToUncontrolledBattlefield(anchor, field);
+            await game.PassResponses();
+            destination = $"BATTLEFIELD:{field}";
+            await game.Act("P1", new HideCardCommand(unit, teemo, destination, ["STANDBY_A", $"RECYCLE_RUNE:{Runes().First()}"]));
+            Assert.True(game.State.CardObjects[unit].IsFaceDown);
+            await game.Round();
+        }
+
+        await game.Act("P1", new PlayCardCommand(unit, teemo, [], OptionalCosts: fromStandby ? [] : Taps(2), Destination: destination));
+        await game.PassResponses();
+        Assert.False(game.State.CardObjects[unit].IsFaceDown);
+        Assert.Equal(4, Might());
+        await game.Round(); // Let Teemo's own +3 expire before measuring the boon.
+        Assert.Equal(1, Might());
+        await game.Act("P1", new PlayCardCommand(mercy, Card, [unit], OptionalCosts: Taps(3)));
+        await game.PassResponses();
+        Assert.Equal(3, Might());
+        await game.RestoreFromJournal();
+        Assert.Equal(3, Might());
+        await game.Act("P1", new EndTurnCommand());
+        Assert.Equal(2, Might());
+        await game.Replay();
+
+        int Might() => JsonSerializer.SerializeToElement(game.SnapshotFor("P1").Players["P1"], JsonSerializerOptions.Web)
+            .GetProperty("objects").GetProperty(unit).GetProperty("effectivePower").GetInt32();
+    }
 
     [Fact]
     public async Task ActualSpellAmplifiesAllCurrentFriendlyBoonsAcrossLocations()
