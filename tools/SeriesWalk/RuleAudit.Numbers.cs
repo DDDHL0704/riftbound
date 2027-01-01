@@ -6,6 +6,7 @@ internal sealed partial class RuleAudit
 {
     private void Numbers()
     {
+        PrintedObservers();
         foreach (var (player, z) in after.PlayerZones)
         {
             if (!before.PlayerZones.TryGetValue(player, out var old)) continue;

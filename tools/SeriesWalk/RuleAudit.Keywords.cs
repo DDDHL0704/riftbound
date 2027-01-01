@@ -16,6 +16,7 @@ internal sealed partial class RuleAudit
     {
         confirmed.Clear();
         extraPerBoon.Clear();
+        turnPlays.Clear();
         conquests.Clear();
         playedHere.Clear();
         lostUnit.Clear();
@@ -101,6 +102,7 @@ internal sealed partial class RuleAudit
                     break;
                 case "STACK_ITEM_RESOLVED" when before.StackItems.FirstOrDefault(t => t.StackItemId == Text(e,"stackItemId")) is { } resolved:
                     ResolvedModifier(resolved);
+                    PrintedAmounts(resolved);
                     break;
                 case "CARD_DISCARDED":
                     discarded.Add(p);
@@ -163,6 +165,9 @@ internal sealed partial class RuleAudit
                     break;
                 case "EQUIPMENT_PLAYED_TO_BASE" or "EQUIPMENT_PLAYED_TO_BATTLEFIELD" or "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD":
                     if (!after.CardObjects.TryGetValue(id,out var card)) break;
+                    if (Unit(card) && card.ControllerId != null)
+                        foreach (var grant in turnPlays.Where(g => g.Player == card.ControllerId && g.Ready))
+                            PrintedCheck("ready", grant.No, 0, e.Payload.GetValueOrDefault("isExhausted") is true ? 1 : 0);
                     var predict = PredictCount(card, e);
                     var actual = events.Count(t => t.Kind == "TRIGGER_QUEUED" && Text(t,"sourceObjectId") == id
                         && Text(t,"effectKind") == "INSIGHT_TRIGGER" && Text(t,"triggeredByEventKind") == e.Kind);
