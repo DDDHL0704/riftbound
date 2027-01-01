@@ -242,6 +242,21 @@ public sealed class PrivateObjectIdAuditTests
         var suspended = await Resolve(game);
         var zones = game.State.PlayerZones["P1"];
         Assert.Contains(source, fizz ? zones.MainDeck : zones.Hand);
+        if (fizz)
+        {
+            foreach (var message in suspended.EventMessages)
+                CheckFace(Assert.IsAssignableFrom<IReadOnlyList<GameEvent>>(message.Payload));
+            foreach (var viewer in new string?[] { null, "P1", "P2" })
+                CheckFace(ResolutionResult.BuildViewingFrame(game.State, suspended.Events, 1, game.State.Tick, selfPlayerId: viewer).Events);
+
+            void CheckFace(IReadOnlyList<GameEvent> events)
+            {
+                var item = Assert.Single(events, e => e.Kind == "STACK_ITEM_COUNTERED");
+                Assert.Contains("冥想", item.Description);
+                Assert.Equal(spell, item.Payload["cardNo"]);
+                Assert.DoesNotContain(source, JsonSerializer.Serialize(item));
+            }
+        }
         foreach (var seat in new[] { "P1", "P2" })
         {
             var row = Assert.IsType<Dictionary<string, object?>>(Assert.Single(suspended.Snapshots[seat].Stack));

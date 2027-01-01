@@ -64,7 +64,7 @@ public sealed partial record ResolutionResult
             foreach (var key in PlayerFields)
                 if (Read(item, key) is { } player && state.Seats.ContainsKey(player)) payload[key] = player;
             // 393：结算的是已公开的链项。即使来源已不可见，仍沿用链上牌面和效果。
-            if (item.Kind == "STACK_ITEM_RESOLVED")
+            if (item.Kind is "STACK_ITEM_RESOLVED" or "STACK_ITEM_COUNTERED")
             {
                 if (Read(item, "cardNo") is { } face) payload["cardNo"] = face;
                 if (Read(item, "effectKind") is { } effect) payload["effectKind"] = effect;
@@ -108,11 +108,13 @@ public sealed partial record ResolutionResult
             // only the faces at this event, without any deck order or reusable IDs.
             if (item.Kind is "CARD_REVEALED" or "HAND_REVEALED" or "CARDS_REVEALED" or "MAIN_DECK_CARDS_REVEALED")
             {
-                var faces = GameEventObjectRefProjector.PublicReveals(item)
-                    .Where(id => state.ObjectLocations.GetValueOrDefault(id)?.Zone != "RUNE_DECK")
-                    .Select(id => state.CardObjects.GetValueOrDefault(id))
-                    .Where(card => card is { IsFaceDown: false, CardNo: not null })
-                    .Select(card => card!.CardNo!).Order(StringComparer.Ordinal).ToArray();
+                // 425.1：展示的符文已经回收到牌堆，沿用展示当时的牌面。
+                var faces = Read(item, "zone") == "RUNE_DECK" && Read(item, "cardNo") is { } rune
+                    ? new[] { rune }
+                    : GameEventObjectRefProjector.PublicReveals(item)
+                        .Select(id => state.CardObjects.GetValueOrDefault(id))
+                        .Where(card => card is { IsFaceDown: false, CardNo: not null })
+                        .Select(card => card!.CardNo!).Order(StringComparer.Ordinal).ToArray();
                 if (faces.Length > 0) payload["revealedCardNos"] = faces;
             }
             var description = describe(item);

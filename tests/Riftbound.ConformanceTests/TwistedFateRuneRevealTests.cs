@@ -55,8 +55,15 @@ public sealed class TwistedFateRuneRevealTests
         await Attack(game);
         Assert.Equal(new[] { "RUNE_TOP", "RUNE_NEXT" }, game.State.PlayerZones["P1"].RuneDeck);
         var hand = game.State.PlayerZones["P1"].Hand.Count;
-        await game.Top();
+        var result = await PrivateObjectIdAuditTests.Resolve(game);
         Assert.Equal(new[] { "RUNE_NEXT", "RUNE_TOP" }, game.State.PlayerZones["P1"].RuneDeck);
+        foreach (var viewer in new string?[] { null, "P1", "P2" })
+        {
+            var frame = ResolutionResult.BuildViewingFrame(game.State, result.Events, 1, game.State.Tick, selfPlayerId: viewer);
+            var reveal = Assert.Single(frame.Events, e => e.Kind == "CARDS_REVEALED");
+            Assert.Equal(rune, Assert.Single(Assert.IsType<string[]>(reveal.Payload["revealedCardNos"])));
+            Assert.DoesNotContain("RUNE_TOP", System.Text.Json.JsonSerializer.Serialize(frame.Events));
+        }
         Assert.Equal(0, game.State.CardObjects["ENEMY"].Damage);
         Assert.Equal(hand, game.State.PlayerZones["P1"].Hand.Count);
         if (target is not null)
