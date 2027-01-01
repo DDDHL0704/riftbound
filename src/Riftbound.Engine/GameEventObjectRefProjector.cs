@@ -193,8 +193,9 @@ public static class GameEventObjectRefProjector
                 && ReadText(payload.GetValueOrDefault("effectId")) is { } marker
                 && marker.IndexOf('|') != marker.LastIndexOf('|'))
                 payload = new Dictionary<string, object?>(payload) { ["effectId"] = CoreRuleEngine.PublicEffectText(marker) };
-            // 393：结算事件记录的是已公开链项的牌面。来源后来换区，只裁掉对象引用。
-            var publicFace = gameEvent.Kind is "STACK_ITEM_RESOLVED" or "STACK_ITEM_SUSPENDED" or "EFFECT_PLAY_REQUESTED"
+            // 108.1.b、426.1：链上公开过的牌面可以留在记录中，进入私密区域后的对象编号仍要遮挡。
+            var publicFace = gameEvent.Kind is "STACK_ITEM_RESOLVED" or "STACK_ITEM_SUSPENDED"
+                or "STACK_ITEM_COUNTERED" or "EFFECT_PLAY_REQUESTED"
                 ? ReadText(gameEvent.Payload.GetValueOrDefault("cardNo")) : null;
             if (changed && publicFace is not null && payload.GetValueOrDefault("cardNo") is null)
                 payload = new Dictionary<string, object?>(payload) { ["cardNo"] = publicFace };
