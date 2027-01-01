@@ -9,6 +9,52 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class UnitPlayOrderTests
 {
+    // 357.2, 359.2, 321: paying for the sacrifice precedes entry, paying during cleanup follows it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SwimmerAndRivenResolveAccordingToWhenLuxWasExhausted(bool duringCleanup)
+    {
+        var state = Put(Put(Create(), "COST", "VEN·097", "P1", "BASE"), "HURT", "VEN·097", "P1", "BASE");
+        state = Put(state, "RIVEN", "RAD·114/167", "P1", "BASE");
+        state = CommonTriggerTimingTests.Change(state, "HURT", c => c with { Damage = 1, DamageMarkedByPlayerIds = ["P2"] });
+        state = CommonTriggerTimingTests.Change(state, "RIVEN", c => c with { Damage = 3, DamageMarkedByPlayerIds = ["P2"] });
+        state = Put(state, "LUX", P4ActivatedAbilityCatalog.LuxCardNo, "P2", "BATTLEFIELD", "OTHER");
+        state = Put(state, "TAKE", "OGN·203/298", "P1", "HAND");
+        state = Put(state, "WEAPON", "OGN·023/298", "P1", "BASE");
+        state = Put(state, "DISCARD", "OGN·048/298", "P1", "HAND");
+        var game = new Driver(Put(state, "SWIMMER", "RAD·014/167", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("TAKE", "OGN·203/298", ["LUX"]));
+        await game.Top();
+        Assert.Contains("LUX", game.State.PlayerZones["P1"].Base);
+        await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
+            [duringCleanup ? "HURT" : "COST"], ["DISCARD_HAND_CARD:DISCARD"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("SWIMMER", "RAD·014/167", [], OptionalCosts: ["DESTROY_FRIENDLY_PERMANENT:COST"]));
+        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        var lux = Assert.Single(request.Options, o => o.Id.StartsWith("RESOURCE:LUX:", StringComparison.Ordinal));
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [lux.Id]));
+        await game.ColdCheckpoint();
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["DECLINE"]));
+        await game.ColdCheckpoint();
+        var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["RIVEN"]));
+        await game.ColdCheckpoint();
+        Assert.True(game.State.CardObjects["LUX"].IsExhausted);
+        Assert.Equal(duringCleanup ? new[] { "SWIMMER", "RIVEN" } : ["RIVEN", "SWIMMER"],
+            game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.Top();
+        if (duringCleanup) Assert.Equal(6, game.State.CardObjects["RIVEN"].Power);
+        else Assert.Contains("RIVEN", game.State.PlayerZones["P1"].Graveyard);
+        await game.Top();
+        if (duringCleanup)
+        {
+            Assert.Contains("RIVEN", game.State.PlayerZones["P1"].Base);
+            Assert.Equal(5, game.State.CardObjects["RIVEN"].Damage);
+        }
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -67,6 +67,18 @@ public sealed partial class CoreRuleEngine
     internal static bool IsDeckInstructionSlot(StackItemState item)
         => item.DeckPlayPendingCard is not null || item.ObservedDeckPlay is not null || item.DeckPlayReflexive is not null;
 
+    // 已确认的常驻牌也能作为链位，只有待确认的牌堆指令才会暂停后续打出。
+    private static bool HasTriggerBeforeDeckSlot(MatchState state)
+        => state.TriggerQueue.Any(t => t.BeforeDeckSlotId is { } id
+            && state.StackItems.Any(s => s.StackItemId == id && IsDeckInstructionSlot(s)));
+
+    // 有同次观察技能的打出会随队列重新入链，原占位不能再作为插入位置。
+    internal static CardPlayHistoryEntry? ConfirmedPlayAtSlot(MatchState state, StackItemState item)
+        => item.SourceConfirmed && !state.TriggerQueue.Any(t => t.PermanentPlayStackItemId == item.StackItemId)
+            ? state.CardPlays.Resolved.FirstOrDefault(p => (p.Types & 3) != 0 && p.PlayId == item.StackItemId
+                && p.Source.ObjectId == item.SourceObjectId)
+            : null;
+
     private static string? DeckSlotAtInstruction(GameEvent ev, IReadOnlyList<StackItemState> slots)
     {
         if (ev.Kind == "STACK_ITEM_PENDING" && ev.Payload.GetValueOrDefault("stackItemId") is string id
@@ -82,8 +94,8 @@ public sealed partial class CoreRuleEngine
     {
         var state = result.State;
         if (!result.Accepted || state.TriggerQueue.Count == 0) return result;
-        var slots = state.StackItems.Where(s => IsDeckInstructionSlot(s)
-            && !before.StackItems.Any(b => b.StackItemId == s.StackItemId)).ToArray();
+        var slots = state.StackItems.Where(s => (IsDeckInstructionSlot(s) || ConfirmedPlayAtSlot(state, s) is not null)
+            && !before.StackItems.Any(b => b.StackItemId == s.StackItemId && b.SourceConfirmed == s.SourceConfirmed)).ToArray();
         if (slots.Length == 0) return result;
 
         var boundaries = new Dictionary<string, string>();
@@ -92,7 +104,11 @@ public sealed partial class CoreRuleEngine
         string? next = null;
         foreach (var ev in result.Events.Reverse())
         {
-            next = DeckSlotAtInstruction(ev, slots) ?? next;
+            // 付款中的资源技能记在回答那一步。用实际入场事件区分进场费用与随后清理中的付款。
+            if (ev.Kind == "PERMANENT_CONFIRMED" && ev.Payload.GetValueOrDefault("stackItemId") is string id
+                && slots.Any(s => s.SourceConfirmed && s.StackItemId == id))
+                next = id;
+            else next = DeckSlotAtInstruction(ev, slots) ?? next;
             if (next is null) continue;
             if (ev.Kind == "UNIT_DESTROYED" && ev.Payload.GetValueOrDefault("targetObjectId") is string destroyed)
                 foreach (var trigger in deaths[destroyed]) boundaries[trigger.TriggerId] = next;
@@ -114,20 +130,21 @@ public sealed partial class CoreRuleEngine
         StackItemState[] inConfirmationOrder)
     {
         var stack = state.StackItems.Where(i => !triggers.Any(t => t.PermanentPlayStackItemId == i.StackItemId)).ToList();
-        // 337.1.b：同一步内要能认出具体哪次打出。更早步骤的技能一定在后打出的常驻牌下面。
-        var timeline = state.CardPlays.Resolved.Select((play, index) => (play, index))
-            .Where(p => (p.play.Types & 3) != 0 && stack.Any(i => i.SourceConfirmed && i.StackItemId == p.play.PlayId))
-            .ToArray();
+        // 337.1.b：后打出的牌若没有伴随技能，它自己的技能仍在链上。早一张的整组必须插在它下面。
         var before = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var batch in triggers.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, Instruction: TriggerInstructionOrder(t))))
+        if (stack.Any(item => item.SourceConfirmed))
         {
-            if (batch.Key.EnqueuedAtTick is not { } tick) continue;
-            var positions = PermanentPlayPositions(state, batch.ToArray(), tick);
-            foreach (var trigger in batch)
+            var history = state.CardPlays.Resolved;
+            foreach (var batch in triggers.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, Instruction: TriggerInstructionOrder(t))))
             {
-                var later = timeline.FirstOrDefault(p => p.play.Tick > tick
-                    || p.play.Tick == tick && p.index > positions?[trigger.TriggerId]).play;
-                if (later is not null) before[trigger.TriggerId] = later.PlayId;
+                if (batch.Key.EnqueuedAtTick is not { } tick || PermanentPlayPositions(state, batch.ToArray(), tick) is not { } positions)
+                    continue;
+                foreach (var (triggerId, index) in positions)
+                {
+                    var later = history.Skip(index + 1).FirstOrDefault(play => (play.Types & 3) != 0 && stack.Any(item =>
+                        item.SourceConfirmed && item.StackItemId == play.PlayId));
+                    if (later is not null) before[triggerId] = later.PlayId;
+                }
             }
         }
         // 337.1.b：从最后确认的技能往前放。前面的技能不能越过已经排在它后面的技能。
@@ -155,7 +172,7 @@ public sealed partial class CoreRuleEngine
         {
             var slot = state.StackItems.FirstOrDefault(s => s.DeckPlayPendingCard is { } card
                 && card.ParentStackItemId == play.Parent.StackItemId && card.OrderIndex == sequence.PlayIndex);
-            if (slot is not null && (state.TriggerQueue.Any(t => t.BeforeDeckSlotId is not null)
+            if (slot is not null && (HasTriggerBeforeDeckSlot(state)
                 || state.StackItems.TakeWhile(s => s.StackItemId != slot.StackItemId).Any(NeedsTriggerConfirmation)))
             {
                 state = state with { PendingEffectPlay = null, StackItems = state.StackItems.Select(s =>
