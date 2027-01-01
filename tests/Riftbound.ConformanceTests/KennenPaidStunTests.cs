@@ -205,7 +205,7 @@ public sealed class KennenPaidStunTests
         var done = await AttackDamageDistributionTests.Top(returned.State);
         Assert.Equal(!targetIsSource, done.State.CardObjects["ENEMY1"].UntilEndOfTurnEffects.Contains("STUNNED"));
         Assert.DoesNotContain("STUNNED", done.State.CardObjects["HOST"].UntilEndOfTurnEffects);
-        Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(done.Events));
+        PrivateObjectIdAudit.AssertPrivateEvents(done.State, done.Events, "HOST");
         ArmamentMightTests.PublicRecovery(done.State);
     }
 

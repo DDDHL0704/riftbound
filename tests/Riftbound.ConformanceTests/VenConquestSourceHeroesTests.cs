@@ -94,7 +94,7 @@ public sealed class VenConquestSourceHeroesTests
         var stack = JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(game.State)["P2"].Stack);
         Assert.DoesNotContain("\"UNIT\"", stack); Assert.DoesNotContain("-UNIT-", stack);
         var before = game.Events().Length; await game.Top();
-        Assert.DoesNotContain("\"UNIT\"", JsonSerializer.Serialize(game.Events().Skip(before)));
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(before), "UNIT");
         Assert.Contains("DRAW1", game.State.PlayerZones["P1"].Hand); await game.Replay();
     }
 

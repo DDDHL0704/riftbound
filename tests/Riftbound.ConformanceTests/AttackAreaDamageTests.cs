@@ -224,7 +224,7 @@ public sealed class AttackAreaDamageTests
         ArmamentMightTests.PublicRecovery(returned.State);
         var resolved = await AttackDamageDistributionTests.Top(returned.State);
         Assert.DoesNotContain(resolved.Events, e => e.Kind == "DAMAGE_APPLIED");
-        Assert.DoesNotContain(resolved.Events, e => Equals(e.Payload.GetValueOrDefault("sourceObjectId"), "HOST"));
+        PrivateObjectIdAudit.AssertPrivateEvents(resolved.State, resolved.Events, "HOST");
         ArmamentMightTests.PublicRecovery(resolved.State);
     }
 

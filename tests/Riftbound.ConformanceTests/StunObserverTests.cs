@@ -148,7 +148,7 @@ public sealed class StunObserverTests
         Assert.DoesNotContain("\"ALLY\"", JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(returned.State)["P2"].Stack));
         ArmamentMightTests.PublicRecovery(returned.State);
         var done = await Top(returned.State);
-        Assert.DoesNotContain("\"ALLY\"", JsonSerializer.Serialize(done.Events));
+        PrivateObjectIdAudit.AssertPrivateEvents(done.State, done.Events, "ALLY");
         Assert.DoesNotContain(done.Events, e => e.Kind is "UNIT_READIED" or "POWER_MODIFIED_UNTIL_END_OF_TURN");
         ArmamentMightTests.PublicRecovery(done.State);
     }

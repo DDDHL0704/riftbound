@@ -272,7 +272,7 @@ public sealed class MordekaiserDiscardDestroyTests
         var count = game.Events().Length; await game.Top();
         Assert.Equal(!returnTarget, game.State.PlayerZones["P2"].Graveyard.Contains("ENEMY1"));
         var events = game.Events().Skip(count).Select(e => e.Event).ToArray();
-        Assert.All(events, e => Assert.NotEqual(recalled, e.Payload.GetValueOrDefault("sourceObjectId")));
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, events, recalled);
         if (!returnTarget) {
             var death = Assert.Single(events, e => e.Kind == "UNIT_DESTROYED");
             Assert.Equal("HIDDEN", death.Payload["sourceObjectId"]);
