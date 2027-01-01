@@ -55,6 +55,58 @@ public sealed class UnitPlayOrderTests
         await game.ColdCheckpoint();
     }
 
+    // 107.3.b.2, 337.1.b: removing excess standby cards does not confirm the Swimmer a second time.
+    [Fact]
+    public async Task StandbyCapacityCleanupKeepsBothRivenTriggersAboveTheAlreadyConfirmedSwimmer()
+    {
+        var state = RadUnitEffectTestFixture.Place(Create("OGN·275/298"), "ALLY", "P1", "BATTLEFIELD", "BF");
+        state = Put(state, "TRAP", "RAD·108/167", "P1", "BATTLEFIELD", "BF");
+        state = CommonTriggerTimingTests.Change(state, "TRAP", c => c with { Tags = [..c.Tags, CardEquipmentKeywordNames.Deploy] });
+        state = Put(state, "TRAVELER", "RAD·072/167", "P1", "BATTLEFIELD", "BF");
+        state = CommonTriggerTimingTests.Change(state, "TRAVELER", c => c with { Damage = 2, DamageMarkedByPlayerIds = ["P2"] });
+        state = Put(state, "RIVEN", "RAD·114/167", "P1", "BASE");
+        state = CommonTriggerTimingTests.Change(state, "RIVEN", c => c with { Damage = 3, DamageMarkedByPlayerIds = ["P2"] });
+        state = Put(state, "SECOND", "RAD·114/167", "P1", "BASE");
+        state = Put(state, "LUX", P4ActivatedAbilityCatalog.LuxCardNo, "P1", "BASE");
+        state = Put(state, "WEAPON", "OGN·023/298", "P1", "BASE");
+        state = Put(state, "DISCARD", "OGN·048/298", "P1", "HAND");
+        foreach (var id in new[] { "KEEP", "REMOVE" }) state = Put(state, id, "OGN·135/298", "P1", "HAND");
+        var game = new Driver(Put(state, "SWIMMER", "RAD·014/167", "P1", "HAND"));
+        foreach (var id in new[] { "KEEP", "REMOVE" })
+            await game.Act("P1", new HideCardCommand(id, "OGN·135/298", "BATTLEFIELD:BF", ["STANDBY_A"]));
+        await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
+            ["TRAVELER"], ["DISCARD_HAND_CARD:DISCARD"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("SWIMMER", "RAD·014/167", [], Destination: "BASE",
+            OptionalCosts: ["DESTROY_FRIENDLY_PERMANENT:TRAP"]));
+        var payment = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        var lux = Assert.Single(payment.Options, o => o.Id.StartsWith("RESOURCE:LUX:", StringComparison.Ordinal));
+        await game.Act("P1", new PayCostCommand(payment.Id, "RULE_REPLACEMENT", [lux.Id]));
+        await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["DECLINE"]));
+        await game.ColdCheckpoint();
+        var capacity = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        Assert.Equal("STANDBY_CAPACITY_REDUCTION", capacity.Kind);
+        var remove = Assert.Single(capacity.Options, o => o.ObjectIds!.Contains("REMOVE"));
+        await game.Act("P1", new PayCostCommand(capacity.Id, "RULE_REPLACEMENT", [remove.Id]));
+        Assert.Contains("REMOVE", game.State.PlayerZones["P1"].Graveyard);
+        Assert.True(game.State.CardObjects["KEEP"].IsFaceDown);
+        await game.ColdCheckpoint();
+
+        string Trigger(string source) => Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == source).TriggerId;
+        await OrderPair(game, "P1", Trigger("RIVEN"), Trigger("SECOND"));
+        var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["RIVEN"]));
+        Assert.Equal(["SWIMMER", "SECOND", "RIVEN"], game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.Top();
+        Assert.Equal(6, game.State.CardObjects["RIVEN"].Power);
+        await game.Top();
+        Assert.Equal(6, game.State.CardObjects["SECOND"].Power);
+        await game.Top();
+        Assert.Contains("RIVEN", game.State.PlayerZones["P1"].Base);
+        Assert.Equal(5, game.State.CardObjects["RIVEN"].Damage);
+        await game.ColdCheckpoint();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

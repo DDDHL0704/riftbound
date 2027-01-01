@@ -127,7 +127,9 @@ public sealed partial class CoreRuleEngine
         var state = result.State;
         // 383.3.d：同一步的观察技能可能在不同阶段补记，不能按事件写出的位置拆组。
         if (!result.Accepted || !state.TriggerQueue.Any(t => t.EnqueuedAtTick < state.Tick)) return result;
-        var plays = state.StackItems.Where(s => ConfirmedPlayAtSlot(state, s)?.Tick == state.Tick)
+        // 同一步清理待命容量时会再次收集触发，已确认的牌不能再给后来的技能定位。
+        var plays = state.StackItems.Where(s => ConfirmedPlayAtSlot(state, s)?.Tick == state.Tick
+            && !before.StackItems.Any(b => b.StackItemId == s.StackItemId && b.SourceConfirmed))
             .Select(s => s.StackItemId).ToArray();
         if (plays.Length == 0) return result;
 
