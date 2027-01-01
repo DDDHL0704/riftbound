@@ -16,16 +16,16 @@ public sealed partial class CoreRuleEngine
     internal static string[][] TriggerOrderGroups(MatchState state)
         => BuildLegalResolutionTriggerControllerBlocks(state).Select(block => block.TriggerIds.ToArray()).ToArray();
 
-    internal static IReadOnlyList<string> TriggerChoiceControllerIds(MatchState state)
-    {
-        var controllers = BuildApnapTriggerControllerBlocks(state).Where(block => block.TriggerIds.Count > 1)
-            .Select(block => block.ControllerId).Distinct(StringComparer.Ordinal).ToArray();
-        return OrderTriggerApnapControllerIds(state, controllers);
-    }
+    // 383.3.d.1：各时刻内部已按回合顺序排好，不能跨时刻再按玩家排。
+    internal static IEnumerable<TriggerControllerBlock> TriggerChoiceGroups(MatchState state)
+        => BuildApnapTriggerControllerBlocks(state).Where(block => block.TriggerIds.Count > 1);
+
+    internal static IEnumerable<TriggerControllerBlock> PendingTriggerChoices(MatchState state)
+        => TriggerChoiceGroups(state).SkipWhile(block => state.TriggerQueue.Any(t =>
+            t.ControllerOrderConfirmed && t.TriggerId == block.TriggerIds[0]));
 
     internal static string? NextTriggerChoiceControllerId(MatchState state)
-        => TriggerChoiceControllerIds(state).FirstOrDefault(controller => state.TriggerQueue
-            .Any(t => t.ControllerId == controller && !t.ControllerOrderConfirmed));
+        => PendingTriggerChoices(state).FirstOrDefault()?.ControllerId;
 
     // A later command cannot make an earlier earned trigger simultaneous with it.
     // This records command chronology; finer ordering inside one command remains

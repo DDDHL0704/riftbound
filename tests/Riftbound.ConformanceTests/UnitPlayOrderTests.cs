@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Riftbound.Contracts;
 using Riftbound.Engine;
 using Xunit;
@@ -66,11 +67,11 @@ public sealed class UnitPlayOrderTests
         await game.Replay();
     }
 
-    private static async Task<Driver> PlayBothFromBrightFuture(MatchState state, string second)
+    private static async Task<Driver> PlayBothFromBrightFuture(MatchState state, string second,
+        string first = "OGN·087/298")
     {
-        const string instructor = "OGN·087/298";
         state = DeckPlaySequenceTests.TopCard(state, "P1-D0", second);
-        state = DeckPlaySequenceTests.TopCard(state, "P2-D0", instructor);
+        state = DeckPlaySequenceTests.TopCard(state, "P2-D0", first);
         var game = new Driver(Put(state, "FUTURE", DeckPlaySequenceTests.BrightFuture, "P1", "HAND"));
         await game.Act("P1", new PlayCardCommand("FUTURE", DeckPlaySequenceTests.BrightFuture, []));
         await game.Top();
@@ -79,10 +80,84 @@ public sealed class UnitPlayOrderTests
             var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
             await game.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [id]));
         }
-        await game.Act("P2", new PlayCardCommand("P2-D0", instructor, []));
+        await game.Act("P2", new PlayCardCommand("P2-D0", first, []));
         await game.ColdCheckpoint();
         await game.Act("P1", new PlayCardCommand("P1-D0", second, []));
         return game;
+    }
+
+    // CN 337.1.b: the spell was played before either unit, with or without a second observer.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BrightFutureStudentResolvesAfterWatcherEvenWithoutACompanion(bool companion)
+    {
+        var state = Put(Create(), "STUDENT", "OGN·103/298", "P1", "BASE");
+        if (companion) state = Put(state, "CAPTAIN", "VEN·121", "P2", "BASE");
+        var game = await PlayBothFromBrightFuture(state, "OGN·096/298", "OGN·116/298");
+        await game.ColdCheckpoint();
+        if (companion)
+        {
+            string Id(string source) => Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == source).TriggerId;
+            await game.Act("P2", new OrderTriggersCommand(OrderedTriggerIds: [Id("P2-D0"), Id("CAPTAIN"), Id("STUDENT")]));
+        }
+        Assert.Equal("STUDENT", game.State.StackItems[0].SourceObjectId);
+        Assert.Equal(2, game.State.CardObjects["STUDENT"].Power);
+        await game.Top();
+        Assert.Equal(1, game.State.CardObjects["STUDENT"].Power);
+        if (companion) await game.Top();
+        await game.Top();
+        Assert.Equal(2, game.State.CardObjects["STUDENT"].Power);
+        Assert.Empty(game.State.StackItems);
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
+    private static async Task OrderPair(Driver game, string player, string first, string second)
+    {
+        var prompt = Assert.Single(game.PromptFor(player).Candidates!,
+            c => c.Action == CommandTypes.OrderTriggers && c.Enabled);
+        var metadata = JsonSerializer.SerializeToElement(prompt.Metadata, JsonSerializerOptions.Web);
+        Assert.Equal(new[] { first, second }.Order(), metadata.GetProperty("reorderableTriggerIds").Deserialize<string[]>()!.Order());
+        var order = metadata.GetProperty("orderedTriggerIds").Deserialize<string[]>()!;
+        var i = Array.IndexOf(order, first);
+        var j = Array.IndexOf(order, second);
+        if (i > j) (order[i], order[j]) = (order[j], order[i]);
+        await game.Act(player, new OrderTriggersCommand(OrderedTriggerIds: order));
+        await game.ColdCheckpoint();
+    }
+
+    // CN 383.3.d.1: turn order breaks ties within a moment, never between two different plays.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BrightFutureAsksTheFirstInstructorsControllerBeforeTheTurnPlayer(bool predictFirst)
+    {
+        var state = Put(Put(Create(), "SEER1", "OGN·100/298", "P1", "BASE"), "SEER2", "OGN·100/298", "P2", "BASE");
+        var game = await PlayBothFromBrightFuture(state, "OGN·087/298");
+        await game.ColdCheckpoint();
+        foreach (var player in new[] { "P2", "P1" })
+        {
+            Assert.Equal(player, ResolutionResult.OrderTriggersOrderingPlayerId(game.State));
+            var own = game.State.TriggerQueue.Where(t => t.ControllerId == player);
+            var predict = Assert.Single(own, t => t.InsightContext is not null).TriggerId;
+            var draw = Assert.Single(own, t => t.PermanentPlayStackItemId is not null).TriggerId;
+            await OrderPair(game, player, predictFirst ? predict : draw, predictFirst ? draw : predict);
+        }
+        foreach (var player in new[] { "P1", "P2" })
+        {
+            var deck = game.State.PlayerZones[player].MainDeck;
+            if (!predictFirst) await game.Top();
+            await game.Top();
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            Assert.Equal(player, choice.PlayerId);
+            Assert.Equal(deck[predictFirst ? 0 : 1], Assert.Single(choice.LegalObjectIds));
+            await game.Act(player, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+            if (predictFirst) await game.Top();
+            Assert.Equal(deck[0], Assert.Single(game.State.PlayerZones[player].Hand));
+        }
+        Assert.Empty(game.State.StackItems);
+        await game.Replay();
     }
 
     [Theory]
@@ -237,9 +312,8 @@ public sealed class UnitPlayOrderTests
             [Draw("FIRST"), Buff("SECOND"), Draw("SECOND"), Buff("FIRST")]));
         Assert.False(denied.Accepted);
         Assert.Equal(MatchStateHasher.Hash(game.State), MatchStateHasher.Hash(denied.State));
-        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: drawFirst
-            ? [Draw("SECOND"), Buff("SECOND"), Buff("FIRST"), Draw("FIRST")]
-            : [Buff("SECOND"), Draw("SECOND"), Draw("FIRST"), Buff("FIRST")]));
+        await OrderPair(game, "P1", drawFirst ? Buff("FIRST") : Draw("FIRST"), drawFirst ? Draw("FIRST") : Buff("FIRST"));
+        await OrderPair(game, "P1", drawFirst ? Draw("SECOND") : Buff("SECOND"), drawFirst ? Buff("SECOND") : Draw("SECOND"));
         Assert.Equal([drawFirst ? "FIRST" : "CAPTAIN", drawFirst ? "CAPTAIN" : "FIRST",
             drawFirst ? "CAPTAIN" : "SECOND", drawFirst ? "SECOND" : "CAPTAIN"], game.State.StackItems.Select(i => i.SourceObjectId));
         await game.Top();

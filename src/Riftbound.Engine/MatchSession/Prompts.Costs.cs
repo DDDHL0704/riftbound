@@ -1537,14 +1537,11 @@ internal static partial class ActionPromptBuilder
         var legalResolutionTriggerIds = ResolutionResult.OrderTriggerLegalResolutionIds(state);
         var choices = new List<ActionPromptChoiceDto>(state.TriggerQueue.Count);
         var views = ResolutionResult.OrderTriggerViews(state, playerId, choices);
-        var groups = CoreRuleEngine.TriggerOrderGroups(state);
         return new Dictionary<string, object?>
         {
             ["orderingPlayerId"] = orderingPlayerId,
             ["orderedTriggerIds"] = legalResolutionTriggerIds,
-            ["reorderableTriggerIds"] = state.TriggerQueue.Where(t => t.ControllerId == orderingPlayerId
-                    && groups.Any(group => group.Length > 1 && group.Contains(t.TriggerId)))
-                .Select(t => t.TriggerId).ToArray(),
+            ["reorderableTriggerIds"] = CoreRuleEngine.PendingTriggerChoices(state).FirstOrDefault()?.TriggerIds ?? [],
             ["triggerIds"] = triggerIds,
             ["triggers"] = views,
             ["triggerChoices"] = choices.ToArray(),
