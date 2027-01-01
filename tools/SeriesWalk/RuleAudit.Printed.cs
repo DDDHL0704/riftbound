@@ -14,8 +14,9 @@ internal sealed partial class RuleAudit
     // CN 383, 420.4: start with the plays, so a completely missing trigger is observable.
     private void PrintedObservers()
     {
-        if (!Has("CARD_PLAYED") && !Has("UNIT_PLAYED_TO_BASE") && !Has("UNIT_PLAYED_TO_BATTLEFIELD")) return;
-        var plays = after.CardPlays.Finalized.ExceptBy(before.CardPlays.Finalized.Select(p => p.PlayId), p => p.PlayId).ToArray();
+        // CN 420.4.a: a spell only counts for triggers once it finishes resolving.
+        var plays = after.CardPlays.Resolved.ExceptBy(before.CardPlays.Resolved.Select(p => p.PlayId), p => p.PlayId).ToArray();
+        if (plays.Length == 0 && !Has("UNIT_PLAYED_TO_BASE") && !Has("UNIT_PLAYED_TO_BATTLEFIELD")) return;
         var entered = events.Where(e => e.Kind is "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD")
             .Select(e => after.CardObjects.GetValueOrDefault(Text(e,"sourceObjectId") ?? "")).OfType<CardObjectState>().ToArray();
         foreach (var group in turnPlays.Where(g => !g.Ready).GroupBy(g => g.Source))
@@ -55,6 +56,8 @@ internal sealed partial class RuleAudit
         var no = card.CardNo;
         var text = Regex.Replace(card.CardEffect, "（[^）]*）", "").Trim();
         var spell = IsSpell(card);
+        // A delayed trigger may carry the same card number as the spell that created it.
+        if (spell && !after.CardPlays.Resolved.Any(play => play.PlayId == item.StackItemId)) return;
         if (!spell && !item.SourceConfirmed)
         {
             if (item.EffectKind.Contains("_SCORE_") && Regex.Match(text, @"：获得(\d+)分。") is { Success: true } points)
