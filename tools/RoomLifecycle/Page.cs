@@ -17,6 +17,8 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
     public string? PromptId => prompt?.Payload is JsonElement json && json.TryGetProperty("promptId", out var id)
         ? id.GetString() : null;
     public ConcurrentQueue<(string Kind, string Room, string? Watch)> Events { get; } = new();
+    private int frames;
+    public int Frames => Volatile.Read(ref frames);
 
     public async Task<JsonElement> ReadPrompt(string room)
     {
@@ -48,6 +50,7 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
     private volatile string? joined;
     private string? credential;
     private volatile string? error;
+    private string? errorMessage;
     public string Name => name;
     public SnapshotDto? Latest => latest;
     public volatile RoomClosedDto? Closure;
@@ -81,17 +84,24 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
         });
         hub.On<WsServerMessage>("Snapshot", message =>
         {
+            Interlocked.Increment(ref frames);
             if (api.Preflight) Events.Enqueue(("snapshot", message.RoomId, null));
             if (message.RoomId == joined)
                 latest = ((JsonElement)message.Payload!).Deserialize<SnapshotDto>(JsonSerializerOptions.Web);
         });
         hub.On<WsServerMessage>("Prompt", message =>
         {
+            Interlocked.Increment(ref frames);
             if (api.Preflight) Events.Enqueue(("prompt", message.RoomId, null));
             if (message.RoomId == joined) prompt = message;
         });
+        hub.On<WsServerMessage>("Events", _ => Interlocked.Increment(ref frames));
         hub.On<WsServerMessage>("Error", message =>
-            { error = ((JsonElement)message.Payload!).GetProperty("code").GetString(); });
+        {
+            var payload = (JsonElement)message.Payload!;
+            errorMessage = payload.GetProperty("message").GetString();
+            error = payload.GetProperty("code").GetString();
+        });
         hub.On<RoomClosedDto>("RoomClosed", message =>
         {
             if (api.Preflight) Events.Enqueue(("closed", message.RoomId, null));
@@ -153,6 +163,8 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
     {
         var previous = credential ?? throw new InvalidOperationException("missing seat receipt");
         joined = null;
+        latest = null;
+        prompt = null;
         error = null;
         await Connect();
         await Send("Reconnect", room, name, previous);
@@ -160,13 +172,49 @@ sealed class Page(TestApi api, string name, CancellationToken ct) : IAsyncDispos
         Check(joined == room && credential is not null && previous != credential, $"reconnect {name}: {error}");
     }
 
+    public async Task<string> ReadRejection(CommandReceiptDto reply)
+    {
+        // The caller's error callback may still be queued when the receipt arrives.
+        // Consume it before the next RequestSnapshot starts waiting for its own result.
+        await WaitFor(() => error != null);
+        Check(error != null && error == reply.ErrorCode && errorMessage != null, "missing rejection notification");
+        error = null;
+        return errorMessage!;
+    }
+
+    public async Task WaitForView(long tick, int framesBefore = 0)
+    {
+        bool Received() => Frames >= framesBefore + 2 && latest?.Tick == tick && prompt?.ServerTick == tick;
+        // The same page can receive a rejection of its own choice and the other
+        // tab's accepted choice. A rejection cannot stand in for the new view.
+        for (var i = 0; i < 500 && !Received(); i++) await Task.Delay(10, ct);
+        Check(Received(), $"missing pushed view {name} at {tick}");
+    }
+
     public async Task SecondTab(string room)
     {
-        await using var other = new Page(api, name, ct);
-        await other.ConnectAs(false, key);
-        await other.Join(room);
-        Check((await other.Read(room)).Tick == (await Read(room)).Tick, "tabs disagree on tick");
-        credential = other.credential;
+        await using var other = await OpenTab(room);
+    }
+
+    public Task<CommandReceiptDto> Submit(string room, string id, JsonElement input, CancellationToken token) =>
+        hub.InvokeCoreAsync<CommandReceiptDto>("SubmitIntent", [room, name, id, input], token);
+
+    public async Task<Page> OpenTab(string room)
+    {
+        var other = new Page(api, name, ct);
+        try
+        {
+            await other.ConnectAs(false, key);
+            await other.Join(room);
+            Check((await other.Read(room)).Tick == (await Read(room)).Tick, "tabs disagree on tick");
+            credential = other.credential;
+            return other;
+        }
+        catch
+        {
+            await other.DisposeAsync();
+            throw;
+        }
     }
 
     public async Task<string> Resume(string room)

@@ -8,20 +8,25 @@ using Npgsql;
 var seed = args.Length == 0 ? 20261230 : int.Parse(args[0]);
 var deadlines = args.Length == 2 && args[1] == "deadlines";
 var preflight = args.Length == 2 && args[1] == "preflight";
-if (args.Length > 1 && !deadlines && !preflight) throw new ArgumentException("Expected [seed] [deadlines|preflight]");
+var retries = args.Length is >= 2 and <= 4 && args[1] == "retries";
+var mode = args.ElementAtOrDefault(2) ?? "all";
+var rounds = args.Length == 4 ? int.Parse(args[3]) : 3;
+if (args.Length > 1 && !deadlines && !preflight && !retries || rounds < 1 ||
+    mode is not ("all" or "single" or "series" or "sealed" or "draft" or "quick"))
+    throw new ArgumentException("Expected [seed] [deadlines|preflight|retries [all|single|series|sealed|draft|quick] [rounds]]");
 var elapsed = Stopwatch.StartNew();
 Console.WriteLine($"RoomLifecycle seed={seed} deadlines={deadlines} preflight={preflight} elapsed={elapsed.Elapsed}");
 var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("ConnectionStrings__Riftbound"));
 if (connection.Database != "room_walk" || connection.Host is not { } host || !Path.IsPathRooted(host))
     throw new InvalidOperationException("Use the disposable local cluster from run.sh.");
 await using var db = NpgsqlDataSource.Create(connection.ConnectionString);
-using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(preflight ? 10 : 20));
+using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(retries ? 90 : preflight ? 10 : 20));
 await using var api = new TestApi(preflight);
 await api.Start(timeout.Token);
 await using var walk = new Walk(api, db, seed, timeout.Token);
 try
 {
-    await walk.Run(deadlines);
+    await walk.Run(deadlines, retries ? mode : null, rounds);
 }
 catch (Exception error)
 {
