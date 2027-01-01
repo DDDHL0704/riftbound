@@ -55,6 +55,7 @@ internal sealed partial class RuleAudit
         || option.StartsWith("MANA_SOURCE:") || option.StartsWith("POWER_SPEND:") || option.StartsWith("POWER_SOURCE:");
 
     private static bool KnownOption(string choice, string text) => choice.Split(':')[0] switch {
+        "SPELL_MANA_ALTERNATIVE_COST" => choice == "SPELL_MANA_ALTERNATIVE_COST:4:1:blue",
         "HASTE_READY" or "ECHO" or "OPTIONAL_COST_REDUCTION" or "TARGETED_SPELL_REDUCTION"
             or "FLOW_COST" or "PRINTED_POWER" or "STANDBY_REVEAL_0" or "SPEND_POWER" or "SPEND_MANA" => true,
         "EXHAUST_FRIENDLY_UNIT" or "DESTROY_FRIENDLY_POWERFUL_UNIT" or "SHOWCASE" => !text.Contains("费用减少"),
@@ -66,9 +67,10 @@ internal sealed partial class RuleAudit
         _ => false
     };
 
-    private Part? Components(OfficialCard face, string[] choices, bool reveal, bool flow, int echoDiscount)
+    private Part? Components(OfficialCard face, string[] choices, bool reveal, bool flow, bool alternative, int echoDiscount)
     {
-        var basis = reveal ? new Part(0, []) : flow ? Symbols(face.CardEffect,"流转") : PrintedPart(face);
+        var basis = reveal ? new Part(0, []) : alternative ? new Part(0, ["blue"])
+            : flow ? Symbols(face.CardEffect,"流转") : PrintedPart(face);
         if (basis == null) return null;
         if (choices.Any(c => c.StartsWith("BOON_PLAY_COST:"))) basis = new(0, []);
         if (before.PendingEffectPlay?.IgnoreBaseMana == true) basis = basis with { Mana = 0 };

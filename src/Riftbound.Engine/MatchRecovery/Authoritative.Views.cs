@@ -8,7 +8,7 @@ namespace Riftbound.Engine;
 public static partial class MatchRecoveryValidator
 {
 
-    private static void ValidateLocationDamageViews(IReadOnlyList<object?> items, MatchState state, List<string> errors, string label)
+    private static void ValidateLocationDamageViews(IReadOnlyList<object?> items, MatchState state, string viewer, List<string> errors, string label)
     {
         foreach (var item in state.StackItems)
         {
@@ -18,7 +18,7 @@ public static partial class MatchRecoveryValidator
                 var json = JsonSerializer.SerializeToElement(projected);
                 var context = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("damageDistribution", out var value)
                     ? value.Deserialize<DamageDistributionContext>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
-                if (MatchStateHasher.HashValue(context) != MatchStateHasher.HashValue(item.DamageDistribution))
+                if (MatchStateHasher.HashValue(context) != MatchStateHasher.HashValue(ResolutionResult.PublicDamageDistribution(state, item.DamageDistribution, viewer)))
                     errors.Add($"{label} distributed damage context differs from authoritative state");
             }
             catch (JsonException) { errors.Add($"{label} invalid distributed damage context"); }
@@ -31,7 +31,7 @@ public static partial class MatchRecoveryValidator
                 var json = JsonSerializer.SerializeToElement(projected);
                 var context = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("locationDamage", out var value)
                     ? value.Deserialize<LocationDamageContext>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null;
-                if (MatchStateHasher.HashValue(context) != MatchStateHasher.HashValue(item.LocationDamage))
+                if (MatchStateHasher.HashValue(context) != MatchStateHasher.HashValue(ResolutionResult.PublicLocationDamage(state, item.LocationDamage, viewer)))
                     errors.Add($"{label} per-location damage context differs from authoritative state");
             }
             catch (JsonException) { errors.Add($"{label} invalid per-location damage context"); }

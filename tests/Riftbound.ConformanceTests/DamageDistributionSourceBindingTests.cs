@@ -84,8 +84,9 @@ public sealed class DamageDistributionSourceBindingTests
         await VerifyOriginal(initial, run);
         var opponent = JsonSerializer.SerializeToElement(ResolutionResult.BuildSnapshots(run.State)["P2"], Web);
         Assert.False(opponent.GetProperty("players").GetProperty("P1").GetProperty("objects").TryGetProperty("HOST", out _));
-        Assert.Equal(0, opponent.GetProperty("stack")[0].GetProperty("damageDistribution")
-            .GetProperty("source").GetProperty("generation").GetInt64());
+        var source = opponent.GetProperty("stack")[0].GetProperty("damageDistribution").GetProperty("source");
+        Assert.Equal("HIDDEN", source.GetProperty("objectId").GetString());
+        Assert.Equal(-1, source.GetProperty("generation").GetInt64());
         if (!forgeCurrentGeneration) return;
 
         var corrupt = run.State with { StackItems = [item with { DamageDistribution = context with

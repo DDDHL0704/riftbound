@@ -11,7 +11,7 @@ internal static class BattleLimitedPrivacyAssertions
     internal static void Check(JsonNode snapshot, MatchState state, string viewerId)
     {
         // 不按技能分类。先按权威区域独立断言所有行，再检查下方的历史战斗记录。
-        void Source(JsonObject row, string id, string controller, string effect, string? cardNo, bool historical = false)
+        void Source(JsonObject row, string id, string controller, string effect, string? cardNo)
         {
             var standby = state.CardObjects.GetValueOrDefault(id)?.IsFaceDown == true
                 && state.ObjectLocations.GetValueOrDefault(id)?.Zone == "BATTLEFIELD"
@@ -20,7 +20,7 @@ internal static class BattleLimitedPrivacyAssertions
                 && !CoreRuleEngine.IsPubliclyRevealedHandCard(state, id);
             var deck = state.PlayerZones.Values.Any(z => z.MainDeck.Contains(id) || z.RuneDeck.Contains(id))
                 && !CoreRuleEngine.IsPubliclyRevealedDeckCard(state, id) && !CoreRuleEngine.CanViewObservedDeckCard(state, id, viewerId);
-            var hidden = !historical && (standby || hand || deck);
+            var hidden = standby || hand || deck;
             Assert.Equal(hidden ? "HIDDEN" : id, row["sourceObjectId"]!.GetValue<string>());
             Assert.Equal(hidden ? "HIDDEN" : "VISIBLE", row["sourceVisibility"]!.GetValue<string>());
             Assert.Equal(controller, row["controllerId"]!.GetValue<string>());
@@ -37,8 +37,7 @@ internal static class BattleLimitedPrivacyAssertions
         foreach (var row in rows.OfType<JsonObject>()) {
             var stackId = row["stackItemId"]?.GetValue<string>();
             var item = Assert.Single(state.StackItems, i => i.StackItemId == stackId);
-            Source(row, item.SourceObjectId, item.ControllerId, item.EffectKind, item.CardNo,
-                CoreRuleEngine.HasHistoricalPublicDamageSource(state, item));
+            Source(row, item.SourceObjectId, item.ControllerId, item.EffectKind, item.CardNo);
             if (item.FieldContext is not { Kind: "BATTLE_DOUBLE_SELF_ATTACK" or "BATTLE_DOUBLE_SELF_DEFEND" } context
                 || !state.CardObjects.TryGetValue(item.SourceObjectId, out var current)
                 || current.ObjectGeneration <= context.SourceGeneration) continue;

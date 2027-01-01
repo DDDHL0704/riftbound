@@ -6,6 +6,7 @@ internal sealed partial class RuleAudit
 {
     private readonly HashSet<string> seenCards = [], equipmentPlayed = [], usedSites = [], hasty = [], discarded = [];
     private readonly List<(string Player,string Id)> confirmed = [];
+    private readonly HashSet<string> gainedExperience = [], paidFourForSpell = [];
     private readonly Dictionary<string,int> conquests = [];
     private readonly HashSet<string> playedHere = [], lostUnit = [];
     private readonly HashSet<(string Id,long Generation,string Ability)> used = [];
@@ -22,6 +23,8 @@ internal sealed partial class RuleAudit
         used.Clear();
         hasty.Clear();
         discarded.Clear();
+        gainedExperience.Clear();
+        paidFourForSpell.Clear();
     }
 
     private int Queued(string id, string effect) => events.Count(e => e.Kind == "TRIGGER_QUEUED"
@@ -98,8 +101,15 @@ internal sealed partial class RuleAudit
                     }
                     confirmed.Add((p,id));
                     break;
-                case "COST_PAID" when Choices(e).Any(c => c.StartsWith("HASTE_READY")):
-                    hasty.Add(id);
+                case "EXPERIENCE_GAINED" when Number(e,"amount") > 0:
+                    gainedExperience.Add(p);
+                    break;
+                case "COST_PAID":
+                    if (Choices(e).Any(c => c.StartsWith("HASTE_READY"))) hasty.Add(id);
+                    // 看本回合单次实际支付，法术后来被无效化也不撤销付款。
+                    if (Text(e,"paymentWindow") == "PLAY_CARD" && Number(e,"totalManaCost") >= 4
+                        && cards.GetValueOrDefault(Text(e,"cardNo") ?? "")?.CardCategoryName == "法术")
+                        paidFourForSpell.Add(p);
                     break;
                 case "ABILITY_ACTIVATED" when Text(e,"abilityId") is { } ability && before.CardObjects.TryGetValue(id,out var active):
                     if (active.AttachedRuleText == null && Regex.IsMatch(Printed(active),"每回合仅[可限能]使用一次"))

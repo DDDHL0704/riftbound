@@ -1750,7 +1750,7 @@ public sealed partial record ResolutionResult(
         if (CoreRuleEngine.IsParsedUnitHeldContext(trigger.HeldContext)) return CoreRuleEngine.UnitHeldLabel(trigger.HeldContext!);
         if (trigger.UnitBattleWinDraw is { ExperienceCount: > 0 } experience) return $"赢得战斗：获得 {experience.ExperienceCount} 经验；双方响应后结算。";
         if (trigger.UnitBattleWinDraw is { GoldCount: > 0 } gold) return $"赢得战斗：打出 {gold.GoldCount} 个休眠的金币装备指示物；双方响应后结算。";
-        if (trigger.HandDiscardObserver is not null || trigger.UnitBattleWinDraw is not null || trigger.LegendBattleWinDraw is not null) return "赢得战斗：抽一张牌；双方响应后结算。";
+        if (trigger.UnitBattleWinDraw is not null || trigger.LegendBattleWinDraw is not null) return "赢得战斗：抽一张牌；双方响应后结算。";
         if (trigger.KhazixBattleWin is not null) return "赢得战斗：获得1经验；双方响应后结算。";
         if (trigger.DrawHandThreshold is not null) return "抽牌且满足手牌阈值：弃置手牌、摧毁来源并令选定对手得分；双方响应后结算。";
         if (trigger.DravenBattleDeathScore is not null) return "战斗中被摧毁：选择一名对手获得1分；双方响应后结算。";
@@ -1815,7 +1815,7 @@ public sealed partial record ResolutionResult(
         if (CoreRuleEngine.IsParsedUnitHeldContext(trigger.HeldContext)) return CoreRuleEngine.UnitHeldLabel(trigger.HeldContext!);
         if (trigger.UnitBattleWinDraw is { ExperienceCount: > 0 } experience) return $"赢得战斗：获得 {experience.ExperienceCount} 经验；双方响应后结算。";
         if (trigger.UnitBattleWinDraw is { GoldCount: > 0 } gold) return $"赢得战斗：打出 {gold.GoldCount} 个休眠的金币装备指示物；双方响应后结算。";
-        if (trigger.HandDiscardObserver is not null || trigger.UnitBattleWinDraw is not null || trigger.LegendBattleWinDraw is not null) return "赢得战斗：抽一张牌；双方响应后结算。";
+        if (trigger.UnitBattleWinDraw is not null || trigger.LegendBattleWinDraw is not null) return "赢得战斗：抽一张牌；双方响应后结算。";
         if (trigger.KhazixBattleWin is not null) return "赢得战斗：获得1经验；双方响应后结算。";
         if (trigger.DrawHandThreshold is not null) return "抽牌且满足手牌阈值：弃置手牌、摧毁来源并令选定对手得分；双方响应后结算。";
         if (trigger.DravenBattleDeathScore is not null) return "战斗中被摧毁：选择一名对手获得1分；双方响应后结算。";
@@ -1867,9 +1867,7 @@ public sealed partial record ResolutionResult(
         => new(VisiblePublicSkillSourceObjectIdForViewer(state, objectId, viewer));
 
     internal static SkillSourceView SkillSourceForViewer(MatchState state, StackItemState item, string viewer)
-        // 已校验的伤害分配记录指向旧代的公开伤害来源，不指向换区后的对象。
-        => CoreRuleEngine.HasHistoricalPublicDamageSource(state, item)
-            ? new(item.SourceObjectId) : SkillSourceForViewer(state, item.SourceObjectId, viewer);
+        => SkillSourceForViewer(state, item.SourceObjectId, viewer);
 
     internal static bool HasOpenBattleDamageAssignmentWindow(MatchState state)
         => HasPendingBattleDamageAssignment(state)
@@ -1926,6 +1924,23 @@ public sealed partial record ResolutionResult(
     private static RuleTextInstanceBinding? PublicOrigin(MatchState state, RuleTextInstanceBinding? origin, string viewer)
         => origin is { Unit: { } unit, Equipment: { } gear }
             ? origin with { Unit = PublicBinding(state, unit, viewer), Equipment = PublicBinding(state, gear, viewer) } : origin;
+
+    // 旧代绑定仍用于结算。回手后再公开它的编号或代次，就能跟踪手牌。
+    internal static DamageDistributionContext? PublicDamageDistribution(MatchState state, DamageDistributionContext? context, string viewer)
+        => context is null ? null : context with {
+            Source = PublicBinding(state, context.Source, viewer),
+            Origin = PublicOrigin(state, context.Origin, viewer),
+            InitialBonuses = context.InitialBonuses.Select(bonus => bonus with {
+                Source = PublicBinding(state, bonus.Source, viewer), Origin = PublicOrigin(state, bonus.Origin, viewer) }).ToArray(),
+            Assignments = context.Assignments?.Select(assignment => assignment with {
+                SourceObjectId = VisiblePublicSkillSourceObjectIdForViewer(state, assignment.SourceObjectId, viewer),
+                TargetObjectId = VisiblePublicSkillSourceObjectIdForViewer(state, assignment.TargetObjectId, viewer) }).ToArray()
+        };
+
+    internal static LocationDamageContext? PublicLocationDamage(MatchState state, LocationDamageContext? context, string viewer)
+        => context?.TargetLocations is not { } locations ? context : context with {
+            TargetLocations = locations.Where(pair => VisiblePublicSkillSourceObjectIdForViewer(state, pair.Key, viewer) != "HIDDEN")
+                .ToDictionary(StringComparer.Ordinal) };
 
     internal static BeginningRecycleContext? PublicBeginningRecycle(MatchState state, BeginningRecycleContext? context, string id, string viewer)
         => context is null ? null : context with {
@@ -2099,11 +2114,11 @@ public sealed partial record ResolutionResult(
         if (item.SourceUnitTokens is not null) view["abilityLabel"] = "打出单位指示物";
         if (CoreRuleEngine.LegendUnitTokenLabel(item.EffectKind) is { } legendLabel) view["abilityLabel"] = legendLabel;
         if (item.DamageDistribution is not null) {
-            view["damageDistribution"] = item.DamageDistribution;
+            view["damageDistribution"] = PublicDamageDistribution(state, item.DamageDistribution, viewerPlayerId);
             view["abilityLabel"] = "进攻分摊伤害";
         }
         if (item.LocationDamage is not null) {
-            view["locationDamage"] = item.LocationDamage;
+            view["locationDamage"] = PublicLocationDamage(state, item.LocationDamage, viewerPlayerId);
             view["abilityLabel"] = "每个位置至多一名敌方单位受到伤害";
         }
         if (item.AttachmentObserver is { } attachment) {
@@ -2366,6 +2381,11 @@ public sealed partial record ResolutionResult(
         return view;
     }
 
+    // 查看不等于展示。只在本次选择中给查看者当前已看到的编号。
+    internal static string ChoiceSourceForViewer(MatchState state, PendingCardChoiceState choice, string viewer)
+        => choice.PlayerId == viewer && choice.DeckContext is not null && choice.ContextObjectIds.Contains(choice.SourceObjectId)
+            ? choice.SourceObjectId : VisiblePublicSkillSourceObjectIdForViewer(state, choice.SourceObjectId, viewer);
+
     private static Dictionary<string, object?>? BuildPendingCardChoiceSnapshotView(
         MatchState state,
         string viewerPlayerId)
@@ -2385,7 +2405,7 @@ public sealed partial record ResolutionResult(
             ["requiredCount"] = choice.RequiredCount,
             ["maxCount"] = choice.MaxCount,
             ["reason"] = choice.Reason,
-            ["sourceObjectId"] = VisiblePublicSkillSourceObjectIdForViewer(state, choice.SourceObjectId, viewerPlayerId),
+            ["sourceObjectId"] = ChoiceSourceForViewer(state, choice, viewerPlayerId),
             ["effectKind"] = choice.EffectKind,
             ["choiceState"] = ownChoice ? "PENDING_CHOICE" : "WAITING_FOR_CHOICE",
             ["legalCount"] = choice.LegalObjectIds.Count,
@@ -4837,7 +4857,7 @@ internal static partial class ActionPromptBuilder
             ["requiredCount"] = choice.RequiredCount,
             ["maxCount"] = choice.MaxCount,
             ["reason"] = choice.Reason,
-            ["sourceObjectId"] = ResolutionResult.VisiblePublicSkillSourceObjectIdForViewer(state, choice.SourceObjectId, playerId),
+            ["sourceObjectId"] = ResolutionResult.ChoiceSourceForViewer(state, choice, playerId),
             ["effectKind"] = choice.EffectKind,
             ["legalCount"] = choice.LegalObjectIds.Count,
             ["contextCount"] = choice.ContextObjectIds.Count,

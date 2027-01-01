@@ -6,7 +6,7 @@ namespace Riftbound.ConformanceTests;
 
 public sealed partial class PromptCommandAuditTests
 {
-    private static IEnumerable<string[]> Groups(string[] ids, int min, int max)
+    private static IEnumerable<T[]> Groups<T>(T[] ids, int min, int max)
     {
         if (min == 0) yield return [];
         for (var n = Math.Max(1, min); n <= Math.Min(max, ids.Length); n++)
@@ -130,12 +130,19 @@ public sealed partial class PromptCommandAuditTests
                 case CommandTypes.AssignEffectDamage:
                     var m = JsonSerializer.SerializeToElement(a.Metadata, JsonSerializerOptions.Web);
                     var req = m.GetProperty("requiredAssignments")[0];
-                    var question = state.PendingCardChoice!;
-                    foreach (var targets in Groups(question.LegalObjectIds.ToArray(), question.RequiredCount, question.MaxCount))
-                    foreach (var first in targets)
+                    var count = Number(m, "minimumAssignedTargets");
+                    var damage = Number(req, "damage");
+                    var source = req.GetProperty("sourceObjectId").GetString()!;
+                    // 355.14.e–h: divide the total into positive amounts. With five
+                    // damage on three targets, 2+2+1 is just as legal as 3+1+1.
+                    var gaps = Enumerable.Range(1, damage - 1).ToArray();
+                    foreach (var targets in Groups(Ids(Value(req, "legalTargetObjectIds")), count, count))
+                    foreach (var cuts in Groups(gaps, count - 1, count - 1))
+                    {
+                        int[] ends = [0, ..cuts.Order(), damage];
                         yield return new AssignEffectDamageCommand(m.GetProperty("stackItemId").GetString()!,
-                            targets.Select(id => new CombatDamageAssignmentDto(req.GetProperty("sourceObjectId").GetString()!,
-                                id, id == first ? Number(req, "damage") - targets.Length + 1 : 1)).ToArray());
+                            targets.Select((id, i) => new CombatDamageAssignmentDto(source, id, ends[i+1] - ends[i])).ToArray());
+                    }
                     break;
             }
         }
@@ -250,11 +257,15 @@ public sealed partial class PromptCommandAuditTests
                     yield return new HideCardCommand(id, no, field, [cost]);
             foreach (var cmd in ProbePlays(s, player, id, no, targets, friends, destinations))
             {
-                if (s.CardObjects[id].IsFaceDown)
+                if (handCard.IsFaceDown && cmd.OptionalCosts is not { Count: > 0 })
                 {
-                    foreach (var d in new[] { "STACK", "BATTLEFIELD:" + s.ObjectLocations[id].BattlefieldObjectId })
-                        yield return new RevealCardCommand(id, no, cmd.TargetObjectIds, cmd.Mode,
-                            ["STANDBY_REVEAL_0", ..cmd.OptionalCosts ?? []], d);
+                    // The shortcut uses a named reaction mode. The full play
+                    // below also covers costs and other destinations (811.1.d).
+                    var permanent = CardBehaviorRegistry.ForCardNo(no)
+                        .Any(b => b.PlaysSourceToBaseAsUnit || b.PlaysSourceToBaseAsEquipment);
+                    var d = permanent ? "BATTLEFIELD:" + s.ObjectLocations[id].BattlefieldObjectId : "STACK";
+                    yield return new RevealCardCommand(id, no, cmd.TargetObjectIds,
+                        cmd.Mode == "" ? "STANDBY_REACTION" : cmd.Mode, ["STANDBY_REVEAL_0"], d);
                 }
                 yield return cmd;
             }

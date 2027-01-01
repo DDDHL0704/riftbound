@@ -12,9 +12,9 @@ internal sealed partial class RuleAudit
     private static (int Mana,int Power)? Price(string text, string keyword) =>
         Symbols(text,keyword) is { } p ? (p.Mana,p.Symbols.Count) : null;
 
-    private void Costs()
+    private void Costs(GameCommand command)
     {
-        PaymentLedger(declaration);
+        PaymentLedger(command);
         foreach (var e in events.Where(e => e.Kind == "COST_PAID"))
         {
             Sample("payment/" + Text(e,"paymentWindow"));
@@ -64,7 +64,10 @@ internal sealed partial class RuleAudit
             Sample("playsPaid");
             // Permanents confirm immediately and need not leave a stack item.
             var priced = counts.GetValueOrDefault("payPrintedColors") + counts.GetValueOrDefault("payFree");
-            PlayCost(e, id, item, face, options, mana, power);
+            // CN 356.1.a. An alternative replaces the printed base, not the optional extras.
+            var alternative = command is PlayCardCommand play && play.SourceObjectId == id
+                && play.OptionalCosts?.Contains("SPELL_MANA_ALTERNATIVE_COST:4:1:blue") == true;
+            PlayCost(e, id, item, face, options, mana, power, alternative);
             if (priced == counts.GetValueOrDefault("payPrintedColors") + counts.GetValueOrDefault("payFree"))
                 Sample("unpriced/" + face.CardNo);
         }
@@ -108,7 +111,7 @@ internal sealed partial class RuleAudit
         return sum;
     }
 
-    private void PlayCost(GameEvent e, string sourceId, StackItemState? item, OfficialCard face, string[] choices, int mana, int power)
+    private void PlayCost(GameEvent e, string sourceId, StackItemState? item, OfficialCard face, string[] choices, int mana, int power, bool alternative)
     {
         if (Text(e,"playerId") is not { } player) return;
         var submitted = declaration as PlayCardCommand;
@@ -153,7 +156,7 @@ internal sealed partial class RuleAudit
 
         var fields = Fields(before).Select(id => before.CardObjects[id]).ToArray();
         int Owned(string line) => fields.Count(f => f.ControllerId == player && Printed(f).Contains(line));
-        var price = Components(face,choices,reveal,flow,Owned("友方{{回响}}的费用减少"));
+        var price = Components(face,choices,reveal,flow,alternative,Owned("友方{{回响}}的费用减少"));
         if (price == null) return;
         var increase = unit ? before.UntilEndOfTurnEffects.Count(t => t.StartsWith("BATTLEFIELD_HELD_NON_TOKEN_UNIT_COST_INCREASE:" + player)) : 0;
         int discount = face.CardCategoryName == "装备" && !equipmentPlayed.Contains(player) ? Owned("每回合打出的第一件友方") : 0;
@@ -175,6 +178,9 @@ internal sealed partial class RuleAudit
         var own = board.Where(c => c.ControllerId == player && c.AttachedToObjectId == null).ToArray();
         var friends = own.Where(Unit).ToArray();
         var text = face.CardEffect;
+        if (alternative)
+            Check("spellAlternative", paidFourForSpell.Contains(player)
+                && text.Contains("消耗了不低于{{4}}的费用来打出一个法术，则你可以选择支付{{蓝色}}来将我打出"), no);
         var xp = before.PlayerExperience.GetValueOrDefault(player);
         var floorOne = 0;
         var morePower = 0;
@@ -237,7 +243,7 @@ internal sealed partial class RuleAudit
             targetDiscount += tier;
         }
         if (text.Contains("改为此牌的费用减少") && text.Contains("{{等级11>}}")) discount += xp >= 11 ? 4 : xp >= 6 ? 2 : 0;
-        if (text.Contains("你所控制单位中的最高战力值") || text.Contains("你每控制一名{{强力}}单位"))
+        if (text.Contains("你所控制单位中的最高战力值") || text.Contains("你每控制一名{{强力}}单位，我的费用便减少{{2}}"))
         {
             if (friends.Any(c => !calculated.ContainsKey(c.ObjectId))) return;
             var values = friends.Select(c => calculated[c.ObjectId]);

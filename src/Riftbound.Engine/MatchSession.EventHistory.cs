@@ -125,20 +125,29 @@ public sealed partial class MatchSession
         {
             if (!eventHistory.TryGetValue(message.PlayerId, out var history))
                 eventHistory.Add(message.PlayerId, history = []);
-            // CN 108.7.c, 425.1.a.3: retain the revealed faces, never reusable hand identities from the live question.
-            history.Add(message.Payload is IReadOnlyList<GameEvent> batch && batch.Any(e => e.Kind == "HAND_REVEALED")
-                ? message with { Payload = batch.Select(ForHistory).ToArray() } : message);
+            history.Add(ForHistory(message));
         }
     }
 
-    private static GameEvent ForHistory(GameEvent item)
+    // CN 108.7.c, 425.1.a.3: the live reveal ends before a later reconnect. Retain faces only.
+    internal static WsServerMessage ForHistory(WsServerMessage message)
     {
-        if (item.Kind != "HAND_REVEALED") return item;
+        static bool TemporaryReveal(GameEvent item) => item.Kind is "HAND_REVEALED" or "CARDS_REVEALED";
+        return message.Payload is IReadOnlyList<GameEvent> batch && batch.Any(TemporaryReveal)
+            ? message with { Payload = batch.Select(item => TemporaryReveal(item) ? RevealedFaces(item) : item).ToArray() }
+            : message;
+    }
+
+    private static GameEvent RevealedFaces(GameEvent item)
+    {
         var shown = GameEventObjectRefProjector.PublicReveals(item);
         var refs = item.ObjectRefs ?? [];
         var faces = refs.Where(r => r.Role == "展示").Select(r => new { cardNo = r.CardNo }).ToArray();
+        var payload = new Dictionary<string, object?>(item.Payload) { ["cards"] = faces };
+        payload.Remove("cardIds");
+        payload.Remove("revealedObjectIds");
         return item with {
-            Payload = new Dictionary<string, object?>(item.Payload) { ["cards"] = faces },
+            Payload = payload,
             ObjectRefs = refs.Where(r => !shown.Contains(r.ObjectId)).ToArray() };
     }
 

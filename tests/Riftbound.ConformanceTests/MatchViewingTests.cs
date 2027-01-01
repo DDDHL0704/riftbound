@@ -186,6 +186,15 @@ public sealed class MatchViewingTests
         }
         Assert.Equal(JsonSerializer.Serialize(View(continuous!).Events, Json), JsonSerializer.Serialize(after.Frame.Value.Events, Json));
         AssertSeatViews(result.State, result.Events);
+        foreach (var seat in initial.Seats.Keys)
+        {
+            var liveEvents = GameEventObjectRefProjector.ProjectEvents(result.Events, result.State, seat);
+            foreach (var id in new[] { first, second })
+            {
+                var recycled = Assert.Single(liveEvents, e => e.Kind == "RUNE_RECYCLED" && Equals(e.Payload["sourceObjectId"], id));
+                Assert.Equal(initial.CardObjects[id].CardNo, recycled.Payload["cardNo"]);
+            }
+        }
         foreach (var viewer in new string?[] { null, "P1", "P2" })
         {
             var events = View(result, viewer).Events;
