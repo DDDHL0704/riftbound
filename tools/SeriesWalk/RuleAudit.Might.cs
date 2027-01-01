@@ -138,6 +138,7 @@ internal sealed partial class RuleAudit
         var others = friends.Where(c => c != u && Here(c)).ToArray();
         var gear = board.Where(c => c.AttachedToObjectId == u.ObjectId).ToArray();
         var equipment = board.Count(c => Ally(c) && c.Tags.Contains("CARD_TYPE:EQUIPMENT"));
+        var mechanical = face.Tag.Contains("机械");
         var attack = Symbol(text,"强攻") + Granted(u,"强攻");
         var guard = Symbol(text,"坚守") + Granted(u,"坚守");
         if (text.Contains("如果你本回合内已经弃置过手牌") && discarded.Contains(p)) attack++;
@@ -155,6 +156,8 @@ internal sealed partial class RuleAudit
         foreach (var item in gear)
         {
             if (!Lower.Value.TryGetValue(item.CardNo ?? "", out var box) || box.CardNo == "SFD·042/221") return null;
+            // CN 136.2.c: the lower box can also grant the trait checked by an aura.
+            mechanical |= box.LowerText.Contains("我拥有“机械”属性");
             attack += Symbol(box.LowerText,"强攻");
             guard += Symbol(box.LowerText,"坚守");
             bonus += box.BaseMightBonus * (text.Contains("武装提供双倍基础战力加成") ? 2 : 1);
@@ -206,7 +209,7 @@ internal sealed partial class RuleAudit
             if (line.Contains("你的{{已强化}}单位获得") && source.EmpowermentCount > 0 && u.EmpowermentCount > 0) aura += 2;
             if (line.Contains("{{等级6>}} 你的单位获得") && xp >= 6) aura++;
             if (line.Contains("如果你只有一名友方单位防守") && u.IsDefending && others.Length == 0) aura += 2;
-            if (face.Tag.Contains("机械") && line.Contains("你的“机械”属性单位获得"))
+            if (mechanical && line.Contains("你的“机械”属性单位获得"))
             {
                 if (line.Contains("{{强攻}}")) attack++;
                 else if (line.Contains("{{坚守}}")) guard++;
