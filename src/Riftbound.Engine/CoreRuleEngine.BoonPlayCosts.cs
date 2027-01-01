@@ -132,6 +132,7 @@ public sealed partial class CoreRuleEngine
         if (payments.Any(payment => !cards.TryGetValue(payment.Source.ObjectId, out var card)
             || card.ObjectGeneration != payment.Source.Generation || !CanPayWithBoons(current, player, card, payment.Count))) return false;
         using var instruction = new MightInstructionScope(state, zones, cards, events);
+        RuleChoices.Value!.PayingPlayAdditionalCost = true;
         foreach (var payment in payments)
             for (var i = 0; i < payment.Count; i++) {
                 var before = cards[payment.Source.ObjectId]; var after = BoonRules.Consume(before);
@@ -141,6 +142,7 @@ public sealed partial class CoreRuleEngine
                     ["count"] = 1, ["remainingBoonCount"] = BoonRules.Count(after), ["previousPower"] = before.Power,
                     ["power"] = after.Power, ["paymentWindow"] = "PLAY_CARD" }), zones, cards));
             }
+        RuleChoices.Value.PayingPlayAdditionalCost = false;
         return true;
     }
 }

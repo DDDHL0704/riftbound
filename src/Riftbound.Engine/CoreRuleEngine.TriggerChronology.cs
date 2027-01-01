@@ -132,7 +132,8 @@ public sealed partial class CoreRuleEngine
             if (t.BeforeDeckSlotId is not null || t.InstructionOrder is not null) return result;
             if (!frame.PlayTriggerPhases.TryGetValue(t.TriggerId, out var phase))
             {
-                if (ObservesPlay(state, t, play, true)) continue;
+                // 430.2：付款中已独立结算的资源技能按自己的回答步入队，不影响外层打出的分组。
+                if (t.EnqueuedAtTick < play.Tick || ObservesPlay(state, t, play, true)) continue;
                 return result;
             }
 

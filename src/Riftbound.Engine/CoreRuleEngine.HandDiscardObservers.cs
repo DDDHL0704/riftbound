@@ -16,7 +16,8 @@ public sealed partial class CoreRuleEngine
 {
     internal const string HandDiscardObserverEffect = "CAPTURED_HAND_DISCARD_OBSERVER";
     private const string CapturedHandDiscardEvent = "INTERNAL_HAND_DISCARD_OBSERVERS";
-    private sealed record CapturedHandDiscardBatch(string Id, IReadOnlyList<HandDiscardObserverContext> Observers);
+    private sealed record CapturedHandDiscardBatch(string Id, IReadOnlyList<HandDiscardObserverContext> Observers,
+        PermanentPlayPhase? Phase);
 
     internal static bool ValidHandDiscardObserverFrame(HandDiscardObserverContext c, string effect,
         string source, string controller, string? cardNo = null)
@@ -73,6 +74,7 @@ public sealed partial class CoreRuleEngine
                 var trigger = new TriggerQueueItemState(StackObjectRules.TriggerId("discard", c.CapturedTick, new { batchId = batch.Id, c.InstanceId }), c.ControllerId,
                     c.Source.ObjectId, HandDiscardObserverEffect, c.TriggeredByEventKind)
                     { HandDiscardObserver = c, SourceCardNo = c.CardNo };
+                RuleChoices.Value!.RecordPlayPhase(trigger.TriggerId, batch.Phase);
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
         }

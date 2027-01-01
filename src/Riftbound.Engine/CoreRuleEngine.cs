@@ -3173,6 +3173,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         string? winnerPlayerId = null;
         var rngCursor = state.RngCursor;
         // Each reduction exhausts its own units together; separate costs are not one batch.
+        RuleChoices.Value!.PayingPlayAdditionalCost = true;
         foreach (var group in plan.ReductionExhaustedGroups)
             CaptureExhaustionBatch(state, playerZones, cardObjects, intent.PlayerId, group);
         foreach (var optionalCostTargetObjectId in plan.ExhaustedOptionalCostTargetObjectIds)
@@ -3223,8 +3224,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             events.Add(exhaustedEvent);
         }
 
-        // 替换也在这个范围内执行，费用看真正被摧毁的对象。
-        RuleChoices.Value!.PayingPlayDestruction = true;
         // The card being paid for is already on the chain when its cost asks a question.
         using (var costReplacements = PrepareDestructionReplacements(state with { PlayerExperience = playerExperience, RunePools = runePools }, playerZones, cardObjects, runePools,
             plan.DestroyedAdditionalCostTargetObjectIds, shownState: nextState))
@@ -3249,8 +3248,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }
             }
         }
-
-        RuleChoices.Value.PayingPlayDestruction = false;
 
         // A replacement pays the additional cost, but leaves no destroyed unit
         // whose costs can authorize a graveyard play. Keep that result on the chain,
@@ -3277,6 +3274,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 "ADDITIONAL_COST"));
         }
 
+        RuleChoices.Value.PayingPlayAdditionalCost = false;
         var discardState = behavior.PlaysSourceToBaseAsUnit ? WithoutNextUnitGrants(state, intent.PlayerId) : state;
         var discardedOptionalCostObjectIds = ResolveHandDiscards(discardState with { ObjectLocations = objectLocations },
             playerZones, cardObjects, runePools, intent.PlayerId, plan.DiscardedOptionalCostTargetObjectIds, events).Discarded;
@@ -3294,6 +3292,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["destinationZone"] = "GRAVEYARD"
                 }));
         }
+        // 弃置可能改为打出另一张牌。只有实际弃掉的牌和看到这次弃置的技能属于额外费用。
+        RuleChoices.Value.PayingPlayAdditionalCost = true;
         ResolveHandCardsDiscardedReadyPowerTriggers(
             playerZones,
             cardObjects,
@@ -3302,6 +3302,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             command.SourceObjectId,
             discardedOptionalCostObjectIds,
             events);
+        RuleChoices.Value.PayingPlayAdditionalCost = false;
         untilEndOfTurnEffects = MarkPlayerDiscardedHandCardsThisTurn(
             untilEndOfTurnEffects,
             intent.PlayerId,
@@ -9025,7 +9026,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         }
         if (observers.Count > 0)
             events.Add(new(CapturedHandDiscardEvent, "捕获弃牌时的技能来源", new Dictionary<string, object?> {
-                ["batch"] = new CapturedHandDiscardBatch($"discard-{frame.StartTick}-{frame.DiscardSequence++}", observers) }));
+                ["batch"] = new CapturedHandDiscardBatch($"discard-{frame.StartTick}-{frame.DiscardSequence++}", observers, frame.ObservationPhase) }));
     }
 
     private static ResolutionResult ResolveTapRune(
