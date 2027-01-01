@@ -124,6 +124,34 @@ public sealed partial class VenBorrowedDependentAbilityFaqTests
     }
 
     [Fact]
+    public async Task BorrowedReturnPlayKeepsThePublicSkillNameAfterReturningItsOnlySource()
+    {
+        var initial = BorrowedBombPosition("RAD·115/167");
+        foreach (var id in initial.PlayerZones["P1"].Hand)
+            initial = RadUnitEffectTestFixture.Place(initial, id, "P1", "GRAVEYARD");
+        initial = initial with { RunePools = new Dictionary<string, RunePool>(initial.RunePools) {
+            ["P1"] = new(20, 0, new Dictionary<string, int> { [RuneTrait.Purple] = 1 }) } };
+        var game = new Driver(initial);
+        Assert.Empty(game.State.PlayerZones["P1"].Hand);
+        await game.Act("P1", new ActivateAbilityCommand("HOST", TemplateId(initial, "免费打出战力更低"), ["HOST"]));
+        var result = await PrivateObjectIdAuditTests.Resolve(game);
+        Assert.Equal("HOST", Assert.Single(game.State.PlayerZones["P1"].Hand));
+        foreach (var viewer in new string?[] { "P1", "P2", null })
+        {
+            var live = GameEventObjectRefProjector.ProjectEvents(result.Events, game.State, viewer);
+            var frame = ResolutionResult.BuildViewingFrame(game.State, result.Events, 1, result.ServerTick, selfPlayerId: viewer);
+            foreach (var batch in new[] { live, frame.Events })
+            {
+                var line = Assert.Single(batch, e => e.Kind == "STACK_ITEM_RESOLVED");
+                Assert.Equal("黑默丁格 - 博学家的技能结算", line.Description);
+                Assert.Equal("OGN·111/298", line.Payload["cardNo"]);
+                if (viewer != "P1") Assert.DoesNotContain("HOST", System.Text.Json.JsonSerializer.Serialize(line));
+            }
+        }
+        await game.Replay();
+    }
+
+    [Fact]
     public async Task BorrowedReturnPlayCanReplayItsReturnedBorrowerWithAFreshGeneration()
     {
         var initial = BorrowedBombPosition("RAD·115/167");

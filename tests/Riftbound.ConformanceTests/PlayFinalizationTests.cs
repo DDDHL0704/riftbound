@@ -36,10 +36,10 @@ public sealed class PlayFinalizationTests
         Assert.Empty(game.State.TriggerQueue);
     }
 
-    // Complete accepted event streams, including payloads and order, on main 928d76883.
+    // Full event streams on main 97d42978c. Only STACK_ITEM_COUNTERED gained the public spell cardNo (#1783).
     [Theory]
     [InlineData(false, "529a4687c26ba0ecbbcb6bbe7b75f4b8b94dd3eb9051c50f012ddf784c927aea")]
-    [InlineData(true, "4810543cc8050acc133f6799a92698ad30ca3fe688759e48ed538e3ca72130e1")]
+    [InlineData(true, "e7ab85a6bbf7e0eaaf0142ce49624ed7ffe9ff11cc0ccda850729da952016e5c")]
     public async Task UnmarkedDianaKeepsHerOriginalEventStream(bool counter, string expected)
     {
         var game = new Driver(Position());

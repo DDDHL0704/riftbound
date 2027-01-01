@@ -31,7 +31,11 @@ internal sealed partial class RuleAudit
             if (personal.Any(e => e.Kind == "RUNES_CALLED") && !Has("RUNE_RECYCLED"))
             {
                 var n = personal.Where(e => e.Kind == "RUNES_CALLED").Sum(e => Number(e,"count"));
-                Check("runes", n == z.Base.Intersect(old.RuneDeck).Count());
+                // 417.5.a、431.1：先回收再召出时，同一枚符文可以在这一步重新回到基地。
+                var recycled = personal.Where(e => e.Kind == "CARDS_RECYCLED"
+                        && Text(e,"sourceZone") is "FIELD" or "BASE" && Text(e,"destinationZone") == "RUNE_DECK")
+                    .SelectMany(e => (IEnumerable<string>)e.Payload["cardIds"]!);
+                Check("runes", n == z.Base.Intersect(old.RuneDeck.Concat(recycled)).Count());
             }
             if (!Has("RUNE_POOL_CLEARED") && before.RunePools.TryGetValue(player, out var start)
                 && after.RunePools.TryGetValue(player, out var finish))
@@ -250,7 +254,12 @@ internal sealed partial class RuleAudit
         Check("lethalOrder", targets.Count(c => Given(c) > 0 && Given(c) < Need(c)) <= 1
             && (!targets.Any(c => Given(c) > Need(c)) || targets.All(c => Given(c) >= Need(c))));
         if (targets.Any(c => Given(c) > Need(c))) Sample("overflow");
-        bool Front(CardObjectState c) => HasRank(c,"壁垒");
+        var ignoreFront = Field(before, targets[0]) is { } field && Board(before).Any(c =>
+            c.ControllerId == actor && Field(before,c) == field && Printed(c).Contains("你在此处的战斗伤害分配无视{{壁垒}}"));
+        // 467.2.c.6–7：莉莉娅等在场来源授予的壁垒和印刷壁垒同序。
+        bool Front(CardObjectState c) => !ignoreFront && (HasRank(c,"壁垒") || c.TokenFactoryCardNo is not null
+            && Board(before).Any(source => source.ControllerId == c.ControllerId
+                && Printed(source).Contains("你的指示物单位获得{{壁垒}}")));
         bool Rear(CardObjectState c) => HasRank(c,"后排");
         foreach (var c in targets)
         {

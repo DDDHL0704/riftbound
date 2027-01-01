@@ -6,6 +6,7 @@ internal sealed partial class RuleAudit
 {
     private readonly HashSet<string> seenCards = [], equipmentPlayed = [], usedSites = [], hasty = [], discarded = [];
     private readonly List<(string Player,string Id)> confirmed = [];
+    private readonly HashSet<string> gainedExperience = [], paidFourForSpell = [];
     private readonly Dictionary<string,int> conquests = [];
     private readonly HashSet<string> playedHere = [], lostUnit = [];
     private readonly HashSet<(string Id,long Generation,string Ability)> used = [];
@@ -22,6 +23,8 @@ internal sealed partial class RuleAudit
         used.Clear();
         hasty.Clear();
         discarded.Clear();
+        gainedExperience.Clear();
+        paidFourForSpell.Clear();
     }
 
     private int Queued(string id, string effect) => events.Count(e => e.Kind == "TRIGGER_QUEUED"
@@ -32,6 +35,27 @@ internal sealed partial class RuleAudit
     private static bool HasTemporaryStats(CardObjectState unit) =>
         unit.UntilEndOfTurnPowerModifiers.Count != 0 || Stunned(unit) || Grants(unit).Any()
         || unit.UntilEndOfTurnEffects.Any(t => t.StartsWith("BASE_MIGHT_THIS_TURN:"));
+
+    // CN 817.1.c / 817.2. Include the entering card's own aura, but not
+    // providers entering later in the same instruction.
+    private int PredictCount(CardObjectState card, GameEvent entry)
+    {
+        var count = Symbol(Printed(card), "预知");
+        if (!Unit(card)) return count;
+        var later = events.SkipWhile(e => e != entry).Skip(1)
+            .Where(e => e.Kind is "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD")
+            .Select(e => Text(e, "sourceObjectId")).ToHashSet();
+        var mechanical = cards.GetValueOrDefault(card.CardNo ?? "")?.Tag.Contains("机械") == true;
+        foreach (var source in Board(after))
+        {
+            var host = source.AttachedRuleText?.Unit.ObjectId ?? source.ObjectId;
+            if (later.Contains(host) || after.CardObjects[host].ControllerId != card.ControllerId) continue;
+            var line = source.AttachedRuleText is { } copy ? cards[copy.CardNo].CardEffect ?? "" : Printed(source);
+            if (host != card.ObjectId && line.Contains("其他友方单位获得{{预知}}")) count++;
+            if (mechanical && line.Contains("你的“机械”属性单位获得{{预知}}")) count++;
+        }
+        return count;
+    }
 
     private void Keywords()
     {
@@ -90,16 +114,24 @@ internal sealed partial class RuleAudit
                             else if (receipt != null && after.StackItems.FirstOrDefault(t => t.StackItemId == Text(receipt,"playId")) is { } item)
                                 Check("inspire", item.PlayedAfterAnotherCardThisTurn == another, no);
                         }
-                        if (face.CardCategoryName == "装备") equipmentPlayed.Add(p);
-                        if (face.CardCategoryName is "装备" or "单位" or "英雄单位" && p == before.TurnPlayerId
-                            && Text(e,"destination") is { } dest && dest.StartsWith("BATTLEFIELD:")) usedSites.Add(dest[12..]);
-                        if (face.CardCategoryName is "装备" or "单位" or "英雄单位" && Text(e,"destination")?.StartsWith("BATTLEFIELD:") == true)
+                        if (IsGear(face)) equipmentPlayed.Add(p);
+                        if ((IsGear(face) || IsUnit(face)) && Text(e,"destination") is { } dest && dest.StartsWith("BATTLEFIELD:"))
+                        {
+                            if (p == before.TurnPlayerId) usedSites.Add(dest[12..]);
                             playedHere.Add(p);
+                        }
                     }
                     confirmed.Add((p,id));
                     break;
-                case "COST_PAID" when Choices(e).Any(c => c.StartsWith("HASTE_READY")):
-                    hasty.Add(id);
+                case "EXPERIENCE_GAINED" when Number(e,"amount") > 0:
+                    gainedExperience.Add(p);
+                    break;
+                case "COST_PAID":
+                    if (Choices(e).Any(c => c.StartsWith("HASTE_READY"))) hasty.Add(id);
+                    // 看本回合单次实际支付，法术后来被无效化也不撤销付款。
+                    if (Text(e,"paymentWindow") == "PLAY_CARD" && Number(e,"totalManaCost") >= 4
+                        && cards.TryGetValue(Text(e,"cardNo") ?? "", out var spell) && IsSpell(spell))
+                        paidFourForSpell.Add(p);
                     break;
                 case "ABILITY_ACTIVATED" when Text(e,"abilityId") is { } ability && before.CardObjects.TryGetValue(id,out var active):
                     if (active.AttachedRuleText == null && Regex.IsMatch(Printed(active),"每回合仅[可限能]使用一次"))
@@ -115,10 +147,10 @@ internal sealed partial class RuleAudit
                     break;
                 case "EQUIPMENT_PLAYED_TO_BASE" or "EQUIPMENT_PLAYED_TO_BATTLEFIELD" or "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD":
                     if (!after.CardObjects.TryGetValue(id,out var card)) break;
-                    var predict = Symbol(Printed(card),"预知");
-                    if (predict > 0)
-                        Check("predict", events.Count(t => t.Kind == "TRIGGER_QUEUED" && Text(t,"sourceObjectId") == id
-                            && Text(t,"effectKind") == "INSIGHT_TRIGGER" && Text(t,"triggeredByEventKind") == e.Kind) == predict,card.CardNo!);
+                    var predict = PredictCount(card, e);
+                    var actual = events.Count(t => t.Kind == "TRIGGER_QUEUED" && Text(t,"sourceObjectId") == id
+                        && Text(t,"effectKind") == "INSIGHT_TRIGGER" && Text(t,"triggeredByEventKind") == e.Kind);
+                    if (predict > 0 || actual > 0) Check("predict", actual == predict, $"{card.CardNo} {actual}/{predict}");
                     if (hasty.Remove(id)) Check("hasteReady", e.Payload.GetValueOrDefault("isExhausted") is not true,card.CardNo!);
                     if (Symbol(Printed(card),"部署") > 0)
                         Check("deploy", e.Kind == "EQUIPMENT_PLAYED_TO_BATTLEFIELD" && Field(after,card) != null,card.CardNo!);
@@ -178,7 +210,9 @@ internal sealed partial class RuleAudit
         foreach (var gear in board.Where(c => c.AttachedToObjectId == dead.ObjectId))
             if (Lower.Value.TryGetValue(gear.CardNo ?? "",out var box)) lines += Symbol(box.LowerText,"绝念");
         if (lines == 0 && !conditional) return;
-        var expected = lines * (1 + board.Count(c => c.ControllerId == dead.ControllerId && Printed(c).Contains("你的所有{{绝念}}效果")));
+        var expected = lines * (1 + board.Count(c => c.ControllerId == dead.ControllerId &&
+            (Printed(c).Contains("你的所有{{绝念}}效果") ||
+             Field(before,dead) is { } place && Field(before,c) == place && Printed(c).Contains("此处所有友方的{{绝念}}效果额外触发一次"))));
         if (conditional) Sample("conditionalLastBreath");
         if (expected > 1) Sample("multipleLastBreath");
         var actual = events.Count(t => t.Kind == "TRIGGER_QUEUED" && Text(t,"sourceObjectId") == dead.ObjectId

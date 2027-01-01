@@ -385,6 +385,31 @@
       }
     },
     {
+      "playerId": "P1",
+      "clientIntentId": "normal91-30",
+      "commandType": "PASS_PRIORITY",
+      "rawCommand": {
+        "cmdType": "PASS_PRIORITY"
+      }
+    },
+    {
+      "playerId": "P2",
+      "clientIntentId": "normal91-31",
+      "commandType": "PASS_PRIORITY",
+      "rawCommand": {
+        "cmdType": "PASS_PRIORITY"
+      }
+    }
+  ],
+  "expectedWeaver": "P1-MAIN-UNL-064-219-05",
+  "expectedEnvoy": "P2-MAIN-UNL-092-219-11",
+  "expectedSpellIds": [
+    "P1-MAIN-OGN-115-298-34",
+    "P1-MAIN-OGN-115-298-36"
+  ],
+  "scope": "Ordinary blank opening with two legal 40-card decks. After the off-turn player orders and confirms both skills, pass priority on the later Weaver first. Resolve the original four remaining passes after its private choice. No native seed or state injection.",
+  "afterWeaverChoice": [
+    {
       "playerId": "P2",
       "clientIntentId": "normal91-26",
       "commandType": "PASS_PRIORITY",
@@ -415,29 +440,6 @@
       "rawCommand": {
         "cmdType": "PASS_PRIORITY"
       }
-    },
-    {
-      "playerId": "P1",
-      "clientIntentId": "normal91-30",
-      "commandType": "PASS_PRIORITY",
-      "rawCommand": {
-        "cmdType": "PASS_PRIORITY"
-      }
-    },
-    {
-      "playerId": "P2",
-      "clientIntentId": "normal91-31",
-      "commandType": "PASS_PRIORITY",
-      "rawCommand": {
-        "cmdType": "PASS_PRIORITY"
-      }
     }
-  ],
-  "expectedWeaver": "P1-MAIN-UNL-064-219-05",
-  "expectedEnvoy": "P2-MAIN-UNL-092-219-11",
-  "expectedSpellIds": [
-    "P1-MAIN-OGN-115-298-34",
-    "P1-MAIN-OGN-115-298-36"
-  ],
-  "scope": "New replay recipe from genuine ordinary blank opening and two legal40-card decks. Original fixed91 missing-Weaver history is preserved separately. This recipe is freshly executed under current inputs, and must pause for the missing private Weaver choice after its original32 commands. No native seed or state injection."
+  ]
 }

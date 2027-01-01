@@ -174,7 +174,7 @@ public sealed class JayceReadyOtherObjectTests
         Assert.Contains("HOST", game.State.PlayerZones["P1"].Hand);
         Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(game.State)["P2"].Stack));
         var count = game.Events().Length; await game.Top(); Assert.False(game.State.CardObjects["GEAR"].IsExhausted);
-        Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(game.Events().Skip(count))); await game.Replay();
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(count), "HOST"); await game.Replay();
     }
 
     [Theory]

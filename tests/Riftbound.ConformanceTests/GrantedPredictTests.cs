@@ -186,8 +186,11 @@ public sealed class GrantedPredictTests
     {
         var initial = AddAura(MaskedAttendantTests.Position(), "A", Seer);
         var played = await Act(initial, "P1", new PlayCardCommand("MASK", MaskedAttendantTests.Card, []));
-        // First resolve Masked Attendant's own granted instance, then its play ability.
-        var first = await Top(played.State);
+        // 383.3.d: choose to resolve the granted Predict before the play ability creates the tokens.
+        var predict = Assert.Single(played.State.TriggerQueue, t => t.InsightContext?.Kind == "GRANTED_PREDICT");
+        var create = Assert.Single(played.State.TriggerQueue, t => t.PermanentPlayStackItemId is not null);
+        var chosen = await Act(played.State, "P1", new OrderTriggersCommand(OrderedTriggerIds: [predict.TriggerId, create.TriggerId]));
+        var first = await Top(chosen.State);
         var kept = await Act(first.State, "P1", new ChooseCardsCommand(first.State.PendingCardChoice!.ChoiceId, "INSIGHT", []));
         var created = await Top(kept.State);
         Assert.Equal(3, created.State.TriggerQueue.Count);

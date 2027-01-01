@@ -8,6 +8,14 @@ spec.loader.exec_module(walk)
 
 
 class SeriesWalkTests(unittest.TestCase):
+    def test_preferred_card_file_keeps_print_ids_and_order(self):
+        for mode in ('rules single', 'rules sealed', 'rules draft'):
+            self.assertEqual(['OGN·013/298', 'VEN·052', 'UNL-001/219'], walk.preferred_cards(
+                mode, 'OGN·013/298、VEN·052, UNL-001/219\nVEN·052'))
+        self.assertEqual([], walk.preferred_cards('pairs', ''))
+        with self.assertRaises(ValueError):
+            walk.preferred_cards('rules series', 'VEN·052')
+
     def test_first_walk_allows_five_shards_even_if_it_is_already_listed(self):
         walk.check_capacity(5, 10, [], [])
         walk.check_capacity(5, 10, [10], [])
@@ -70,6 +78,16 @@ class SeriesWalkTests(unittest.TestCase):
         self.assertIn('1 88 alice/MOVE_UNIT mirror field', pairs)
         self.assertEqual(['8 game 1 step 6 error'], walk.summarize('battlefields', range(8, 10),
                          ['PASS 9 series 2 88 10 18', 'FAIL 8 game 1 step 6 error']))
+
+    def test_resume_requires_a_final_result_for_every_seed(self):
+        self.assertEqual(['7 中断 InvalidOperationException', '8–8 缺少结果'],
+                         walk.summarize('resume', range(6, 9), [
+                             'HIT 6 1/5/READY t7 payment',
+                             'DONE {"seed":6,"failures":{},"examples":[]}',
+                             'STOP {"seed":7,"failures":{},"examples":[]} InvalidOperationException',
+                             'DIFF 8 13 -> 1/17/PASS t19 views']))
+        self.assertIn('blocked', walk.summarize('resume', range(3, 4), [
+            'DONE {"seed":3,"failures":{"blocked":1},"examples":["1/12"]}'])[0])
 
     def test_missing_duplicate_and_unexpected_seed_cannot_pass(self):
         messages = walk.summarize('battlefields', range(1, 5), ['PASS 1', 'PASS 1', 'PASS 4', 'PASS 5'])

@@ -3,6 +3,8 @@
 #   bash tools/RoomLifecycle/run.sh 20261231
 #   bash tools/RoomLifecycle/run.sh 20261231 preflight  # release checks, 10 minute runtime limit
 #   bash tools/RoomLifecycle/run.sh 20261231 deadlines  # adds real 10 and 2 minute waits
+#   bash tools/RoomLifecycle/run.sh 20261231 retries single 1  # one room first
+#   bash tools/RoomLifecycle/run.sh 20261231 retries  # three rooms per format
 # Reuse the seed for the same client choices. Server shuffles and tournament draws stay random.
 # Only this run's owner can reach the temporary Unix socket.
 set -euo pipefail

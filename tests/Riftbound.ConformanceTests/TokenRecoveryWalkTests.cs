@@ -122,7 +122,10 @@ public sealed class TokenRecoveryWalkTests
             new MoveUnitCommand((string)row["sourceObjectId"]!, (string)row["origin"]!, place.Id,
                 (IReadOnlyList<string>)row["requiredOptionalCosts"]!)).ToArray();
 
-    internal static GameCommand Finish(MatchState state, ActionPromptDto prompt, MoveUnitCommand[] moves, Random random)
+    internal static GameCommand Finish(MatchState state, ActionPromptDto prompt, MoveUnitCommand[] moves, Random random) =>
+        TryFinish(state, prompt, moves, random) ?? throw new InvalidOperationException("No finishing command");
+
+    internal static GameCommand? TryFinish(MatchState state, ActionPromptDto prompt, MoveUnitCommand[] moves, Random random)
     {
         var actions = prompt.EnabledActions();
         if (actions.Contains(CommandTypes.PassPriority)) return new PassPriorityCommand();
@@ -137,10 +140,13 @@ public sealed class TokenRecoveryWalkTests
         var forward = moves.Where(m => m.Destination != "BASE").ToArray();
         if (forward.Length != 0) return Pick(random, forward);
         if (actions.Contains(CommandTypes.EndTurn)) return new EndTurnCommand();
-        return Choose(state, prompt, random);
+        return TryChoose(state, prompt, random);
     }
 
-    internal static GameCommand Choose(MatchState state, ActionPromptDto prompt, Random random)
+    internal static GameCommand Choose(MatchState state, ActionPromptDto prompt, Random random) =>
+        TryChoose(state, prompt, random) ?? throw new InvalidOperationException("No candidate command");
+
+    private static GameCommand? TryChoose(MatchState state, ActionPromptDto prompt, Random random)
     {
         var actions = (prompt.Candidates ?? []).Where(c => c.Enabled).ToArray();
         var commands = new List<GameCommand>();
@@ -220,6 +226,6 @@ public sealed class TokenRecoveryWalkTests
         // Let copies resolve before spending every removal in the first response window.
         if (commands.Any(c => c is PassPriorityCommand) && random.Next(2) == 0) return new PassPriorityCommand();
         if (commands.Count == 0 && actions.Any(a => a.Action == "END_TURN")) return new EndTurnCommand();
-        return Pick(random, commands);
+        return commands.Count > 0 ? Pick(random, commands) : null;
     }
 }

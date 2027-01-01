@@ -429,9 +429,9 @@ if (openingRandomnessOnly)
     return;
 }
 await partition.RunAsync("created-token-ready", () => CreatedTokenReadySqlAcceptance.RunAsync(dataSource, Path.Combine(output, "created-token-ready")));
+var room = RoomIdentifiers.Canonicalize("postgres-core-" + Guid.NewGuid().ToString("N"));
 await partition.RunAsync("core-opening", async () =>
 {
-    var room = RoomIdentifiers.Canonicalize("postgres-core-" + Guid.NewGuid().ToString("N"));
     var seats = new Dictionary<string, string> { ["P1"] = "P1", ["P2"] = "P2" };
     var initial = MatchReplayInitialStateBuilder.FromSeats(room, seats);
     var engine = new CoreRuleEngine(); var journal = new PostgresMatchJournal(dataSource);
@@ -445,7 +445,7 @@ await partition.RunAsync("core-opening", async () =>
     await players.SavePlayerSessionAsync(room, "P1", "P1", ReconnectTokenHasher.Hash("audit-p1"), default);
     await players.SavePlayerSessionAsync(room, "P2", "P2", ReconnectTokenHasher.Hash("audit-p2"), default);
 
-    try {
+    {
         foreach (var (actor, id) in new[] { ("P1", "jhin-lowcurve"), ("P2", "rumble-lowcurve") }) {
             var deck = decks.Single(d => d.Id == id).Decklist;
             var command = new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo, deck.MainDeck, deck.RuneDeck, deck.Battlefields);
@@ -504,10 +504,6 @@ await partition.RunAsync("core-opening", async () =>
             scope = "Actual core official opening, cold registry recovery, raw rejection, persisted surrender and SQL tamper detection; not full-score victory, all cards, visible clients or database failover." };
         await File.WriteAllTextAsync(Path.Combine(output, "result.json"), JsonSerializer.Serialize(receipt, json));
         Console.WriteLine("POSTGRES_CORE_ACCEPTANCE_PASS: " + submitted + " real commands, " + checkpoints.Count + " recovery/replay checkpoints, SQL tamper rejected");
-    } finally {
-        await using var connection = await dataSource.OpenConnectionAsync();
-        await using var cleanup = new NpgsqlCommand("delete from matches where match_id=@room", connection); cleanup.Parameters.AddWithValue("room", room);
-        await cleanup.ExecuteNonQueryAsync();
     }
 
     JsonElement Raw(GameCommand command) => JsonSerializer.SerializeToElement(command, command.GetType(), json);
@@ -541,6 +537,11 @@ await partition.RunAsync("core-opening", async () =>
         checkpoints.Add(new { label, tick = current.Tick, commands = frame.Commands.Count, events = frame.Events.Count, stateHash = MatchStateHasher.Hash(current), replayMatched = true });
     }
     static void Check(bool valid, string? reason) { if (!valid) throw new InvalidOperationException(reason ?? "PostgreSQL acceptance invariant failed."); }
+}, cleanup: async () =>
+{
+    await using var cleanup = dataSource.CreateCommand("delete from matches where match_id=@room");
+    cleanup.Parameters.AddWithValue("room", room);
+    await cleanup.ExecuteNonQueryAsync();
 });
 
 await partition.RunAsync("battle-history", () => BattleHistorySqlAcceptance.RunAsync(dataSource, Path.Combine(output, "battle-history")));
@@ -628,4 +629,9 @@ await partition.RunAsync("stored-views", () => StoredViewsSqlAcceptance.RunAsync
 await partition.RunAsync("social-friends-messages", () => SocialStoreSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "social-friends-messages")));
 await partition.RunAsync("tournament-store", () => TournamentStoreSqlAcceptance.RunAsync(dataSource, Path.Combine(output, "tournament-store")));
 
-await partition.CompleteAsync(output);
+var failed = await partition.CompleteAsync(output);
+if (failed.Length != 0)
+{
+    Console.Error.WriteLine($"SQL_PARTITION_FAILED ({failed.Length}/{partition.Expected().Length}): {string.Join(", ", failed)}");
+    Environment.ExitCode = 1;
+}

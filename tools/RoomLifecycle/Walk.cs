@@ -20,7 +20,7 @@ sealed partial class Walk(TestApi api, NpgsqlDataSource db, int seed, Cancellati
     private int tables;
     private void Log(string action) => Console.WriteLine($"{++step:D4} {action}");
 
-    public async Task Run(bool deadlines)
+    public async Task Run(bool deadlines, string? retryMode, int rounds)
     {
         var choices = await api.Http.GetFromJsonAsync<JsonElement[]>("/decks/preconstructed", ct);
         deck = choices!.Single(item => item.GetProperty("id").GetString() == "lillia-lowcurve")
@@ -33,6 +33,11 @@ sealed partial class Walk(TestApi api, NpgsqlDataSource db, int seed, Cancellati
                 OfficialDeckFormat.ChinaStandard20260724).Count == 0).CardNo;
         var a = await Register("north");
         var b = await Register("south");
+        if (retryMode != null)
+        {
+            await RetryRooms([a, b], retryMode, rounds);
+            return;
+        }
         observer = await Register("observer");
         Check((await a.Call<FriendReceiptDto>("RequestFriend", observer.Name)).Accepted
             && (await observer.Call<FriendReceiptDto>("RespondFriend", a.Name, true)).Accepted, "friendship");
