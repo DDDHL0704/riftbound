@@ -56,7 +56,7 @@ internal static class DravenBattleDeathSqlAcceptance
             if (forge)
             {
                 await Save("original-final-frame.json.gz", (await store.LoadAsync(room, default))!);
-                await SaveRows("original-final-seven-tables.json.gz"); await CorruptAndRefuse();
+                await Save("original-final-seven-tables.json.gz", await ReadRows()); await CorruptAndRefuse();
             }
             else
             {
@@ -101,7 +101,7 @@ internal static class DravenBattleDeathSqlAcceptance
                 if (mixed)
                 {
                     await Save("original-before-order-check-frame.json.gz", (await store.LoadAsync(room, default))!);
-                    await SaveRows("original-before-order-check-seven-tables.json.gz");
+                    await Save("original-before-order-check-seven-tables.json.gz", await ReadRows());
                     var deathScoreIndex = Array.IndexOf(events, scores[0]);
                     var resultIndex = Array.IndexOf(events, events.Single(e => e.Kind == "BATTLE_RESULT_DETERMINED"));
                     var drawIndex = Array.IndexOf(events, events.Single(e => e.Kind == "CARD_DRAWN"));
@@ -110,7 +110,8 @@ internal static class DravenBattleDeathSqlAcceptance
                     Check(deathScoreIndex < resultIndex && resultIndex < drawIndex && drawIndex < conquestIndex && conquestIndex < closeIndex,
                         "CN468.2 completes death skills before the result; result skills complete before control, conquest and battle close.");
                 }
-                await Save("original-final-frame.json.gz", (await store.LoadAsync(room, default))!); await SaveRows("original-final-seven-tables.json.gz");
+                await Save("original-final-frame.json.gz", (await store.LoadAsync(room, default))!);
+                await Save("original-final-seven-tables.json.gz", await ReadRows());
             }
             Check(cold == journal.Entries.Count, "Every accepted prefix independently replayed and cold restored.");
             await File.WriteAllTextAsync(Path.Combine(folder, "receipt.json"), JsonSerializer.Serialize(new {
@@ -157,7 +158,16 @@ internal static class DravenBattleDeathSqlAcceptance
             async Task CorruptAndRefuse()
             {
                 var item = state.StackItems.Single(); var context = item.DravenBattleDeathScore!;
-                if (branch == "forge-generation") context = context with { Source = context.Source with { Generation = context.Source.Generation + 1 } };
+                if (branch == "forge-generation")
+                {
+                    context = context with { Source = context.Source with { Generation = context.Source.Generation + 1 } };
+                    var stale = state with { StackItems = [item with { DravenBattleDeathScore = context }] };
+                    Check(MatchRecoveryValidator.ValidateComponentStateAndViews(stale).Contains("invalid stacked Draven battle-death skill"),
+                        "Changing only the incarnation must invalidate the original stack ID.");
+                    // Bind the new incarnation to the ordered trigger, without changing the accepted trigger birth.
+                    var occurrence = new { context.DeathId, context.Source, context.Origin };
+                    item = item with { StackItemId = $"ordered-draven-death-score-{context.DeathTick}-{MatchStateHasher.HashValue(occurrence)}" };
+                }
                 else if (branch == "forge-printing") { context = context with { CardNo = "SFD·148a/221" }; item = item with { CardNo = context.CardNo }; }
                 else context = context with { Role = "DEFENDER" };
                 var forged = state with { StackItems = [item with { DravenBattleDeathScore = context }] };
@@ -177,14 +187,21 @@ internal static class DravenBattleDeathSqlAcceptance
                         Check(await command.ExecuteNonQueryAsync() == 1, "Only this new room's one latest view is deliberately corrupted.");
                     }
                 }
-                var corrupt = (await store.LoadAsync(room, default))!; await Save("actual-corrupt-frame.json.gz", corrupt); await SaveRows("actual-corrupt-seven-tables.json.gz");
+                var corrupt = (await store.LoadAsync(room, default))!;
+                var rows = await ReadRows();
+                await Save("actual-corrupt-frame.json.gz", corrupt); await Save("actual-corrupt-seven-tables.json.gz", rows);
+                Console.WriteLine($"draven-battle-death {branch} ValidationErrors=[{string.Join("; ", corrupt.ValidationErrors)}]");
                 Check(corrupt.IsConsistent, "Coordinated projected views must pass structural checks before original-history rejection: " + string.Join("; ", corrupt.ValidationErrors));
                 var errors = await MatchActionLogReplayer.ValidateRecoveryFrameAsync(corrupt, new CoreRuleEngine(), default);
-                Check(errors.Count > 0, "Original trigger birth or result event must reject coordinated history forgery.");
+                Check(errors.Contains("Draven battle-death skill differs from its original trigger birth"),
+                    "The accepted trigger birth must reject the coordinated change: " + string.Join("; ", errors));
                 var refused = false;
-                try { await new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal, store, players).GetOrCreateAsync(room, default); }
+                var registry = new InMemoryMatchSessionRegistry(new CoreRuleEngine(), journal, store, players);
+                try { await registry.GetOrCreateAsync(room, default); }
                 catch (MatchSessionException e) when (e.Code == ErrorCodes.RecoveryInconsistent) { refused = true; }
-                Check(refused, "A new registry must refuse this actual corrupted SQL room.");
+                Check(refused && await registry.FindAsync(room, default) is null
+                    && MatchStateHasher.HashValue(rows) == MatchStateHasher.HashValue(await ReadRows()),
+                    "Rejection must neither cache the corrupted room nor change any of its seven tables.");
                 await File.WriteAllTextAsync(Path.Combine(folder, "actual-refusal-errors.json"), JsonSerializer.Serialize(errors, Json));
             }
             async Task Save(string name, object value)
@@ -192,7 +209,7 @@ internal static class DravenBattleDeathSqlAcceptance
                 await using var file = new FileStream(Path.Combine(folder, name), FileMode.CreateNew);
                 await using var zip = new GZipStream(file, CompressionLevel.SmallestSize); await JsonSerializer.SerializeAsync(zip, value, value.GetType(), Json);
             }
-            async Task SaveRows(string name)
+            async Task<Dictionary<string, JsonElement>> ReadRows()
             {
                 var rows = new Dictionary<string, JsonElement>(); await using var connection = await source.OpenConnectionAsync();
                 foreach (var table in Tables)
@@ -200,7 +217,7 @@ internal static class DravenBattleDeathSqlAcceptance
                     await using var command = new NpgsqlCommand($"select coalesce(json_agg(t order by row_to_json(t)::text),'[]'::json)::text from (select * from {table} where match_id=@room)t", connection);
                     command.Parameters.AddWithValue("room", room); using var document = JsonDocument.Parse((string)(await command.ExecuteScalarAsync())!); rows[table] = document.RootElement.Clone();
                 }
-                await Save(name, rows);
+                return rows;
             }
         }
     }
