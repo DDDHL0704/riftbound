@@ -31,10 +31,8 @@ public sealed class PlayCostObservationTests
         await game.ColdCheckpoint();
     }
 
-    [Fact]
-    public async Task PayingWithLuxBeforeDecliningRecallKeepsTheVanguardsDeathBeforeEntry()
+    private static async Task<Driver> DeclineRecallAfterUsingLux(MatchState state)
     {
-        var state = Put(Create(), "COST", "SFD·021/221", "P1", "BASE");
         state = Put(state, "RIVEN", "RAD·114/167", "P1", "BASE");
         state = CommonTriggerTimingTests.Change(state, "RIVEN", c => c with { Damage = 3, DamageMarkedByPlayerIds = ["P2"] });
         state = Put(state, "LUX", P4ActivatedAbilityCatalog.LuxCardNo, "P2", "BATTLEFIELD", "OTHER");
@@ -53,6 +51,13 @@ public sealed class PlayCostObservationTests
         await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [lux.Id]));
         await game.ColdCheckpoint();
         await game.Act("P1", new PayCostCommand(game.State.PendingRuleChoice!.Request.Id, "RULE_REPLACEMENT", ["DECLINE"]));
+        return game;
+    }
+
+    [Fact]
+    public async Task PayingWithLuxBeforeDecliningRecallKeepsTheVanguardsDeathBeforeEntry()
+    {
+        var game = await DeclineRecallAfterUsingLux(Put(Create(), "COST", "SFD·021/221", "P1", "BASE"));
         var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["RIVEN"]));
         await game.ColdCheckpoint();
@@ -63,6 +68,60 @@ public sealed class PlayCostObservationTests
         await game.Top();
         Assert.Equal(2, game.Events().Count(e => e.Event.Kind == "UNIT_TOKEN_CREATED"));
         await game.Top();
+        await game.ColdCheckpoint();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EarlierLuxPaymentDoesNotPreventOrderingTheCaptainAndSwimmer(bool swimmerFirst)
+    {
+        var state = Put(Create(), "COST", "OGN·219/298", "P1", "BASE");
+        var game = await DeclineRecallAfterUsingLux(Put(state, "CAPTAIN", "VEN·121", "P1", "BASE"));
+        await game.ColdCheckpoint();
+        string Trigger(string source) => Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == source).TriggerId;
+        var swimmer = Trigger("SWIMMER");
+        var captain = Trigger("CAPTAIN");
+        await UnitPlayOrderTests.OrderPair(game, "P1", swimmerFirst ? swimmer : captain, swimmerFirst ? captain : swimmer);
+        var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["RIVEN"]));
+        Assert.Equal(swimmerFirst ? new[] { "RIVEN", "CAPTAIN", "SWIMMER" } : ["RIVEN", "SWIMMER", "CAPTAIN"],
+            game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.Top();
+        Assert.Equal(swimmerFirst, game.State.PlayerZones["P1"].Graveyard.Contains("RIVEN"));
+        await game.Top();
+        Assert.Contains("RIVEN", game.State.PlayerZones["P1"].Graveyard);
+        await game.Top();
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task RecyclingForWeaponRecallDuringTheSwimmersCostMakesGoldAfterDamage()
+    {
+        var state = Put(Create(), "SIVIR", "SFD·203/221", "P1", "LEGEND");
+        state = Put(state, "RED", "OGN·007/298", "P1", "BASE");
+        state = Put(state, "WEAPON", "OGN·023/298", "P1", "BASE");
+        state = Put(state, "DISCARD", "OGN·048/298", "P1", "HAND");
+        var game = new Driver(Put(state, "SWIMMER", "RAD·014/167", "P1", "HAND"));
+        await game.Act("P1", new ActivateAbilityCommand("WEAPON", P4ActivatedAbilityCatalog.MysteriousWeaponRecallAbilityId,
+            ["ALLY"], ["DISCARD_HAND_CARD:DISCARD"]));
+        await game.Top();
+        await game.Act("P1", new PlayCardCommand("SWIMMER", "RAD·014/167", [], OptionalCosts: ["DESTROY_FRIENDLY_PERMANENT:ALLY"]));
+        var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+        var recall = Assert.Single(request.Options, o => o.Id.EndsWith(":RUNE:RED", StringComparison.Ordinal));
+        await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", [recall.Id]));
+        await game.ColdCheckpoint();
+        Assert.Contains("RED", game.State.PlayerZones["P1"].RuneDeck);
+        var cost = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(cost.ChoiceId, cost.ChoiceWindow, ["SIVIR"]));
+        var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["ENEMY"]));
+        Assert.Equal(["SIVIR", "SWIMMER"], game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.Top();
+        Assert.Equal(2, game.State.CardObjects["ENEMY"].Damage);
+        Assert.DoesNotContain(game.Events(), e => e.Event.Kind == "EQUIPMENT_TOKEN_CREATED");
+        await game.Top();
+        Assert.Single(game.Events(), e => e.Event.Kind == "EQUIPMENT_TOKEN_CREATED");
         await game.ColdCheckpoint();
     }
 

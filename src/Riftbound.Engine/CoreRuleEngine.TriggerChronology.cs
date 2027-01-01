@@ -119,7 +119,8 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult OrderPermanentPlayMoments(MatchState before, ResolutionResult result)
     {
         var state = result.State;
-        if (RuleChoices.Value is not { CommandType: CommandTypes.PlayCard } frame
+        // 法术弃牌也可能改为打出常驻牌，法术的费用不能归到那张牌的进场。
+        if (RuleChoices.Value is not { CommandType: CommandTypes.PlayCard, ConfirmingPermanent: true } frame
             || state.CardPlays.Resolved.Where(p => p.Tick == state.Tick).ToArray() is not [var play]
             || (play.Types & 3) == 0 || before.CardPlays.Resolved.Any(p => p.PlayId == play.PlayId)) return result;
 

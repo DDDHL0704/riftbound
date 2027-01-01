@@ -496,7 +496,7 @@ public sealed class UnitPlayOrderTests
         return metadata.GetProperty("orderedTriggerIds").Deserialize<string[]>()!;
     }
 
-    private static async Task OrderPair(Driver game, string player, string first, string second)
+    internal static async Task OrderPair(Driver game, string player, string first, string second)
     {
         var order = PromptOrder(game, player, first, second);
         var i = Array.IndexOf(order, first);

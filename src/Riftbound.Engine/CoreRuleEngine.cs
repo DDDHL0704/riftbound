@@ -9632,7 +9632,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["paymentId"] = paymentId,
                     ["runeDeckCountAfter"] = playerZones[playerId].RuneDeck.Count
                 }), playerZones, cardObjects,
-                playPhase: paymentWindow == CommandTypes.PlayCard ? PermanentPlayPhase.RunePayment : null));
+                playPhase: paymentWindow == CommandTypes.PlayCard
+                    ? PermanentPlayPhase.RunePayment : RuleChoices.Value?.ObservationPhase));
             events.Add(new GameEvent(
                 "POWER_GAINED",
                 $"{playerId} 通过支付资源动作获得 1 点{RuneTraitLabel(runeTrait)}符能",
