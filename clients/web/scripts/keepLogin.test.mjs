@@ -13,7 +13,7 @@ const store = () => {
 globalThis.localStorage = store();
 globalThis.sessionStorage = store();
 globalThis.location = { search: "" };
-globalThis.document = { querySelector: () => null };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, querySelector: () => null };
 // SignalR writes every failed try to the console.
 console.error = console.warn = () => undefined;
 const { module } = await runnerImport("./src/net/client.ts", { configFile: false });

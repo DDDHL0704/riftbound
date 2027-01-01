@@ -320,9 +320,16 @@ const RETRY_MS = 3000;
 
 /**
  * How long a page that was in waits before its first try. A server told to stop closes the connections before it closes
- * its port: a page back within that moment holds on to it, and it is another half a minute until it is gone.
+ * its port: a page back within that moment holds on to it, and it is another half a minute until it is gone. A line that
+ * went while nobody saw the page, or a while ago, is rather a phone's doing: there it tries once at once before that.
  */
 const FIRST_RETRY_MS = 1000;
+
+/** The server sends a heartbeat after 15 seconds without another word: a line lost after a longer silence was dead before that. */
+const SILENCE_MS = 17_000;
+
+/** How long the server has to answer a page that is seen again: enough for a phone whose network wakes up with it. */
+const ANSWER_MS = 2000;
 
 /**
  * How long a page the server put out leaves this device's login alone. It may be a password changed in another tab: that
@@ -559,6 +566,9 @@ export class GameClient {
   private password = "";
   /** The way back in this page is on by itself, until it is in, turned down, or the player signs in by hand. */
   private returning: object | null = null;
+  /** When the server was last heard, heartbeats included. */
+  private heard = 0;
+  private waking: ReturnType<typeof setTimeout> | undefined;
   state: ClientState;
 
   /** `ns` namespaces the stored seat and keys; the player's own client uses the default "". */
@@ -859,6 +869,27 @@ export class GameClient {
     await connection?.stop().catch(() => undefined);
   }
 
+  private silent = () => Date.now() - this.heard >= SILENCE_MS;
+
+  /**
+   * The page is seen again. Its line may have died meanwhile without the browser noticing: SignalR gives it thirty
+   * seconds, and a page asleep does not count them. So the server is asked something, and a line on which nothing at all
+   * comes back is given up, as SignalR does then. Silence alone proves nothing: long polling brings no heartbeats.
+   */
+  private wake = () => {
+    clearTimeout(this.waking);
+    const connection = this.connection;
+    if (document.hidden || connection?.state !== signalR.HubConnectionState.Connected) return;
+    const asked = Date.now();
+    void connection.invoke("AmIAdmin").catch(() => undefined);
+    this.waking = setTimeout(() => {
+      if (connection.state !== signalR.HubConnectionState.Connected || this.heard >= asked) return;
+      // Dead for sure: the first try to be back need not wait.
+      this.heard = 0;
+      connection["serverTimeout"]();
+    }, ANSWER_MS);
+  };
+
   /**
    * Connects with the binary MessagePack hub protocol (#689: smaller frames, same field names and command shapes);
    * a server that does not offer it gets the JSON protocol instead. A `quiet` one leaves the sign-in page as it is until
@@ -878,18 +909,28 @@ export class GameClient {
     // How the connection was lost last, and the tries it took to have it back: the server logs both (#1715).
     let lost = { reason: null as string | null, at: 0, hidden: false, offline: false };
     let tries = 0;
+    let atOnce = false;
+    const protocol: signalR.IHubProtocol = binary ? new MessagePackHubProtocol() : new signalR.JsonHubProtocol();
+    const parse = protocol.parseMessages.bind(protocol);
+    protocol.parseMessages = (input, logger) => {
+      this.heard = Date.now();
+      return parse(input, logger);
+    };
     const builder = new signalR.HubConnectionBuilder()
       .withUrl(`${server.replace(/\/$/, "")}/hubs/game`)
       // For as long as it takes: a server being updated can stay away longer than any set number of tries.
       .withAutomaticReconnect({
         nextRetryDelayInMilliseconds: ({ previousRetryCount }) => {
           tries = previousRetryCount + 1;
-          return previousRetryCount ? RETRY_MS : FIRST_RETRY_MS;
+          if (!previousRetryCount && (atOnce = document.hidden || this.silent())) return 0;
+          return previousRetryCount > Number(atOnce) ? RETRY_MS : FIRST_RETRY_MS;
         },
       })
+      .withHubProtocol(protocol)
       .configureLogging(signalR.LogLevel.Warning);
-    const connection = (binary ? builder.withHubProtocol(new MessagePackHubProtocol()) : builder).build();
+    const connection = builder.build();
     this.connection = connection;
+    document.addEventListener("visibilitychange", this.wake);
 
     connection.on("Joined", (m: ServerMessage<PlayerSession>) => this.sitDown(m));
     connection.on("SpectatorFrame", (m: WatchMessage<ReplayFrame>) => this.takeWatch(m));
@@ -1030,6 +1071,7 @@ export class GameClient {
       this.set({ connectionNote: "连接中断，正在重连…", restoring: this.state.phase === "room" && !this.matchOver() });
     });
     connection.onreconnected(async () => {
+      this.heard = Date.now();
       const drop = lost;
       const took = tries;
       // A restarted server counts revisions from zero again; the count is sent anew once the seat is back.
@@ -1068,6 +1110,7 @@ export class GameClient {
 
     try {
       await connection.start();
+      this.heard = Date.now();
     } catch {
       if (this.connection !== connection) return "away";
       if (binary) return this.open(server, handle, key, method, { quiet, binary: false });
@@ -2207,6 +2250,7 @@ export class GameClient {
 
   /** Drops the connection and forgets the stored seat; the practice opponent uses this when it is done. */
   async close() {
+    document.removeEventListener("visibilitychange", this.wake);
     save(this.ns, null);
     const connection = this.connection;
     this.connection = null;

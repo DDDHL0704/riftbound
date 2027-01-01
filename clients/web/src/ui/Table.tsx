@@ -1241,7 +1241,7 @@ export function Table({ state, snapshot, prompt }: { state: ClientState; snapsho
           effectPlay={
             effectAsks && {
               source: { objectId: effectAsks.sourceObjectId ?? "", cardNo: effectAsks.sourceCardNo } as GameObject,
-              note: effectPlay ? effectPlayNote(effectPlay.reason, askedPlays.flatMap(([, list]) => list.filter((a) => a.cmdType === "PLAY_CARD"))) : effectChoiceNote(effectAsks.reason),
+              note: effectPlay ? effectPlayNote(effectPlay.reason, askedPlays.flatMap(([, list]) => list.filter((a) => a.cmdType === "PLAY_CARD"))) : effectChoiceNote(effectAsks.reason, Boolean(skip)),
             }
           }
           // While a play is being put together its bar is the one place to answer; the offer comes back on 取消.

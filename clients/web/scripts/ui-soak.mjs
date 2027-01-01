@@ -473,6 +473,12 @@ async function playMatch(browser, a, b, idx) {
   return report;
 }
 
+/** The result of the whole match, as STEP tells it, once this seat's page shows it; null if it does not. */
+const resultAt = (p) =>
+  p
+    .waitForFunction(() => [document.querySelector(".result")?.textContent].find((text) => text && !text.includes("等待下一局")), null, { timeout: 15000 })
+    .then((text) => text.jsonValue(), () => null);
+
 // From the sign-in page to the result, told in the report as it goes.
 async function playOut(pages, idx, report) {
   const names = [`s${idx}a${Date.now() % 1e5}`, `s${idx}b${Date.now() % 1e5}`];
@@ -511,7 +517,11 @@ async function playOut(pages, idx, report) {
         // SOAK_RELOAD=n reloads this seat's page every n actions: the tab must rejoin its seat and play on.
         if (RELOAD_EVERY && report.steps % RELOAD_EVERY === 0) {
           await p.reload();
-          await p.waitForSelector(".table", { timeout: 15000 }).catch(() => report.rejections.push({ player: i, after: "reload", toast: "未能回到对局" }));
+          // That action may have been the match's last: the page then opens the lobby, and the other seat shows the result.
+          const back = await p.waitForSelector(".table, main.sealed, .lobby-shell", { timeout: 15000 }).catch(() => null);
+          const lobby = await back?.evaluate((e) => e.matches(".lobby-shell"));
+          if (lobby) report.result = await resultAt(pages[1 - i]);
+          if (!back || (lobby && !report.result)) report.rejections.push({ player: i, after: "reload", toast: "未能回到对局" });
           report.reloads = (report.reloads ?? 0) + 1;
         }
         // SOAK_SHOTS=n saves both seats every n actions, for reviewing the table by eye.

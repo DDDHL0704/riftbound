@@ -1,6 +1,7 @@
 // Run from clients/web with node --test scripts/recover.test.mjs.
 // What the page asks the server for after a drop or a reload, and what it holds back until its seat is there again.
 import { strict as assert } from "node:assert";
+import { setMaxListeners } from "node:events";
 import { beforeEach, test } from "node:test";
 import * as signalR from "@microsoft/signalr";
 import { runnerImport } from "vite";
@@ -11,7 +12,7 @@ const store = () => {
 };
 Object.assign(globalThis, {
   window: globalThis,
-  document: { addEventListener() {}, documentElement: { dataset: {}, style: { setProperty() {} } }, querySelector: () => null },
+  document: Object.assign(new EventTarget(), { hidden: false, documentElement: { dataset: {}, style: { setProperty() {} } }, querySelector: () => null }),
   localStorage: store(),
   sessionStorage: store(),
   location: new URL("http://127.0.0.1/"),
@@ -19,6 +20,7 @@ Object.assign(globalThis, {
   removeEventListener() {},
   fetch: () => Promise.reject(new Error("no server")),
 });
+setMaxListeners(0, document);
 const { GameClient, isQuickRoom } = (await runnerImport("./src/net/client.ts", { configFile: false })).module;
 
 const SERVER = "http://127.0.0.1:5088", ROOM = "RB-1";
@@ -50,6 +52,12 @@ class Hub {
   onclose = () => {};
   start = async () => {};
   stop = async () => {};
+  state = signalR.HubConnectionState.Connected;
+  given = 0;
+  /** SignalR's own way to give up a line it has heard nothing from. */
+  serverTimeout = () => void this.given++;
+  /** A heartbeat reaches the page. */
+  beat = () => this.protocol.parseMessages(new Uint8Array([2, 0x91, 6]).buffer, signalR.NullLogger.instance);
   invoke = async (method, ...args) => (this.calls.push([method, ...args]), this.answers[method]?.(...args) ?? null);
   tell = (name, payload, roomId = ROOM) => this.heard.get(name)({ roomId, playerId: this.who ?? "ann", payload });
   asked = (...methods) => this.calls.map(([method]) => method).filter((m) => methods.includes(m));
@@ -57,6 +65,7 @@ class Hub {
 let hub;
 signalR.HubConnectionBuilder.prototype.build = function () {
   hub.retry = this.reconnectPolicy;
+  hub.protocol = this.protocol;
   return hub;
 };
 
@@ -477,7 +486,7 @@ test("gone from a tournament's table, the lobby knows at once by when to be back
 });
 
 test("a drop is told to the server once, when the seat is back, and the way in for the first time is not one", async (t) => {
-  t.after(() => (delete document.hidden, delete navigator.onLine));
+  t.after(() => (Object.assign(document, { hidden: false }), delete navigator.onLine));
   const told = () => hub.calls.filter(([method]) => method === "ReportDisconnect").map(([, ...said]) => said);
   /** Dropped for this reason, and back with this many tries. */
   const drops = async (error, tries = 1) => {
@@ -519,6 +528,85 @@ test("a drop is told to the server once, when the seat is back, and the way in f
   assert.deepEqual([told(), client.state.phase], [[], "lobby"]);
   await drops(new Error("cut"));
   assert.deepEqual(told(), []);
+});
+
+test("the first try to be back waits a second where the server may be stopping, and one more goes before it where the phone cut the line", async (t) => {
+  t.after(() => Object.assign(document, { hidden: false }));
+  await atTable(board("IN_PROGRESS"));
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const waits = () => [0, 1, 2, 7].map((previousRetryCount) => hub.retry.nextRetryDelayInMilliseconds({ previousRetryCount }));
+  const [USUAL, AT_ONCE] = [[1000, 3000, 3000, 3000], [0, 1000, 3000, 3000]];
+  hub.beat();
+  assert.deepEqual(waits(), USUAL);
+  document.hidden = true;
+  assert.deepEqual(waits(), AT_ONCE, "nobody saw the page");
+  // Seen again just before the browser tells of the line that went while the page slept, or silent until SignalR gave it up.
+  document.hidden = false;
+  t.mock.timers.tick(16_000);
+  assert.deepEqual(waits(), USUAL, "a heartbeat may still be on its way");
+  t.mock.timers.tick(1_000);
+  assert.deepEqual(waits(), AT_ONCE);
+  hub.beat();
+  assert.deepEqual(waits(), USUAL);
+});
+
+/** A page at the table that goes out of sight and comes back; `seen` tells how often it has given its line up by then. */
+async function sleeper(t) {
+  const client = await atTable(board("IN_PROGRESS"));
+  // Left open, it would go on looking out in the next case.
+  t.after(() => (Object.assign(document, { hidden: false }), client.close()));
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  const turn = (hidden) => (ms) => ((document.hidden = hidden), document.dispatchEvent(new Event("visibilitychange")), t.mock.timers.tick(ms), hub.given);
+  hub.beat();
+  return { client, away: turn(true), seen: turn(false), wait: (ms) => (t.mock.timers.tick(ms), hub.given) };
+}
+
+test("seen again, a page asks its server something, and gives up a line on which nothing comes back", async (t) => {
+  assert.equal(typeof signalR.HubConnection.prototype.serverTimeout, "function", "SignalR still has it");
+  const { away, seen, wait } = await sleeper(t);
+  for (const ms of [6_000, 60_000]) {
+    Object.assign(hub, { given: 0, calls: [] });
+    hub.beat();
+    away(ms);
+    assert.deepEqual([seen(1_999), wait(1)], [0, 1], `away for ${ms}`);
+    assert.equal(hub.retry.nextRetryDelayInMilliseconds({ previousRetryCount: 0 }), 0, "the first try to be back is at once");
+    assert.deepEqual([wait(20_000), hub.calls], [1, [["AmIAdmin"]]], "once");
+  }
+});
+
+test("seen again, a page keeps a line that is slow to wake up, and one that brings no heartbeats", async (t) => {
+  const { away, seen, wait } = await sleeper(t);
+  // Long polling: silent for as long as nothing happens, and it answers.
+  hub.answers.AmIAdmin = () => void setTimeout(hub.beat, 1_900);
+  away(60_000);
+  assert.deepEqual([seen(2_000), wait(60_000)], [0, 0]);
+  // What was sent while it slept comes in before the answer does.
+  hub.answers.AmIAdmin = () => void setTimeout(hub.beat, 5_000);
+  away(60_000);
+  setTimeout(hub.beat, 1_000);
+  assert.deepEqual([seen(2_000), wait(60_000)], [0, 0]);
+});
+
+test("a page that goes out of sight again, is on its way back or has left gives no line up", async (t) => {
+  const { client, away, seen, wait } = await sleeper(t);
+  away(60_000);
+  assert.deepEqual([seen(1_000), away(60_000)], [0, 0]);
+  assert.deepEqual([seen(1_999), wait(1)], [0, 1], "asked anew");
+  hub.given = 0;
+  // Dropped and back while it waited for the answer.
+  away(60_000);
+  seen(1_000);
+  void hub.back();
+  assert.equal(wait(20_000), 0);
+  hub.calls = [];
+  hub.state = signalR.HubConnectionState.Reconnecting;
+  away(60_000);
+  assert.equal(seen(20_000), 0);
+  hub.state = signalR.HubConnectionState.Connected;
+  await client.close();
+  away(60_000);
+  assert.equal(seen(20_000), 0);
+  assert.deepEqual(hub.asked("AmIAdmin"), []);
 });
 
 /** The server calls a pairing off, or closes a room for another `reasonCode`. */

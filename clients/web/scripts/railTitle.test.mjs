@@ -29,6 +29,14 @@ const within = (x) => (Array.isArray(x) ? x.flatMap(within) : x?.props ? [x, ...
 const player = { zones: {}, objects: {}, runePool: {} };
 const table = { snapshot: { turnNumber: 3, activePlayerId: "甲", players: { 甲: player, 乙: player }, timing: {}, stack: [] }, state: { handle: "甲", roomId: "RB-1" }, objects: {} };
 
+/** The rail as drawn with these. */
+const drawnRail = (props) => {
+  let rail;
+  renderToStaticMarkup(createElement(() => ((rail = Rail(props)), null)));
+  return within(rail);
+};
+const heading = (parts) => parts.find((x) => x.props.className === "rail__title").props.children;
+
 /** The title at the top of the rail and that of its box, and the sentence below that. The reason comes with the cards on offer. */
 const titles = (choiceWindow, message, reason) => {
   const cand = { action: "CHOOSE_CARDS", enabled: true, metadata: { choiceWindow, reason } };
@@ -37,12 +45,20 @@ const titles = (choiceWindow, message, reason) => {
     prompt: { promptId: "1", actionable: true, view: { type: "CARD_CHOICE", title: "选择卡牌", message }, candidates: [cand] },
     cardChoice: { cand, picked: [] },
   };
-  let rail;
-  renderToStaticMarkup(createElement(() => ((rail = Rail(props)), null)));
-  const parts = within(rail);
+  const parts = drawnRail(props);
   const box = parts.find((x) => x.type.name === "DecisionBox").props;
-  return [parts.find((x) => x.props.className === "rail__title").props.children, box.title, box.message];
+  return [heading(parts), box.title, box.message];
 };
+
+test("the match over while a card was being chosen, the rail tells the result", () => {
+  const prompt = { promptId: "1", actionable: false, view: { type: "MATCH_RESULT", title: "对局结束" }, candidates: [] };
+  const source = { objectId: "S", cardNo: "OGN·001/298" };
+  for (const asked of [{ effectPlay: { source, note: "" } }, { remake: { title: "重选目标", source, panel: null } }]) {
+    assert.equal(heading(drawnRail({ ...table, prompt, ...asked })), "对局结束");
+    const going = { ...prompt, actionable: true, view: { type: "CARD_CHOICE", title: "选择卡牌" } };
+    assert.notEqual(heading(drawnRail({ ...table, prompt: going, ...asked })), "选择卡牌", "asked, it names what asks");
+  }
+});
 
 test("asked which duel or battle comes first, the rail and its box say it is a battlefield, and what for only once", () => {
   for (const words of ["选择先在哪一处战场开始法术对决", "选择先在哪一处战场开始战斗"]) assert.deepEqual(titles("BATTLEFIELD_COMBAT_ORDER", words, words), ["选择战场", "选择战场", undefined]);
