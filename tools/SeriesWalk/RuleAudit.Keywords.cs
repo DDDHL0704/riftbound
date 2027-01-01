@@ -5,6 +5,7 @@ using Riftbound.Engine;
 internal sealed partial class RuleAudit
 {
     private readonly HashSet<string> seenCards = [], equipmentPlayed = [], usedSites = [], hasty = [], discarded = [];
+    private readonly HashSet<string> equipmentActivated = [], uncertainActivations = [];
     private readonly List<(string Player,string Id)> confirmed = [];
     private readonly HashSet<string> gainedExperience = [], paidFourForSpell = [];
     private readonly Dictionary<string,int> conquests = [];
@@ -19,6 +20,8 @@ internal sealed partial class RuleAudit
         playedHere.Clear();
         lostUnit.Clear();
         equipmentPlayed.Clear();
+        equipmentActivated.Clear();
+        uncertainActivations.Clear();
         usedSites.Clear();
         used.Clear();
         hasty.Clear();
@@ -136,8 +139,18 @@ internal sealed partial class RuleAudit
                         && cards.TryGetValue(Text(e,"cardNo") ?? "", out var spell) && IsSpell(spell))
                         paidFourForSpell.Add(p);
                     break;
-                case "ABILITY_ACTIVATED" when Text(e,"abilityId") is { } ability && before.CardObjects.TryGetValue(id,out var active):
-                    if (active.AttachedRuleText == null && Regex.IsMatch(Printed(active),"每回合仅[可限能]使用一次"))
+                case "ABILITY_ACTIVATED":
+                    // Costs runs first. Even a free activation before gaining the Forge consumes the first use.
+                    var active = before.CardObjects.GetValueOrDefault(id);
+                    if (active is null || active.Tags.Contains("CARD_TYPE:EQUIPMENT"))
+                    {
+                        var player = Text(e,"playerId") ?? active?.ControllerId;
+                        if (player is null) uncertainActivations.UnionWith(before.Seats.Keys);
+                        else if (active is null) uncertainActivations.Add(player);
+                        else equipmentActivated.Add(player);
+                    }
+                    if (active is not null && Text(e,"abilityId") is { } ability
+                        && active.AttachedRuleText == null && Regex.IsMatch(Printed(active),"每回合仅[可限能]使用一次"))
                         Check("onceSkill", used.Add((id,active.ObjectGeneration,ability)),active.CardNo!);
                     break;
                 case "TRIGGER_QUEUED" when before.CardObjects.TryGetValue(id,out var observer):
