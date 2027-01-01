@@ -106,6 +106,11 @@ public sealed partial class CoreRuleEngine
             return entry.Entered == play.Source && entry.EnteringPlayerId == play.PlayerId
                 && ValidUnitEntryTrigger(entry, trigger.EffectKind, trigger.ControllerId, trigger.SourceCardNo);
         if (trigger.ControllerId != play.PlayerId) return false;
+        // 359.2、709–711：进场即跨过战力门槛才属于这次打出，已经在场后加力的不算。
+        if (trigger.MightySkill is { } mighty)
+            return mighty.Unit == play.Source
+                && (!mighty.Before.CardObjects.TryGetValue(play.Source.ObjectId, out var old)
+                    || old.ObjectGeneration != play.Source.Generation || !IsObjectOnField(mighty.Before.PlayerZones, old.ObjectId));
         if (trigger.SourceUnitTokens is { Timing: "PLAY" } tokens)
             return tokens.Source == play.Source && tokens.CapturedTick == play.Tick;
         if (trigger.SourcePlayDraw is { } draw)

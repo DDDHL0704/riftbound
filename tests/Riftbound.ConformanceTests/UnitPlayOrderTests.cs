@@ -9,6 +9,49 @@ namespace Riftbound.ConformanceTests;
 
 public sealed class UnitPlayOrderTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EnteringAsMightySharesThePlayOrderWithTheUnitAndItsObserver(bool monkFirst)
+    {
+        var state = Put(Create(), "LEGEND", "SFD·205/221", "P1", "LEGEND");
+        state = Put(state, "RUNE", "OGN·214/298", "P1", "RUNE_DECK");
+        state = Put(state, "GAREN", "OGS·013/024", "P1", "BASE");
+        state = Put(state, "CITHRIA", "OGN·139/298", "P1", "BASE");
+        var game = new Driver(Put(state, "MONK", "OGN·141/298", "P1", "HAND"));
+
+        await game.Act("P1", new PlayCardCommand("MONK", "OGN·141/298", []));
+        var own = Assert.Single(game.State.TriggerQueue, t => t.PermanentPlayStackItemId is not null);
+        var other = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "CITHRIA");
+        var mighty = Assert.Single(game.State.TriggerQueue, t => t.MightySkill is not null);
+        Assert.Equal("MONK", own.SourceObjectId);
+        Assert.Equal("MONK", mighty.MightySkill!.Unit.ObjectId);
+        Assert.Equal(4, mighty.MightySkill.BeforeMight);
+        Assert.Equal(5, mighty.MightySkill.AfterMight);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: monkFirst
+            ? [own.TriggerId, other.TriggerId, mighty.TriggerId]
+            : [mighty.TriggerId, other.TriggerId, own.TriggerId]));
+
+        for (var i = 0; i < 2; i++)
+        {
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            var target = choice.LegalObjectIds.Contains("LEGEND") ? "LEGEND" : "GAREN";
+            await game.Act("P1", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [target]));
+        }
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal(monkFirst ? 1 : 0, BoonRules.Count(game.State.CardObjects["GAREN"]));
+        Assert.Equal(monkFirst ? 1 : 0, game.State.PlayerZones["P1"].RuneDeck.Count);
+        await game.Top();
+        Assert.Equal(1, BoonRules.Count(game.State.CardObjects["CITHRIA"]));
+        await game.Top();
+        Assert.Equal(1, BoonRules.Count(game.State.CardObjects["GAREN"]));
+        Assert.Contains("RUNE", game.State.PlayerZones["P1"].Base);
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
     [Fact]
     public async Task SubstitutionExhaustsMordekaiserDuringPaymentBeforeTheSwimmerEnters()
     {
