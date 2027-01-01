@@ -117,8 +117,19 @@ public sealed partial class CoreRuleEngine
         public bool InCleanup { get; set; }
         public HashSet<string> CleanedUpObjects { get; } = new(StringComparer.Ordinal);
         public HashSet<string> CleanupTriggers { get; } = new(StringComparer.Ordinal);
+        public bool ConfirmingPermanent { get; set; }
+        public bool PayingPlayAdditionalCost { get; set; }
+        // 观察和入队可能隔着多次选择。观察时保留阶段，不按技能来源反查祭品。
+        public PermanentPlayPhase? ObservationPhase => CommandType != CommandTypes.PlayCard ? null
+            : InCleanup ? ConfirmingPermanent ? PermanentPlayPhase.Cleanup : PermanentPlayPhase.BeforeEntryCleanup
+            : PayingPlayAdditionalCost ? PermanentPlayPhase.AdditionalCost : null;
+        public Dictionary<string, PermanentPlayPhase> PlayTriggerPhases { get; } = new(StringComparer.Ordinal);
+        public void RecordPlayPhase(string triggerId, PermanentPlayPhase? phase)
+        {
+            if (phase is { } observed) PlayTriggerPhases[triggerId] = observed;
+        }
         public Dictionary<string, int> DeckInstructionOrders { get; } = new(StringComparer.Ordinal);
-        public List<FieldTriggerContext> BattlefieldUnitReturns { get; } = [];
+        public List<(FieldTriggerContext Context, PermanentPlayPhase? Phase)> BattlefieldUnitReturns { get; } = [];
         public int UnitEventOrdinal { get; set; }
         public List<TriggerQueueItemState> NestedTriggers { get; } = [];
         public List<ObservedDeckPlayContext> ObservedPlays {get;}=[];

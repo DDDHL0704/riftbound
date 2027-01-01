@@ -47,7 +47,7 @@ public sealed partial class CoreRuleEngine
         => "-" + MatchStateHasher.HashValue(new { source, instance = DeathRevealInstanceId(context, source) })
             + LastBreathOccurrenceSuffix(context.Repetition);
 
-    private static IReadOnlyList<DeathRevealContext> CaptureDeathReveals(MatchState state,
+    private static DeathRevealContext[] CaptureDeathReveals(MatchState state,
         IReadOnlyDictionary<string, PlayerZones> zones, IReadOnlyDictionary<string, CardObjectState> cards,
         CardObjectState unit, string controller)
     {
@@ -88,6 +88,7 @@ public sealed partial class CoreRuleEngine
             {
                 var trigger = new TriggerQueueItemState($"death-reveal-{result.State.Tick}-{i}{DeathRevealSuffix(context, id)}",
                     context.ControllerId, id, DeathRevealEffect, "UNIT_DESTROYED") { DeathRevealContext = context };
+                RecordDestructionPhase(trigger, contexts);
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
         }

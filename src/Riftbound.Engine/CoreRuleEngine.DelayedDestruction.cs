@@ -127,6 +127,7 @@ public sealed partial class CoreRuleEngine
                 var trigger = new TriggerQueueItemState($"{death.Id}:{DestructionId(context.CreatedTick, context.ExecutionIndex, context.Source.ObjectId, context.Unit.ObjectId)}", context.ControllerId,
                     context.Source.ObjectId, DelayedDestructionEffect, TriggerTimings.UnitDestroyed) {
                     SourceCardNo = context.CardNo, DelayedDestruction = context with { Destroyed = death.Unit } };
+                RuleChoices.Value!.RecordPlayPhase(trigger.TriggerId, death.PlayPhase);
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
         }

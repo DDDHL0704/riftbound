@@ -31,10 +31,10 @@ public sealed partial class CoreRuleEngine
             || BattlefieldUnitReturnSpec(field.CardNo) is null)
             return;
 
-        frame.BattlefieldUnitReturns.Add(new(field.CardNo!, BattlefieldUnitReturnKind, field.ObjectGeneration, fieldId)
+        frame.BattlefieldUnitReturns.Add((new(field.CardNo!, BattlefieldUnitReturnKind, field.ObjectGeneration, fieldId)
         {
             BattlefieldUnitReturn = new(unit.ObjectId, recipient)
-        });
+        }, frame.ObservationPhase));
     }
 
     private static ResolutionResult QueueBattlefieldUnitReturns(MatchState before, ResolutionResult result)
@@ -42,8 +42,9 @@ public sealed partial class CoreRuleEngine
         if (!result.Accepted || RuleChoices.Value is not { BattlefieldUnitReturns.Count: > 0 } frame) return result;
         var queue = result.State.TriggerQueue.ToList();
         var events = result.Events.ToList();
-        foreach (var (context, index) in frame.BattlefieldUnitReturns.Select((context, index) => (context, index)))
+        for (var index = 0; index < frame.BattlefieldUnitReturns.Count; index++)
         {
+            var (context, phase) = frame.BattlefieldUnitReturns[index];
             var trigger = new TriggerQueueItemState($"battlefield-unit-return-{result.State.Tick}-{index}",
                 context.BattlefieldUnitReturn!.HandPlayerId, context.BattlefieldId!, FieldTriggerEffect,
                 "UNIT_RETURNED_TO_HAND", before.SpellDuelState.IsActive ? TimingStates.SpellDuelOpen : null)
@@ -51,6 +52,7 @@ public sealed partial class CoreRuleEngine
                 FieldContext = context,
                 SourceCardNo = context.CardNo
             };
+            frame.RecordPlayPhase(trigger.TriggerId, phase);
             queue.Add(trigger);
             events.Add(BuildTriggerQueuedEvent(trigger));
         }

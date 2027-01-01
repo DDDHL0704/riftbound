@@ -5,6 +5,7 @@ using Riftbound.Engine;
 internal sealed partial class RuleAudit
 {
     private readonly HashSet<string> seenCards = [], equipmentPlayed = [], usedSites = [], hasty = [], discarded = [];
+    private readonly HashSet<string> equipmentActivated = [], uncertainActivations = [];
     private readonly List<(string Player,string Id)> confirmed = [];
     private readonly HashSet<string> gainedExperience = [], paidFourForSpell = [];
     private readonly Dictionary<string,int> conquests = [];
@@ -19,6 +20,8 @@ internal sealed partial class RuleAudit
         playedHere.Clear();
         lostUnit.Clear();
         equipmentPlayed.Clear();
+        equipmentActivated.Clear();
+        uncertainActivations.Clear();
         usedSites.Clear();
         used.Clear();
         hasty.Clear();
@@ -35,6 +38,9 @@ internal sealed partial class RuleAudit
     private static bool HasTemporaryStats(CardObjectState unit) =>
         unit.UntilEndOfTurnPowerModifiers.Count != 0 || Stunned(unit) || Grants(unit).Any()
         || unit.UntilEndOfTurnEffects.Any(t => t.StartsWith("BASE_MIGHT_THIS_TURN:"));
+
+    // 国服 187.12：炸弹带部署，但 RAD 指示物目录没有效果文字。复制时看当前牌面。
+    private bool HasDeploy(CardObjectState card) => card.CardNo == "RAD·T02" || Symbol(Printed(card), "部署") > 0;
 
     // CN 817.1.c / 817.2. Include the entering card's own aura, but not
     // providers entering later in the same instruction.
@@ -133,8 +139,18 @@ internal sealed partial class RuleAudit
                         && cards.TryGetValue(Text(e,"cardNo") ?? "", out var spell) && IsSpell(spell))
                         paidFourForSpell.Add(p);
                     break;
-                case "ABILITY_ACTIVATED" when Text(e,"abilityId") is { } ability && before.CardObjects.TryGetValue(id,out var active):
-                    if (active.AttachedRuleText == null && Regex.IsMatch(Printed(active),"每回合仅[可限能]使用一次"))
+                case "ABILITY_ACTIVATED":
+                    // Costs runs first. Even a free activation before gaining the Forge consumes the first use.
+                    var active = before.CardObjects.GetValueOrDefault(id);
+                    if (active is null || active.Tags.Contains("CARD_TYPE:EQUIPMENT"))
+                    {
+                        var player = Text(e,"playerId") ?? active?.ControllerId;
+                        if (player is null) uncertainActivations.UnionWith(before.Seats.Keys);
+                        else if (active is null) uncertainActivations.Add(player);
+                        else equipmentActivated.Add(player);
+                    }
+                    if (active is not null && Text(e,"abilityId") is { } ability
+                        && active.AttachedRuleText == null && Regex.IsMatch(Printed(active),"每回合仅[可限能]使用一次"))
                         Check("onceSkill", used.Add((id,active.ObjectGeneration,ability)),active.CardNo!);
                     break;
                 case "TRIGGER_QUEUED" when before.CardObjects.TryGetValue(id,out var observer):
@@ -152,12 +168,12 @@ internal sealed partial class RuleAudit
                         && Text(t,"effectKind") == "INSIGHT_TRIGGER" && Text(t,"triggeredByEventKind") == e.Kind);
                     if (predict > 0 || actual > 0) Check("predict", actual == predict, $"{card.CardNo} {actual}/{predict}");
                     if (hasty.Remove(id)) Check("hasteReady", e.Payload.GetValueOrDefault("isExhausted") is not true,card.CardNo!);
-                    if (Symbol(Printed(card),"部署") > 0)
+                    if (HasDeploy(card))
                         Check("deploy", e.Kind == "EQUIPMENT_PLAYED_TO_BATTLEFIELD" && Field(after,card) != null,card.CardNo!);
                     break;
                 case "UNIT_DESTROYED" when Text(e,"targetObjectId") is { } victim && before.CardObjects.TryGetValue(victim,out var dead):
                     if (dead.ControllerId != null) lostUnit.Add(dead.ControllerId);
-                    LastBreath(dead);
+                    LastBreath(dead, e);
                     break;
                 case "BATTLEFIELD_CONQUERED" or "BATTLEFIELD_HELD" when after.Status == MatchStatuses.InProgress:
                     if (e.Kind == "BATTLEFIELD_CONQUERED") conquests[p] = conquests.GetValueOrDefault(p) + 1;
@@ -165,7 +181,7 @@ internal sealed partial class RuleAudit
                     if (field == null) break;
                     foreach (var source in Board(after).Where(c => Field(after,c) == field))
                     {
-                        if (e.Kind == "BATTLEFIELD_HELD" && source.ControllerId != p && Symbol(Printed(source),"部署") > 0)
+                        if (e.Kind == "BATTLEFIELD_HELD" && source.ControllerId != p && HasDeploy(source))
                             Check("deployHold", events.Count(t => t.Kind == "TRIGGER_QUEUED"
                                 && Text(t,"sourceObjectId") == source.ObjectId && Text(t,"controllerId") == source.ControllerId
                                 && Text(t,"effectKind") == "HOLD_DEPLOYMENT_OPPONENT_HELD_DESTROY"
@@ -186,8 +202,26 @@ internal sealed partial class RuleAudit
         }
     }
 
+    // CN 808.1.d: track signed changes up to death, before attached gear falls off.
+    private int? MightAtDeath(string id, GameEvent destruction)
+    {
+        if (!calculated.TryGetValue(id, out var might)) return null;
+        foreach (var e in events)
+        {
+            if (e == destruction) return might;
+            if (e.Kind is "PRIORITY_PASSED" or "STACK_ITEM_RESOLVED" or "DAMAGE_APPLIED"
+                or "COMBAT_DAMAGE_ASSIGNED" or "TRIGGER_QUEUED") continue;
+            if (e.Kind != "POWER_MODIFIED_UNTIL_END_OF_TURN") return null;
+            if (Text(e, "targetObjectId") != id) continue;
+            // A displayed zero may already represent negative Might.
+            if (calculated[id] == 0 || !e.Payload.ContainsKey("appliedPowerDelta")) return null;
+            might += Number(e, "appliedPowerDelta");
+        }
+        return null;
+    }
+
     // CN 808.1–2. Each independent line triggers, including attached lower text.
-    private void LastBreath(CardObjectState dead)
+    private void LastBreath(CardObjectState dead, GameEvent destruction)
     {
         if (dead.AttachedRuleText != null) return;
         int lines = Regex.Count(Printed(dead),@"(?m)^\s*\{\{绝念>?}}");
@@ -196,9 +230,9 @@ internal sealed partial class RuleAudit
         var conditional = false;
         if (lines > 0 && Printed(dead).Contains("如果我为{{强力}}单位"))
         {
-            if (!calculated.TryGetValue(dead.ObjectId,out var printed)) return;
+            if (MightAtDeath(dead.ObjectId, destruction) is not int might) return;
             conditional = true;
-            if (printed < 5) lines--;
+            if (might < 5) lines--;
         }
         if (lines > 0 && (Printed(dead).Contains("未处于落单状态") || Printed(dead).Contains("如果此处没有其他友方单位")))
         {
