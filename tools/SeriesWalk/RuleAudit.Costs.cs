@@ -94,6 +94,9 @@ internal sealed partial class RuleAudit
             if (Unit(c))
             {
                 value += friendly.Count(g => Printed(g).Contains("友方单位获得{{法盾}}"));
+                if (Field(before,c) is { } location)
+                    value += friendly.Count(g => g.ObjectId != id && Field(before,g) == location
+                        && Printed(g).Contains("你此处的其他单位获得{{法盾}}"));
                 if (cards.GetValueOrDefault(c.CardNo ?? "")?.Tag.Contains("机械") == true)
                     value += friendly.Count(g => Printed(g).Contains("你的“机械”属性单位获得{{法盾}}"));
                 if (value == 0 && c.BoonCount > 0 && friendly.Any(g => Printed(g).Contains("友方单位如未拥有{{法盾}}"))) value++;
@@ -111,15 +114,19 @@ internal sealed partial class RuleAudit
         var submitted = declaration as PlayCardCommand;
         if (submitted?.SourceObjectId != sourceId) submitted = null;
         if (submitted != null) choices = (submitted.OptionalCosts ?? []).Where(c => !Funding(c)).ToArray();
-        var flow = choices.Any(c => c.StartsWith("FLOW_COST:"));
+        var flow = choices.Any(c => c.StartsWith("FLOW_COST:")) || before.PendingEffectPlay == null
+            && before.PlayerZones[player].Graveyard.Contains(sourceId) && face.CardEffect.Contains("{{流转");
         var echo = choices.Where(c => c == "ECHO" || c.StartsWith("ECHO:")).ToArray();
+        var discardEcho = face.CardEffect.Contains("{{回响}} — 弃置一张手牌") &&
+            choices.Any(c => c.StartsWith("DISCARD_HAND_CARD:")) ? 1 : 0;
+        var repeats = 1 + echo.Length + discardEcho;
         var haste = choices.Any(c => c.StartsWith("HASTE_READY"));
         var reveal = choices.Contains("STANDBY_REVEAL_0") || before.CardObjects.GetValueOrDefault(sourceId)?.IsFaceDown == true;
         var spell = face.CardCategoryName is "法术" or "专属法术";
-        var unit = face.CardCategoryName is "单位" or "英雄单位";
+        var unit = face.CardCategoryNameList.Any(t => t is "单位" or "英雄单位");
         var no = face.CardNo;
         if (echo.Length > 0 || spell && face.CardEffect.Contains("{{回响"))
-            Check("echoRepeats", item?.EffectRepeatCount == 1 + echo.Length && echo.Distinct().Count() == echo.Length, no);
+            Check("echoRepeats", item?.EffectRepeatCount == repeats && echo.Distinct().Count() == echo.Length, no);
         if (before.PendingEffectPlay is { IgnoreAllCosts: true })
         {
             Check("payFree", mana == 0 && power == 0);
@@ -131,9 +138,9 @@ internal sealed partial class RuleAudit
         if (flow) Check("payFlowZone", before.PlayerZones[player].Graveyard.Contains(sourceId));
         var selected = item?.ModeExecutions?.SelectMany(m => m.Execution.TargetObjectIds)
             ?? item?.RepeatExecutions?.SelectMany(r => r.TargetObjectIds)
-            ?? Enumerable.Range(0,echo.Length+1).SelectMany(_ => item?.TargetObjectIds ?? []);
+            ?? Enumerable.Range(0,repeats).SelectMany(_ => item?.TargetObjectIds ?? []);
         var targets = submitted is { RepeatChoices: null, ModeChoices: null }
-            ? Enumerable.Range(0,echo.Length + 1).SelectMany(_ => submitted.TargetObjectIds).ToArray()
+            ? Enumerable.Range(0,repeats).SelectMany(_ => submitted.TargetObjectIds).ToArray()
             : selected.ToArray();
         var tax = spell && !face.CardEffect.Contains("无视{{法盾}}") ? Shield(player,targets) : 0;
         if (spell && tax != null && (tax > 0 || Number(e,"spellshieldTaxPower") > 0))
@@ -146,7 +153,7 @@ internal sealed partial class RuleAudit
 
         var fields = Fields(before).Select(id => before.CardObjects[id]).ToArray();
         int Owned(string line) => fields.Count(f => f.ControllerId == player && Printed(f).Contains(line));
-        var price = Components(face,choices,reveal,Owned("友方{{回响}}的费用减少"));
+        var price = Components(face,choices,reveal,flow,Owned("友方{{回响}}的费用减少"));
         if (price == null) return;
         var increase = unit ? before.UntilEndOfTurnEffects.Count(t => t.StartsWith("BATTLEFIELD_HELD_NON_TOKEN_UNIT_COST_INCREASE:" + player)) : 0;
         int discount = face.CardCategoryName == "装备" && !equipmentPlayed.Contains(player) ? Owned("每回合打出的第一件友方") : 0;
@@ -235,7 +242,26 @@ internal sealed partial class RuleAudit
             var values = friends.Select(c => calculated[c.ObjectId]);
             discount += text.Contains("最高战力值") ? values.DefaultIfEmpty().Max() : 2 * values.Count(v => v >= 5);
         }
-        if (face.CardName is "御衡守念" or "超大型约德尔人" or "忠诚不渝" or "小菊！") return;
+        if (text.Contains("如果对手得分距离胜利得分不超过3分") && before.PlayerScores.Any(p =>
+            p.Key != player && p.Value >= 5 + fields.Count(f => Printed(f).Contains("使赢得游戏所需的分数+1")))) discount += 2;
+        if (text.Contains("若如此做，则我的费用减少{{2}}") && choices.Any(c => c.StartsWith("RETURN_FRIENDLY_EQUIPMENT:")))
+            discount += 2;
+        if (face.CardName is "超大型约德尔人" or "忠诚不渝" or "小菊！") return;
+        // CN 206. Use the face immediately before the sacrifice, including
+        // a copied face. Neither combat might nor its old payment is relevant.
+        var yellow = 0;
+        foreach (var option in choices.Where(c => c.StartsWith("DESTROY_FRIENDLY_UNIT:")))
+        {
+            var victim = before.CardObjects.GetValueOrDefault(option["DESTROY_FRIENDLY_UNIT:".Length..]);
+            if (text.Contains("该单位每有1点法力费用"))
+            {
+                var printed = cards.GetValueOrDefault(victim?.CardNo ?? "");
+                discount += printed?.Energy ?? 0;
+                yellow += printed?.ReturnEnergy ?? 0;
+            }
+            if (text.Contains("每用这个方法摧毁一个友方单位")) yellow++;
+        }
+        for (int i = 0; i < yellow; i++) price.Symbols.Remove("yellow");
         var gross = price.Mana + increase;
         int Reduce(int value) => Math.Max(0,value - Math.Min(floorOne,Math.Max(0,value-1)));
         var m = Math.Max(0,Reduce(gross) - discount);
@@ -250,7 +276,7 @@ internal sealed partial class RuleAudit
         if (flow) Check("payFlowPrice",ok,detail);
         if (reveal) Check("standbyPrice",ok,detail);
         if (haste) Check("hastePrice",ok,detail);
-        if (echo.Length > 0) Check("echoPrice",ok,detail);
+        if (repeats > 1) Check("echoPrice",ok,detail);
         if (choices.Any(c => c.StartsWith("SPEND_MANA:") || c.StartsWith("SPEND_POWER:")))
             Check("payExtraPrice",ok,detail);
     }

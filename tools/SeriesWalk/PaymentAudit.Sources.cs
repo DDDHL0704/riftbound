@@ -41,8 +41,8 @@ internal sealed partial class RuleAudit
         var activation = events.Any(a => a.Kind == "ABILITY_ACTIVATED" && Text(a,"sourceObjectId") == id);
         var gear = source?.Tags.Contains("CARD_TYPE:EQUIPMENT") == true;
         var bill = new Bill(ManaFee(e), PowerFee(e), Map(e,"powerByTrait"),
-            play && face?.CardCategoryName is "法术" or "专属法术", play && face?.CardCategoryName is "英雄单位" or "单位",
-            play && face?.CardCategoryName is "装备" or "专属装备", !play && activation && source != null && Unit(source),
+            play && face?.CardCategoryName is "法术" or "专属法术", play && face?.CardCategoryNameList.Any(t => t is "英雄单位" or "单位") == true,
+            play && face?.CardCategoryNameList.Any(t => t is "装备" or "专属装备") == true, !play && activation && source != null && Unit(source),
             !play && (gear || face?.CardCategoryName == "装备" || window == "TEMPERED_EQUIPMENT_PAYMENT"));
         Check("payBreakdown", bill.Mana >= 0 && bill.Power >= 0
             && bill.Typed.All(t => Domains.Contains(t.Key) && t.Value >= 0)
@@ -139,6 +139,12 @@ internal sealed partial class RuleAudit
             var duelWindow = before.TurnWindow.IsSpellDuel;
             var correctMana = Assign(m, bills, true, duelWindow);
             var correctPower = Assign(p, bills, false, duelWindow);
+            // Count points separately from assertions and quote probes.
+            // Record the actual pool used, including colored power spent on [A].
+            foreach (var (key,amount) in m.Where(entry => entry.Value > 0))
+                samples["manaSpent/" + key] = samples.GetValueOrDefault("manaSpent/" + key) + amount;
+            foreach (var (key,amount) in p.Where(entry => entry.Value > 0))
+                samples["powerSpent/" + key] = samples.GetValueOrDefault("powerSpent/" + key) + amount;
             Check("payManaBalance", correctMana, $"{m.Values.Sum()}/{bills.Sum(b => b.Mana)}");
             Check("payPowerBalance", correctPower, $"{p.Values.Sum()}/{bills.Sum(b => b.Power)}");
             foreach (var color in Domains.Where(c => p.GetValueOrDefault(c) != 0 || bills.Any(b => b.Typed.GetValueOrDefault(c) > 0)))

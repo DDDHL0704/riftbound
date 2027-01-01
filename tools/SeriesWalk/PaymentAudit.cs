@@ -10,6 +10,18 @@ internal sealed partial class RuleAudit
     {
         declaration = command;
         Step(game, prior, player, command, result);
+        if (prior.TurnNumber != after.TurnNumber) return;
+        // 185.2.a, 350.2. A token can be the first permanent played
+        // here even though no corresponding CARD_PLAYED event exists.
+        foreach (var e in result.Events.Where(e => e.Kind is "UNIT_TOKEN_CREATED" or "EQUIPMENT_TOKEN_CREATED"))
+        {
+            if (Text(e,"playerId") is not { } p) continue;
+            if (e.Kind == "EQUIPMENT_TOKEN_CREATED") equipmentPlayed.Add(p);
+            if (Text(e,"destinationZone") != "BATTLEFIELD") continue;
+            playedHere.Add(p);
+            if (p == prior.TurnPlayerId && (Text(e,"battlefieldObjectId") ?? Text(e,"battlefieldId")) is { } field)
+                usedSites.Add(field);
+        }
     }
 
     private static readonly string[] Domains = ["red", "orange", "yellow", "green", "blue", "purple"];
@@ -95,9 +107,9 @@ internal sealed partial class RuleAudit
             && !options.Any(c => c.StartsWith("ACTIVATE_") || c.StartsWith("LEGEND_") || c.StartsWith("RESOURCE_"))
             && cost.PaymentResourceActions == null)
         {
-            var unit = card.CardCategoryName is "英雄单位" or "单位";
+            var unit = card.CardCategoryNameList.Any(t => t is "英雄单位" or "单位");
             var spell = card.CardCategoryName is "法术" or "专属法术";
-            var equipment = card.CardCategoryName is "装备" or "专属装备";
+            var equipment = card.CardCategoryNameList.Any(t => t is "装备" or "专属装备");
             var mana = pool.Mana + (spell ? pool.SpellOnlyMana : 0) + (unit ? pool.UnitPlayOrUnitAbilityOnlyMana : 0)
                 + (state.TurnWindow.IsSpellDuel ? pool.DuelOnlyMana : 0);
             var wildcard = pool.Power + (spell ? pool.SpellOnlyPower : 0) + (equipment ? pool.EquipmentOnlyPower : 0)
@@ -106,6 +118,14 @@ internal sealed partial class RuleAudit
             foreach (var option in options)
             {
                 if (option.StartsWith("TAP_RUNE:")) mana++;
+                const string lux = "LUX_SPELL_ONLY_RESOURCE:";
+                if (option.StartsWith(lux) && state.CardObjects.TryGetValue(option[lux.Length..],out var skill))
+                {
+                    var text = Printed(skill);
+                    Check("paySpellSource", spell && !skill.IsExhausted && skill.ControllerId == player
+                        && text.Contains("仅可用于打出法术"));
+                    if (spell) mana += Symbols(text,"获得")?.Mana ?? 0;
+                }
                 if (option.StartsWith("RECYCLE_RUNE:") && state.CardObjects.TryGetValue(option[13..],out var rune)
                     && cards.TryGetValue(rune.CardNo ?? "",out var face))
                 {

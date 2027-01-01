@@ -51,20 +51,23 @@ internal sealed partial class RuleAudit
     }
 
     private static bool Funding(string option) => option.StartsWith("TAP_RUNE:") || option.StartsWith("RECYCLE_RUNE:")
+        || option.StartsWith("LUX_SPELL_ONLY_RESOURCE:") || option.StartsWith("LEGEND_RESOURCE:")
         || option.StartsWith("MANA_SOURCE:") || option.StartsWith("POWER_SPEND:") || option.StartsWith("POWER_SOURCE:");
 
     private static bool KnownOption(string choice, string text) => choice.Split(':')[0] switch {
         "HASTE_READY" or "ECHO" or "OPTIONAL_COST_REDUCTION" or "TARGETED_SPELL_REDUCTION"
             or "FLOW_COST" or "PRINTED_POWER" or "STANDBY_REVEAL_0" or "SPEND_POWER" or "SPEND_MANA" => true,
+        "EXHAUST_FRIENDLY_UNIT" or "DESTROY_FRIENDLY_POWERFUL_UNIT" or "SHOWCASE" => !text.Contains("费用减少"),
+        "DESTROY_FRIENDLY_UNIT" when text.Contains("每用这个方法摧毁一个友方单位") => true,
+        "RETURN_FRIENDLY_EQUIPMENT" when text.Contains("若如此做，则我的费用减少{{2}}") => true,
         "DESTROY_FRIENDLY_UNIT" or "DESTROY_FRIENDLY_EQUIPMENT" or "DISCARD_HAND_CARD" or "RETURN_FRIENDLY_UNIT"
-            or "RECYCLE_GRAVEYARD_CARD" or "RETURN_FRIENDLY_EQUIPMENT" => !text.Contains("费用减少") && !text.Contains("无视"),
+            or "RECYCLE_GRAVEYARD_CARD" or "RETURN_FRIENDLY_EQUIPMENT" => !text.Contains("费用减少") && !text.Contains("无视此牌的费用"),
         "BOON_PLAY_COST" => text.Contains("无视此法术的费用"),
         _ => false
     };
 
-    private Part? Components(OfficialCard face, string[] choices, bool reveal, int echoDiscount)
+    private Part? Components(OfficialCard face, string[] choices, bool reveal, bool flow, int echoDiscount)
     {
-        var flow = choices.Any(c => c.StartsWith("FLOW_COST:"));
         var basis = reveal ? new Part(0, []) : flow ? Symbols(face.CardEffect,"流转") : PrintedPart(face);
         if (basis == null) return null;
         if (choices.Any(c => c.StartsWith("BOON_PLAY_COST:"))) basis = new(0, []);
@@ -155,7 +158,26 @@ internal sealed partial class RuleAudit
             if (Shield(Text(e,"playerId") ?? "",targets) is not int tax) return;
             part.Symbols.AddRange(Enumerable.Repeat("A", tax));
             Check("paySkillMana", ManaFee(e) == part.Mana, window);
-            CompareSymbols(e,"paySkillColors",part.Symbols,0);
+            // For an explicit legend allocation the nested receipt names
+            // the actual debits, not the two [A] requirements. The ledger
+            // checks those colors against separate pool movements.
+            if (window == "LEGEND_ACT" && part.Symbols.All(t => t == "A"))
+            {
+                Check("payLegendAny",PowerFee(e) == part.Symbols.Count);
+                var options = declaration switch {
+                    PlayCardCommand c => c.OptionalCosts, ActivateAbilityCommand c => c.OptionalCosts,
+                    LegendActCommand c => c.OptionalCosts, _ => null
+                };
+                var allocation = options?.FirstOrDefault(c => c.StartsWith("LEGEND_RESOURCE:") && c.Contains(":POWER_SPEND:")
+                    || declaration is LegendActCommand && c.StartsWith("POWER_SPEND:"));
+                if (allocation != null)
+                {
+                    var selected = Allocation(allocation[allocation.IndexOf("POWER_SPEND:",StringComparison.Ordinal)..]);
+                    selected.Remove("A",out var rainbow);
+                    Check("payLegendAllocation", rainbow == Number(e,"genericPower") && SameAmounts(selected,Map(e,"powerByTrait")));
+                }
+            }
+            else CompareSymbols(e,"paySkillColors",part.Symbols,0);
             return;
         }
         var tempered = window == "TEMPERED_EQUIPMENT_PAYMENT";
