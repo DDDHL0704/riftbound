@@ -7,7 +7,7 @@ public sealed record SivirRuneRecycleContext(string CardNo, long SourceGeneratio
 public sealed partial class CoreRuleEngine
 {
     internal const string SivirRuneRecycleEffect = "SIVIR_RUNE_RECYCLE_GOLD";
-    private sealed record SivirRuneObservation(string ObjectId, string Controller, string CardNo, long Generation, int Count);
+    private sealed record SivirRuneObservation(string ObjectId, string Controller, string CardNo, long Generation, int Count, string? RecycledRune);
 
     internal static bool ValidSivirRuneContext(SivirRuneRecycleContext context, string effect, string? cardNo = null)
         => effect == SivirRuneRecycleEffect && context.SourceGeneration >= 0
@@ -18,7 +18,7 @@ public sealed partial class CoreRuleEngine
     private static GameEvent CaptureRecycleObservers(GameEvent ev, Dictionary<string, PlayerZones> zones,
         IReadOnlyDictionary<string, CardObjectState> cards, IReadOnlyList<string>? recycledIds = null,
         IReadOnlyDictionary<string, PlayerZones>? sourceZones = null,
-        IReadOnlyDictionary<string, CardObjectState>? sourceCards = null)
+        IReadOnlyDictionary<string, CardObjectState>? sourceCards = null, string? recycledRune = null)
     {
         ev = CaptureRecycledCardBoons(ev, zones, cards, recycledIds, sourceZones, sourceCards);
         var count = ev.Kind == "RUNE_RECYCLED" ? 1
@@ -27,7 +27,7 @@ public sealed partial class CoreRuleEngine
         if (count == 0 || ev.Payload.GetValueOrDefault("playerId") is not string player
             || !TryGetSivirLegend(zones, cards, player, out var id, out var legend) || legend.IsFaceDown) return ev;
         return ev with { Payload = new Dictionary<string, object?>(ev.Payload) {
-            ["sivirRuneObservation"] = new SivirRuneObservation(id, player, legend.CardNo!, legend.ObjectGeneration, count) } };
+            ["sivirRuneObservation"] = new SivirRuneObservation(id, player, legend.CardNo!, legend.ObjectGeneration, count, recycledRune) } };
     }
 
     private static ResolutionResult QueueSivirRuneRecycles(ResolutionResult result)
@@ -43,6 +43,7 @@ public sealed partial class CoreRuleEngine
                 var trigger = new TriggerQueueItemState($"sivir-rune-{result.State.Tick}-{index}-{ordinal}", observation.Controller,
                     observation.ObjectId, SivirRuneRecycleEffect, "RUNE_RECYCLED") {
                     SivirRuneRecycle = new(observation.CardNo, observation.Generation) };
+                if (observation.RecycledRune is { } rune) RuleChoices.Value!.RecordPlayCostTrigger(trigger.TriggerId, rune);
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
         }

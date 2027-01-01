@@ -2218,7 +2218,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return state.TriggerQueue.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, t.PlayMoment, Instruction: TriggerInstructionOrder(t)))
             // 资源仍记实际回答步。清理时产费，触发必须在本次进场之后确认。
             .OrderBy(g => g.Key.PlayMoment?.Tick ?? g.Key.EnqueuedAtTick)
-            .ThenBy(g => g.Key.PlayMoment switch { null => 0, { InCleanup: true } => 1, _ => -1 })
+            .ThenBy(g => (int?)g.Key.PlayMoment?.Phase ?? 0)
             .ThenBy(g => g.Key.EnqueuedAtTick)
             .ThenBy(g => g.Key.BeforeDeckSlotId is { } id ? state.StackItems.TakeWhile(s => s.StackItemId != id).Count() : int.MaxValue)
             .ThenBy(g => g.Key.Instruction)
@@ -3221,6 +3221,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             events.Add(exhaustedEvent);
         }
 
+        // 替换也在这个范围内执行，费用看真正被摧毁的对象。
+        RuleChoices.Value!.PayingPlayDestruction = true;
         // The card being paid for is already on the chain when its cost asks a question.
         using (var costReplacements = PrepareDestructionReplacements(state with { PlayerExperience = playerExperience, RunePools = runePools }, playerZones, cardObjects, runePools,
             plan.DestroyedAdditionalCostTargetObjectIds, shownState: nextState))
@@ -3245,6 +3247,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 }
             }
         }
+
+        RuleChoices.Value.PayingPlayDestruction = false;
 
         // A replacement pays the additional cost, but leaves no destroyed unit
         // whose costs can authorize a graveyard play. Keep that result on the chain,
@@ -9610,6 +9614,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             };
             runePools[playerId] = currentPool;
 
+            if (paymentWindow == CommandTypes.PlayCard && RuleChoices.Value is { } frame)
+                frame.PlayCosts[runeObjectId] = PermanentPlayPhase.RunePayment;
             events.Add(CaptureRecycleObservers(new GameEvent(
                 "RUNE_RECYCLED",
                 $"{playerId} 在支付费用时回收符文获得 1 点{RuneTraitLabel(runeTrait)}符能",
@@ -9624,7 +9630,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                     ["paymentWindow"] = paymentWindow,
                     ["paymentId"] = paymentId,
                     ["runeDeckCountAfter"] = playerZones[playerId].RuneDeck.Count
-                }), playerZones, cardObjects));
+                }), playerZones, cardObjects, recycledRune: runeObjectId));
             events.Add(new GameEvent(
                 "POWER_GAINED",
                 $"{playerId} 通过支付资源动作获得 1 点{RuneTraitLabel(runeTrait)}符能",
@@ -27448,6 +27454,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         var removed = TryRemoveFieldTargetCore(zones, cards, id, false, out removal);
         if (removed && removal.WasDestroyed)
         {
+            if (RuleChoices.Value.PayingPlayDestruction) RuleChoices.Value.PlayCosts[id] = PermanentPlayPhase.AdditionalCost;
             var eventKind = removal.WasEquipment && !removal.WasUnit ? "EQUIPMENT_DESTROYED" : "UNIT_DESTROYED";
             RuleChoices.Value!.InstructionUnitEvents.AddRange(destroyedEvents.Select(observation => observation with {
                 InstructionEventKind = eventKind }));

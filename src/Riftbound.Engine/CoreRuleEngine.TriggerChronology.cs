@@ -119,7 +119,7 @@ public sealed partial class CoreRuleEngine
     private static ResolutionResult OrderPermanentPlayMoments(MatchState before, ResolutionResult result)
     {
         var state = result.State;
-        if (RuleChoices.Value is not { CommandType: CommandTypes.PlayCard, PermanentCostsPaidThrough: { } paidThrough } frame
+        if (RuleChoices.Value is not { CommandType: CommandTypes.PlayCard, CleanedUpBeforeEntry: false } frame
             || state.CardPlays.Resolved.Where(p => p.Tick == state.Tick).ToArray() is not [var play]
             || (play.Types & 3) == 0 || before.CardPlays.Resolved.Any(p => p.PlayId == play.PlayId)) return result;
 
@@ -130,40 +130,23 @@ public sealed partial class CoreRuleEngine
             var t = queue[i];
             if (!IsImmediateTrigger(t) || before.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)) continue;
             if (t.BeforeDeckSlotId is not null || t.InstructionOrder is not null) return result;
-            var cleanup = t.EnqueuedAtTick > paidThrough && t.EnqueuedAtTick < play.Tick
-                && frame.CleanupTriggers.Contains(t.TriggerId);
-            if (!cleanup && (t.EnqueuedAtTick < play.Tick || !PaidForPlay(t)))
-            {
-                if (!ObservesPlay(state, t, play, true)) return result;
-                continue;
-            }
-            queue[i] = t with { PlayMoment = new(play.PlayId, play.Tick, cleanup) };
+            PermanentPlayPhase phase;
+            if (frame.CleanupTriggers.Contains(t.TriggerId)) phase = PermanentPlayPhase.Cleanup;
+            else if (frame.PlayCostTriggers.TryGetValue(t.TriggerId, out var paid)) phase = paid;
+            else if (ObservesPlay(state, t, play, true)) continue;
+            else return result;
+
+            queue[i] = t with { PlayMoment = new(play.PlayId, play.Tick, phase) };
             changed = true;
         }
         return changed ? result with { State = state with { TriggerQueue = queue } } : result;
-
-        bool PaidForPlay(TriggerQueueItemState trigger)
-        {
-            if (trigger.TriggeredByEventKind is not ("UNIT_DESTROYED" or "EQUIPMENT_DESTROYED" or "RUNE_RECYCLED"))
-                return false;
-            var causes = result.Events.Where(e => e.Kind == trigger.TriggeredByEventKind &&
-                (e.Kind == "RUNE_RECYCLED" ? Equals(e.Payload.GetValueOrDefault("playerId"), trigger.ControllerId)
-                    : Equals(e.Payload.GetValueOrDefault("targetObjectId"), RemovedObjectId(trigger)))).ToArray();
-            return causes.Length > 0 && causes.All(e => e.Kind == "RUNE_RECYCLED"
-                ? Equals(e.Payload.GetValueOrDefault("paymentId"),
-                    PaymentCostRules.BuildPaymentId(play.Tick, "PLAY_CARD", play.PlayerId, play.Source.ObjectId))
-                : Equals(e.Payload.GetValueOrDefault("sourceObjectId"), play.Source.ObjectId)
-                    && e.Payload.GetValueOrDefault("reason") is "ADDITIONAL_COST");
-        }
     }
 
     // Combat deaths occur before the later result-determination instruction
     // (CN 467.3, 468.1, 468.3). Sharing a command tick does not make them
     // simultaneous. Within either instruction the ordinary APNAP rule applies.
     internal static int TriggerInstructionOrder(TriggerQueueItemState trigger)
-        // 357.1 的符能支付先于 357.2 的摧毁费用，即使两者都在进场前完成。
-        => trigger.InstructionOrder ?? (trigger.PlayMoment is { InCleanup: false } && trigger.TriggeredByEventKind == "RUNE_RECYCLED" ? -1
-            : trigger.TriggeredByEventKind == StandardMovementExhaustionCostEvent ? -1
+        => trigger.InstructionOrder ?? (trigger.TriggeredByEventKind == StandardMovementExhaustionCostEvent ? -1
             : trigger.TriggeredByEventKind == "BATTLE_RESULT_DETERMINED" ? 1 : 0);
 
     internal const int TargetSelectionMoment = -1;

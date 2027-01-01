@@ -183,8 +183,11 @@ public sealed partial class CoreRuleEngine
         for (var i = triggers.Count - 1; i >= 0; i--)
         {
             var slot = triggers[i].BeforeDeckSlotId ?? before.GetValueOrDefault(triggers[i].TriggerId);
-            if (triggers[i].PlayMoment is { InCleanup: false } payment && stack.Any(s => s.StackItemId == payment.PlayId))
-                slot = payment.PlayId;
+            // 本次打出没有技能留在链上时，仍须先于下一张牌的技能确认。
+            if (triggers[i].PlayMoment is { } moment)
+                slot = state.CardPlays.Resolved.SkipWhile(p => p.PlayId != moment.PlayId)
+                    .Skip(moment.Phase == PermanentPlayPhase.Cleanup ? 1 : 0)
+                    .FirstOrDefault(p => stack.Any(s => s.SourceConfirmed && s.StackItemId == p.PlayId))?.PlayId;
             if (slot is not null) position = Math.Min(position, stack.FindIndex(s => s.StackItemId == slot));
             stack.Insert(position, inConfirmationOrder[i]);
         }

@@ -10,22 +10,100 @@ namespace Riftbound.ConformanceTests;
 public sealed class UnitPlayOrderTests
 {
     // 357.2 / 359.2 / 337.1.b: destruction pays the cost before entry, so its draw resolves last.
-    [Fact]
-    public async Task SwimmerHitsBeforeDrawingForTheScrapItDestroyedAsPayment()
+    [Theory]
+    [InlineData("OGN·182/298")]
+    [InlineData("RAD·062/167")]
+    [InlineData("RAD·020/167")]
+    public async Task SwimmerHitsBeforeDrawingForTheActualPaymentVictim(string cost)
     {
-        var state = Put(Create(), "SCRAP", "OGN·182/298", "P1", "BASE");
+        var state = Put(Create(), "COST", cost, "P1", cost == "RAD·062/167" ? "HAND" : "BASE");
+        if (cost == "RAD·020/167") state = Put(state, "SENTINEL", "OGN·096/298", "P1", "BASE");
         var game = new Driver(Put(state, "SWIMMER", "RAD·014/167", "P1", "HAND"));
+        if (cost == "RAD·062/167")
+            await game.Act("P1", new PlayCardCommand("COST", cost, [], Destination: "BATTLEFIELD:BF"));
         await game.Act("P1", new PlayCardCommand("SWIMMER", "RAD·014/167", [],
-            OptionalCosts: ["DESTROY_FRIENDLY_PERMANENT:SCRAP"]));
+            OptionalCosts: ["DESTROY_FRIENDLY_PERMANENT:COST"]));
+        if (cost == "RAD·020/167")
+        {
+            var request = Assert.IsType<RuleChoiceContinuation>(game.State.PendingRuleChoice).Request;
+            await game.Act("P1", new PayCostCommand(request.Id, "RULE_REPLACEMENT", ["SACRIFICE_RECALL:COST:SENTINEL"]));
+            Assert.True(game.State.CardObjects["COST"].IsExhausted);
+        }
         var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
         await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["ENEMY"]));
         await game.ColdCheckpoint();
-        Assert.Equal(["SCRAP", "SWIMMER"], game.State.StackItems.Select(i => i.SourceObjectId));
+        Assert.Equal([cost == "RAD·020/167" ? "SENTINEL" : "COST", "SWIMMER"], game.State.StackItems.Select(i => i.SourceObjectId));
         await game.Top();
         Assert.Equal(2, game.State.CardObjects["ENEMY"].Damage);
         Assert.Empty(game.State.PlayerZones["P1"].Hand);
         await game.Top();
         Assert.Single(game.State.PlayerZones["P1"].Hand);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task OrderOfTheIlluminatorsSeparatesTheSacrificeFromTheSpiderLostInCleanup()
+    {
+        var state = Put(Put(Create(), "COST", "VEN·097", "P1", "BASE"), "HURT", "VEN·097", "P1", "BASE");
+        state = CommonTriggerTimingTests.Change(state, "HURT", c => c with { Damage = 1, DamageMarkedByPlayerIds = ["P2"] });
+        state = Put(state, "ORDER", "RAD·131/167", "P1", "BASE");
+        var game = new Driver(Put(state, "NOBLE", "OGN·208/298", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("NOBLE", "OGN·208/298", [], OptionalCosts: ["DESTROY_FRIENDLY_UNIT:COST"]));
+        Assert.False(ResolutionResult.HasOpenOrderTriggersWindow(game.State));
+        foreach (var id in new[] { "ALLY", "NOBLE" })
+        {
+            var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, [id]));
+        }
+        Assert.Equal(["COST", "HURT"], game.State.StackItems.Select(i => i.DeathObserver!.Destroyed.ObjectId));
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["NOBLE"].Tags);
+        Assert.DoesNotContain(CardObjectTags.Boon, game.State.CardObjects["ALLY"].Tags);
+        await game.Top();
+        Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["ALLY"].Tags);
+        await game.ColdCheckpoint();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OneSacrificeLetsItsLastBreathAndObserverResolveInEitherOrder(bool drawFirst)
+    {
+        var state = Put(Put(Create(), "SENTINEL", "OGN·096/298", "P1", "BASE"), "ORDER", "RAD·131/167", "P1", "BASE");
+        var game = new Driver(Put(state, "NOBLE", "OGN·208/298", "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("NOBLE", "OGN·208/298", [], OptionalCosts: ["DESTROY_FRIENDLY_UNIT:SENTINEL"]));
+        var draw = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "SENTINEL");
+        var boon = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "ORDER");
+        Assert.NotNull(draw.PlayMoment);
+        Assert.Equal(draw.PlayMoment, boon.PlayMoment);
+        await game.ColdCheckpoint();
+        await game.Act("P1", new OrderTriggersCommand(OrderedTriggerIds: drawFirst
+            ? [draw.TriggerId, boon.TriggerId] : [boon.TriggerId, draw.TriggerId]));
+        var target = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        await game.Act("P1", new ChooseCardsCommand(target.ChoiceId, target.ChoiceWindow, ["ALLY"]));
+        await game.Top();
+        if (drawFirst) Assert.Single(game.State.PlayerZones["P1"].Hand);
+        else Assert.Empty(game.State.PlayerZones["P1"].Hand);
+        Assert.Equal(!drawFirst, game.State.CardObjects["ALLY"].Tags.Contains(CardObjectTags.Boon));
+        await game.Top();
+        Assert.Single(game.State.PlayerZones["P1"].Hand);
+        Assert.Contains(CardObjectTags.Boon, game.State.CardObjects["ALLY"].Tags);
+        await game.ColdCheckpoint();
+    }
+
+    [Fact]
+    public async Task BrightFutureKeepsTheNoblesSacrificeBelowTheFollowingInstructor()
+    {
+        var state = Put(Create(), "SENTINEL", "OGN·096/298", "P2", "BASE");
+        var game = await PlayBothFromBrightFuture(state, "OGN·087/298", "OGN·208/298", ["DESTROY_FRIENDLY_UNIT:SENTINEL"]);
+        Assert.Equal(["SENTINEL", "P1-D0"], game.State.StackItems.Select(s => s.SourceObjectId));
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Single(game.State.PlayerZones["P1"].Hand);
+        Assert.Empty(game.State.PlayerZones["P2"].Hand);
+        await game.Top();
+        Assert.Single(game.State.PlayerZones["P2"].Hand);
         await game.ColdCheckpoint();
     }
 
@@ -274,7 +352,7 @@ public sealed class UnitPlayOrderTests
     }
 
     private static async Task<Driver> PlayBothFromBrightFuture(MatchState state, string second,
-        string first = "OGN·087/298")
+        string first = "OGN·087/298", string[]? firstCosts = null)
     {
         state = DeckPlaySequenceTests.TopCard(state, "P1-D0", second);
         state = DeckPlaySequenceTests.TopCard(state, "P2-D0", first);
@@ -286,7 +364,7 @@ public sealed class UnitPlayOrderTests
             var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
             await game.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [id]));
         }
-        await game.Act("P2", new PlayCardCommand("P2-D0", first, []));
+        await game.Act("P2", new PlayCardCommand("P2-D0", first, [], OptionalCosts: firstCosts));
         await game.ColdCheckpoint();
         await game.Act("P1", new PlayCardCommand("P1-D0", second, []));
         return game;

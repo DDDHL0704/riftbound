@@ -18,8 +18,10 @@ internal static class TriggerQueueRecoveryRules
                 || t.BeforeDeckSlotId is null && t.PermanentPlayStackItemId is null
                     && t.InstructionOrder is null && state.CardPlays.Resolved.Any(p =>
                         p.PlayId == moment.PlayId && p.Tick == moment.Tick && (p.Types & 3) != 0)
-                    && (moment.InCleanup ? t.EnqueuedAtTick < moment.Tick : t.EnqueuedAtTick == moment.Tick
-                        && t.TriggeredByEventKind is "UNIT_DESTROYED" or "EQUIPMENT_DESTROYED" or "RUNE_RECYCLED"))
+                    && (moment.Phase switch {
+                        PermanentPlayPhase.RunePayment or PermanentPlayPhase.AdditionalCost => t.EnqueuedAtTick == moment.Tick,
+                        PermanentPlayPhase.Cleanup => t.EnqueuedAtTick <= moment.Tick,
+                        _ => false }))
             && state.TriggerQueue.All(t => t.BeforeDeckSlotId is null || state.StackItems.Any(s =>
                 s.StackItemId == t.BeforeDeckSlotId && (CoreRuleEngine.IsDeckInstructionSlot(s)
                     || t.EnqueuedAtTick < CoreRuleEngine.ConfirmedPlayAtSlot(state, s)?.Tick
