@@ -30,6 +30,7 @@ public sealed partial class SeriesWalk(int seed)
 
     // The external rule walk observes accepted transitions, never exploratory choices.
     private Action<int, MatchState, string, GameCommand, ResolutionResult>? observe;
+    private Func<MatchState, ActionPromptDto, GameCommand?>? prefer;
     private Func<int, MatchJournalEntry, GameCommand?, IMatchSession, Task>? resume;
     private MatchClockTests.TestClock? clock;
     private bool FullGame => observe is not null || resume is not null;
@@ -44,11 +45,13 @@ public sealed partial class SeriesWalk(int seed)
     }
 
     internal Task ObserveGames(string kind, bool bestOfThree,
-        Action<int, MatchState, string, GameCommand, ResolutionResult> onStep)
+        Action<int, MatchState, string, GameCommand, ResolutionResult> onStep,
+        Func<MatchState, ActionPromptDto, GameCommand?>? preferAction = null)
     {
         format = kind;
         single = !bestOfThree;
         observe = onStep;
+        prefer = preferAction;
         return Play();
     }
 
@@ -455,7 +458,8 @@ public sealed partial class SeriesWalk(int seed)
             }
             var prompt = Players.Select(run.Live.PromptFor).First(p => p.Actionable);
             last = $"{game}/{step} {prompt.PlayerId} {string.Join(",", prompt.EnabledActions())}";
-            var command = limitedSet == null ? await Next(State, prompt) : await LimitedAction(prompt);
+            var command = prefer?.Invoke(State, prompt)
+                ?? (limitedSet == null ? await Next(State, prompt) : await LimitedAction(prompt));
             if (limitedSet != null) Assert.Contains(command.CmdType, prompt.EnabledActions());
             step++;
             await Act(prompt.PlayerId, command, step % 6 == 0);

@@ -26,6 +26,349 @@ public sealed partial class PromptCommandAuditTests(ITestOutputHelper output)
     };
 
     [Fact]
+    public async Task OnlyAnEmptyMovementCanOmitTheLocationAndTheReverseProbeAlsoFindsTheEnemyBase()
+    {
+        var s = ChosenMovementTests.Board();
+        var reverse = Independent(s, "P1").OfType<PlayCardCommand>().Where(c => c.SourceObjectId == "AOE").ToArray();
+        var empty = Assert.Single(reverse, p => p.TargetObjectIds.Count == 0 && p.Destination == "BASE");
+        var cast = await OfficialGraveyardRecastTests.Act(s, "P1", empty);
+        var audit = new Walk(792046);
+        audit.Step(1, s, "P1", empty, cast);
+        Assert.True(audit.Passed, audit.Report());
+        var resolved = await OfficialGraveyardRecastTests.Top(cast.State);
+        Assert.Equal(s.ObjectLocations["D"], resolved.State.ObjectLocations["D"]);
+        var back = Assert.Single(reverse, p => p.TargetObjectIds is ["D"] && p.Destination == "BASE:P2");
+        await Reject(s, "P1", Assert.Single(reverse, p => p.TargetObjectIds is ["D"] && p.Destination == "BASE"));
+        var moved = await OfficialGraveyardRecastTests.Act(s, "P1", back);
+        var done = await OfficialGraveyardRecastTests.Top(moved.State);
+        Assert.Contains("D", done.State.PlayerZones["P2"].Base);
+    }
+
+    [Fact]
+    public async Task BothReductionsBelongToTheHasteCostAndCannotBeSelectedAlone()
+    {
+        var s = PutUnitInBase(Create(), "EZREAL", "SFD·149/221", "P1");
+        s = Put(s, "CARD", "SFD·029/221", "P1", "HAND");
+        var options = Offered(s, ResolutionResult.BuildPrompts(s)["P1"]).OfType<PlayCardCommand>()
+            .Where(p => p.SourceObjectId == "CARD" && p.Destination == "BASE").ToArray();
+        Assert.Single(options, p => p.OptionalCosts is []);
+        var payments = options.Where(o => o.OptionalCosts is { Count: > 0 }).ToArray();
+        Assert.Equal(2, payments.Length);
+        Assert.Equal(2, payments.DistinctBy(Wire).Count());
+        foreach (var play in payments)
+        {
+            Assert.True(play.OptionalCosts is ["HASTE_READY", _]);
+            var paid = await OfficialGraveyardRecastTests.Act(s, "P1", play);
+            Assert.False(paid.State.CardObjects["CARD"].IsExhausted);
+        }
+    }
+
+    [Fact]
+    public async Task SeraphineOffersFourCompleteThreeUnitPaymentsWithNoFloatingMana()
+    {
+        var s = RadLegendPlayDiscountTests.Position(units: 4, mana: 0);
+        var payments = Offered(s, ResolutionResult.BuildPrompts(s)["P1"]).OfType<PlayCardCommand>()
+            .Where(c => c.SourceObjectId == "SPELL" && c.OptionalCosts is { Count: > 0 }).ToArray();
+        Assert.Equal(4, payments.Length);
+        var stayedReady = new HashSet<string>();
+        foreach (var play in payments)
+        {
+            Assert.Equal(4, play.OptionalCosts!.Count);
+            var paid = await OfficialGraveyardRecastTests.Act(s, "P1", play);
+            Assert.True(paid.State.CardObjects["SINGER"].IsExhausted);
+            stayedReady.Add(Assert.Single(new[] { "U0", "U1", "U2", "U3" }, id => !paid.State.CardObjects[id].IsExhausted));
+        }
+        Assert.Equal(4, stayedReady.Count);
+    }
+
+    [Fact]
+    public async Task MeditationsExplicitSecondDrawMatchesTheShortDeclarationOnlyWithTheSameCost()
+    {
+        var s = Put(Create(), "DRAW", "OGN·048/298", "P1", "HAND");
+        var prompt = ResolutionResult.BuildPrompts(s)["P1"];
+        var options = Offered(s, prompt).OfType<PlayCardCommand>().ToArray();
+        var full = Assert.Single(options, p => p.OptionalCosts is ["EXHAUST_FRIENDLY_UNIT:ALLY"]);
+        Assert.Single(full.RepeatChoices!);
+        var simple = Assert.Single(Independent(s, "P1").OfType<PlayCardCommand>(),
+            p => p.OptionalCosts is ["EXHAUST_FRIENDLY_UNIT:ALLY"] && p.SourceObjectId == "DRAW");
+        Assert.Null(simple.RepeatChoices);
+        var submitted = await new CoreRuleEngine().ResolveAsync(s, new("probe", "P1", simple.CmdType), simple, default);
+        Assert.True(submitted.Accepted, submitted.ErrorMessage);
+        var audit = new Walk(792022);
+        Assert.True(audit.SameExplicitRepeat(s, "P1", simple, submitted, options));
+        Assert.False(audit.SameExplicitRepeat(s, "P1", simple, submitted, options.Where(o => o.RepeatChoices == null)));
+        var resolved = await OfficialGraveyardRecastTests.Top(submitted.State);
+        Assert.True(resolved.State.CardObjects["ALLY"].IsExhausted);
+        Assert.Equal(2, resolved.State.PlayerZones["P1"].Hand.Count);
+    }
+
+    [Fact]
+    public async Task WrongColorRecycleIsIncompleteButTheSameAbilityMovesWithBlue()
+    {
+        var s = Put(Create(), "EZ", "SFD·082/221", "P1", "BATTLEFIELD", "BF");
+        s = s with { RunePools = new Dictionary<string, RunePool>(s.RunePools) { ["P1"] = RunePool.Empty } };
+        s = VoluntaryPaymentResourceChoicesTests.WithRune(s, RuneTrait.Purple, "PURPLE");
+        s = VoluntaryPaymentResourceChoicesTests.WithRune(s, RuneTrait.Blue, "BLUE");
+        var prompt = ResolutionResult.BuildPrompts(s)["P1"];
+        var ability = Assert.Single(Offered(s, prompt).OfType<ActivateAbilityCommand>(),
+            a => a.AbilityId == P4ActivatedAbilityCatalog.EzrealBlueSwiftMoveAbilityId);
+        var payments = new Walk(792019).SamplePayments(s, prompt, ability, null).OfType<ActivateAbilityCommand>().ToArray();
+        var purple = Assert.Single(payments, p => p.OptionalCosts is ["RECYCLE_RUNE:PURPLE"]);
+        var blue = Assert.Single(payments, p => p.OptionalCosts is ["RECYCLE_RUNE:BLUE"]);
+        await Reject(s, "P1", purple);
+        Assert.True(MissingAbilityColor(s, prompt, purple));
+        Assert.False(MissingAbilityColor(s, prompt, blue));
+        var activated = await OfficialGraveyardRecastTests.Act(s, "P1", blue);
+        var moved = await OfficialGraveyardRecastTests.Top(activated.State);
+        Assert.Contains("EZ", moved.State.PlayerZones["P1"].Base);
+        Assert.Contains("BLUE", moved.State.PlayerZones["P1"].RuneDeck);
+    }
+
+    [Fact]
+    public async Task BellowsBreathEachExecutionNeedsOneCommonLocationButEchoCanSwitchBases()
+    {
+        var s = PutUnitInBase(Create(), "ALLY2", "OGN·219/298", "P1");
+        s = Put(s, "SPELL", "SFD·080/221", "P1", "HAND");
+        var plays = Offered(s, ResolutionResult.BuildPrompts(s)["P1"]).OfType<PlayCardCommand>().ToArray();
+        static bool Mixed(IReadOnlyList<string> ids) => ids.Contains("ENEMY") && ids.Count > 1;
+        Assert.DoesNotContain(plays, p => Mixed(p.TargetObjectIds) || p.RepeatChoices?.Any(r => Mixed(r.TargetObjectIds)) == true);
+        var play = Assert.Single(plays, p => p.TargetObjectIds is ["ALLY", "ALLY2"]
+            && p.RepeatChoices is [var echo] && echo.TargetObjectIds is ["ENEMY"]);
+        var cast = await OfficialGraveyardRecastTests.Act(s, "P1", play);
+        var resolved = await OfficialGraveyardRecastTests.Top(cast.State);
+        foreach (var id in new[] { "ALLY", "ALLY2", "ENEMY" })
+            Assert.Equal(1, resolved.State.CardObjects[id].Damage);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FirstMateCannotReadyItselfButTheLegendCanChooseItInEitherOrder(bool legendFirst)
+    {
+        var s = RengarUnitPlayConfirmationTests.WithLegend(PermanentPlayTargetTests.Position("OGN·132/298"));
+        s = CommonTriggerTimingTests.Change(s, "HOST", c => c with { IsExhausted = true });
+        var early = new PlayCardCommand("UNIT", "OGN·132/298", ["UNIT"], Destination: "BASE");
+        var submitted = await OfficialGraveyardRecastTests.Act(s, "P1", early);
+        var observer = Assert.Single(submitted.State.TriggerQueue, t => t.SourceObjectId == "LEGEND");
+        Assert.Equal("UNIT", observer.UnitPlayMight!.RequestedTarget!.ObjectId);
+        Assert.True(new Walk(792052).OffersAtResolution(s, "P1", early, submitted));
+
+        var game = new StandbyDefendObserverTests.Driver(s);
+        var play = Assert.Single(Offered(s, game.PromptFor("P1")).OfType<PlayCardCommand>(),
+            p => p.SourceObjectId == "UNIT" && p.Destination == "BASE" && p.TargetObjectIds.Count == 0);
+        await game.Act("P1", play);
+        var legend = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "LEGEND");
+        var unit = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "UNIT");
+        var order = Assert.Single(Answers(game.PromptFor("P1"), game.State).OfType<OrderTriggersCommand>(),
+            c => c.OrderedTriggerIds![0] == (legendFirst ? legend.TriggerId : unit.TriggerId));
+        await game.Act("P1", order);
+        foreach (var source in legendFirst ? new[] { "UNIT", "LEGEND" } : new[] { "LEGEND", "UNIT" })
+        {
+            Assert.Equal(source, game.State.PendingCardChoice!.SourceObjectId);
+            var menus = Answers(game.PromptFor("P1"), game.State).OfType<ChooseCardsCommand>().ToArray();
+            if (source == "UNIT") Assert.DoesNotContain(menus, c => c.ChosenObjectIds is ["UNIT"]);
+            var target = source == "UNIT" ? "HOST" : "UNIT";
+            await game.Act("P1", Assert.Single(menus, c => c.ChosenObjectIds is [var id] && id == target));
+        }
+        await game.Top();
+        await game.Top();
+        Assert.False(game.State.CardObjects["HOST"].IsExhausted);
+        Assert.True(game.State.CardObjects["UNIT"].IsExhausted);
+        Assert.Equal("LEGEND", Assert.Single(game.State.CardObjects["UNIT"].UntilEndOfTurnPowerModifiers).SourceObjectId);
+        await BanishEffectPlayTests.Replay(s, game);
+    }
+
+    [Fact]
+    public async Task RenataCanTapForManaAndRecycleForBlueInOneActivation()
+    {
+        var s = RenataActivatedAbilityTests.AffordableBlueDrawPaymentState();
+        s = VoluntaryPaymentResourceChoicesTests.WithRune(s, RuneTrait.Blue, "BLUE");
+        s = VoluntaryPaymentResourceChoicesTests.WithRune(s, RuneTrait.Purple, "PURPLE");
+        s = s with
+        {
+            RunePools = new Dictionary<string, RunePool>(s.RunePools) { ["P1"] = RunePool.Empty },
+            CardObjects = new Dictionary<string, CardObjectState>(s.CardObjects)
+            {
+                ["BLUE"] = s.CardObjects["BLUE"] with { IsExhausted = false }
+            }
+        };
+        var prompt = ResolutionResult.BuildPrompts(s)["P1"];
+        var ability = Assert.Single(Offered(s, prompt).OfType<ActivateAbilityCommand>(),
+            a => a.AbilityId == P4ActivatedAbilityCatalog.RenataGlascDrawAbilityId);
+        var payments = new Walk(792048).SamplePayments(s, prompt, ability, null).OfType<ActivateAbilityCommand>().ToArray();
+        var purple = Assert.Single(payments, p => p.OptionalCosts is ["TAP_RUNE:BLUE", "RECYCLE_RUNE:PURPLE"]);
+        var blue = Assert.Single(payments, p => p.OptionalCosts is ["TAP_RUNE:BLUE", "RECYCLE_RUNE:BLUE"]);
+        await Reject(s, "P1", purple);
+        Assert.True(MissingAbilityColor(s, prompt, purple));
+        Assert.False(MissingAbilityColor(s, prompt, blue));
+        var activated = await OfficialGraveyardRecastTests.Act(s, "P1", blue);
+        Assert.Contains("BLUE", activated.State.PlayerZones["P1"].RuneDeck);
+        var resolved = await OfficialGraveyardRecastTests.Top(activated.State);
+        Assert.Equal(s.PlayerZones["P1"].Hand.Count + 1, resolved.State.PlayerZones["P1"].Hand.Count);
+    }
+
+    [Fact]
+    public async Task BothYellowRunesKeepFiorasNamedPowerPayment()
+    {
+        var s = TriggerPaymentTests.BuildFioraPowerfulReadyState(includeYellowRune: true);
+        s = VoluntaryPaymentResourceChoicesTests.WithRune(s, RuneTrait.Yellow);
+        var opened = await TriggerPaymentTests.ResolveFioraPowerfulReadyTriggerAsync(s, new CoreRuleEngine());
+        var prompt = opened.Prompts["P1"];
+        var pay = Assert.Single(Answers(prompt, opened.State).OfType<PayCostCommand>(),
+            c => c.PaymentChoiceIds is ["SPEND_POWER:yellow:1", _]);
+        var payments = new Walk(1).SamplePayments(opened.State, prompt, pay, null).OfType<PayCostCommand>().ToArray();
+        Assert.Equal(2, payments.DistinctBy(Wire).Count());
+        foreach (var payment in payments)
+        {
+            Assert.Equal("SPEND_POWER:yellow:1", payment.PaymentChoiceIds![0]);
+            var paid = await OfficialGraveyardRecastTests.Act(opened.State, "P1", payment);
+            Assert.Null(paid.State.PendingPayment);
+            Assert.Contains(payment.PaymentChoiceIds[1]["RECYCLE_RUNE:".Length..], paid.State.PlayerZones["P1"].RuneDeck);
+            var resolved = await OfficialGraveyardRecastTests.Top(paid.State);
+            Assert.False(resolved.State.CardObjects["P1-FIORA-TARGET"].IsExhausted);
+        }
+    }
+
+    [Fact]
+    public async Task StandbySpellGoesOnTheStackWhileBothTargetsStayAtTheContestedBattlefield()
+    {
+        var s = StandbySourceRulesTests.Position("OGN·220/298");
+        var game = new Driver(PutUnitInBase(s, "INCOMING", "OGN·219/298", "P2"));
+        var audit = new Walk(792022);
+        var hide = Assert.IsType<HideCardCommand>(audit.StandbyAction(game.State, game.PromptFor("P1")));
+        await game.Act("P1", hide);
+        await game.Act("P1", new EndTurnCommand());
+        await game.Act("P2", new MoveUnitCommand("INCOMING", "BASE", "BATTLEFIELD:F", []));
+        await game.Act("P2", new PassFocusCommand());
+        var prompt = game.PromptFor("P1");
+        var reveal = Assert.Single(Offered(game.State, prompt).OfType<RevealCardCommand>(),
+            c => c.SourceObjectId == "SHADOW" && c.TargetObjectIds is ["HOST", "INCOMING"]);
+        Assert.Equal("STACK", reveal.Destination);
+        var before = game.State;
+        var result = await game.TryAct("P1", reveal);
+        Assert.True(result.Accepted, result.ErrorMessage);
+        audit.Step(1, before, "P1", reveal, result);
+        Assert.True(audit.Passed, audit.Report());
+        await game.Top();
+        foreach (var id in reveal.TargetObjectIds)
+            Assert.Contains("STUNNED", game.State.CardObjects[id].UntilEndOfTurnEffects);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task BothProbesFindTheStandbyReactionAndItsFullPlayOnTheOpponentsTurn()
+    {
+        const string card = "OGN·057/298";
+        var walk = new Walk(1);
+        var start = StandbySourceRulesTests.Position(card);
+        var hide = Assert.IsType<HideCardCommand>(walk.StandbyAction(start, ResolutionResult.BuildPrompts(start)["P1"]));
+        var hidden = await OfficialGraveyardRecastTests.Act(start, "P1", hide);
+        walk.Step(1, start, "P1", hide, hidden);
+        Assert.True(hidden.State.CardObjects["SHADOW"].IsFaceDown);
+        Assert.Null(walk.StandbyAction(hidden.State, hidden.Prompts["P1"]));
+        var state = await StandbySourceRulesTests.ReadyShadow(card);
+        var before = MatchStateHasher.Hash(state);
+        Assert.Equal("P2", state.TurnPlayerId);
+        var prompt = ResolutionResult.BuildPrompts(state)["P1"];
+        Assert.IsType<RevealCardCommand>(walk.StandbyAction(state, prompt));
+        var menu = Offered(state, prompt).Select(Wire).ToHashSet();
+        var probes = Independent(state, "P1").DistinctBy(Wire).ToArray();
+        var reveal = Assert.Single(probes.OfType<RevealCardCommand>(),
+            c => c.SourceObjectId == "SHADOW" && c.TargetObjectIds is ["HOST"]);
+        var play = Assert.Single(probes.OfType<PlayCardCommand>(),
+            c => c.SourceObjectId == "SHADOW" && c.TargetObjectIds is ["HOST"] && c.OptionalCosts is []);
+        Assert.Contains(Wire(reveal), menu);
+        Assert.Contains(Wire(play), menu);
+        var quick = await OfficialGraveyardRecastTests.Act(state, "P1", reveal);
+        walk.Step(1, state, "P1", reveal, quick);
+        Assert.True(walk.Passed, walk.Report());
+        var full = await OfficialGraveyardRecastTests.Act(state, "P1", play);
+        Assert.False(quick.State.CardObjects["SHADOW"].IsFaceDown);
+        Assert.Equal(MatchStateHasher.Hash(full.State), MatchStateHasher.Hash(quick.State));
+        Assert.Equal(before, MatchStateHasher.Hash(state));
+    }
+
+    [Fact]
+    public async Task PaymentSampleKeepsTheOnlyYellowRuneForLuxEvenWhenBlueFillsTheSample()
+    {
+        var s = RestrictedManaLifecycleTests.Position("VEN·SP6");
+        s = Put(s, "SHIELD", "VEN·126", "P1", "HAND") with
+        {
+            RunePools = new Dictionary<string, RunePool>(s.RunePools) { ["P1"] = RunePool.Empty }
+        };
+        for (var i = 0; i < 5; i++)
+            s = VoluntaryPaymentResourceChoicesTests.WithRune(s, RuneTrait.Blue, $"B{i}");
+        s = VoluntaryPaymentResourceChoicesTests.WithRune(s, RuneTrait.Yellow, "Y");
+        var game = new Driver(s);
+        var play = new PlayCardCommand("SHIELD", "VEN·126", ["LUX"]);
+        var quote = new CoreRuleEngine().PreviewPlayCard(s, "P1", PlayCostPreviewTests.Request(s, play));
+        var choices = new Walk(791401).SamplePayments(s, game.PromptFor("P1"), play, quote.Cost)
+            .OfType<PlayCardCommand>().ToArray();
+        Assert.Equal(5, choices.Length); // Four equivalent blue bundles plus the one yellow bundle.
+        var paid = Assert.Single(choices, c => c.OptionalCosts!.SequenceEqual(
+            new[] { "LUX_SPELL_ONLY_RESOURCE:LUX", "RECYCLE_RUNE:Y" }));
+        await game.Act("P1", paid);
+        Assert.True(game.State.CardObjects["LUX"].IsExhausted);
+        Assert.Contains("Y", game.State.PlayerZones["P1"].RuneDeck);
+        await game.Top();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task ProbeSubmitsAllSixWaysToDivideFiveAttackDamageBetweenThreeTargets()
+    {
+        var attack = await AttackDamageDistributionTests.Attack(AttackDamageDistributionTests.Position());
+        var confirmed = await AttackDamageDistributionTests.Confirm(attack.State, "ENEMY1", "ENEMY2", "ENEMY3");
+        var resolving = await AttackDamageDistributionTests.Top(confirmed.State);
+        var options = Offered(resolving.State, resolving.Prompts["P1"]).OfType<AssignEffectDamageCommand>().ToArray();
+        Assert.Equal(6, options.Length);
+        Assert.Equal(6, options.DistinctBy(Wire).Count());
+        Assert.Contains(options, o => o.Assignments!.Select(a => a.Damage).SequenceEqual([2, 2, 1]));
+        foreach (var command in options)
+        {
+            var result = await OfficialGraveyardRecastTests.Act(resolving.State, "P1", command);
+            Assert.Null(result.State.PendingCardChoice);
+            var hits = result.Events.Where(e => e.Kind == "DAMAGE_APPLIED")
+                .ToDictionary(e => (string)e.Payload["targetObjectId"]!, e => (int)e.Payload["damage"]!);
+            foreach (var row in command.Assignments!)
+                Assert.Equal(row.Damage, hits[row.TargetObjectId]);
+        }
+    }
+
+    [Fact]
+    public async Task CancellingAfterPickingAQuantityReturnsToTheOriginalReplacementMenuAcrossCommands()
+    {
+        var s = DeathObserverAuditTests.NoReplacement();
+        var opened = await DestructionOrderTests.AltarBattle(s with
+        {
+            RunePools = new Dictionary<string, RunePool>(s.RunePools)
+            {
+                ["P2"] = new(4, 2, new Dictionary<string, int> { [RuneTrait.Blue] = 2 })
+            }
+        });
+        var audit = new Walk(792007);
+        var state = opened.State;
+        async Task Answer(string id)
+        {
+            var menu = state.PendingRuleChoice!.Request;
+            var next = await DestructionOrderTests.Select(state, id);
+            audit.Step(1, state, "P2", new PayCostCommand(menu.Id, CoreRuleEngine.RuleChoiceWindow, [id]), next);
+            Assert.True(audit.Passed, audit.Report());
+            state = next.State;
+        }
+        await Answer("ALTAR:D:BF");
+        await Answer(Assert.Single(state.PendingRuleChoice!.Request.Options,
+            o => o.Id.StartsWith("QUANTITY:", StringComparison.Ordinal) && o.Id.EndsWith(":1:1", StringComparison.Ordinal)).Id);
+        await Answer("CANCEL_DESTRUCTION_REPLACEMENT_POWER");
+        Assert.Equal(opened.State.PendingRuleChoice!.Request.Options.Select(o => o.Id),
+            state.PendingRuleChoice!.Request.Options.Select(o => o.Id));
+        Assert.Equal(4, state.RunePools["P2"].TotalPower);
+        Assert.Equal(0, state.RunePools["P2"].PaidPowerThisTurn);
+        await Answer("DECLINE");
+        Assert.Contains("D", state.PlayerZones["P2"].Graveyard);
+    }
+
+    [Fact]
     public async Task ProbeFollowsTheDefendersDestructionReplacementAndItsCancel()
     {
         // 367–368. The defender decides about the Altar during the opponent's attack.

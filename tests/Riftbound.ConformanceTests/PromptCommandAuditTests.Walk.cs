@@ -17,12 +17,24 @@ public sealed partial class PromptCommandAuditTests
         private readonly Dictionary<string, string> shortfalls = [];
         private readonly Dictionary<string, SubmitDeckCommand> decks = [];
         private readonly Dictionary<string, List<MatchState>> beforeDeck = [];
+        private MatchState? allocationMenu;
         private int games, steps;
         public bool Passed => failures.Count == 0;
         private string Format => (seed % 3) switch { 0 => "single", 1 => "series", _ => "sealed" };
-        public Task Run() => new SeriesWalk(seed).ObserveGames(Format == "sealed" ? "sealed" : "standard", Format != "single", Step);
+        public Task Run() => new SeriesWalk(seed).ObserveGames(Format == "sealed" ? "sealed" : "standard",
+            Format != "single", Step, StandbyAction);
         public string Report() => JsonSerializer.Serialize(new { seed, format = Format, games, steps, counts, failures, examples = examples.Values, shortfalls });
         private void Count(string name, int n = 1) => counts[name] = counts.GetValueOrDefault(name) + n;
+
+        // Hiding on a fork opens no chain. To reach the later reveal window
+        // (811.1.b–d), make the actual walk play the same legal declaration.
+        internal GameCommand? StandbyAction(MatchState state, ActionPromptDto prompt)
+        {
+            if (prompt.Candidates?.Any(a => a.Enabled && a.Action is CommandTypes.HideCard or CommandTypes.RevealCard) != true)
+                return null;
+            return Listed(prompt, state, allSources: true)
+                .FirstOrDefault(c => c is HideCardCommand or RevealCardCommand && Try(state, prompt.PlayerId, c).Accepted);
+        }
 
         private static (string Source, int Targets) Shape(GameCommand c) => c switch
         {
@@ -73,10 +85,11 @@ public sealed partial class PromptCommandAuditTests
         {
             foreach (var group in options.GroupBy(c => (c.CmdType, Shape(c), Variant: c switch
             {
-                _ when side == "inline" => ("", ""),
+                _ when side is "inline" or "pathInline" => ("", ""),
                 PlayCardCommand p => (p.Mode, string.Join(',', p.OptionalCosts ?? [])),
                 ActivateAbilityCommand a => (a.AbilityId, (a.AbilityInstanceId ?? "") + string.Join(',', a.OptionalCosts ?? [])),
                 LegendActCommand l => (l.AbilityId, string.Join(',', l.OptionalCosts ?? [])),
+                AssembleEquipmentCommand a => ("", string.Join(',', a.OptionalCosts ?? [])),
                 HideCardCommand h => (h.OptionalCosts?.FirstOrDefault() ?? "", h.Destination),
                 RevealCardCommand r => (r.Mode, string.Join(',', r.OptionalCosts ?? [])),
                 PayCostCommand p => (p.PaymentChoiceIds?.FirstOrDefault() ?? "", ""),
@@ -94,6 +107,29 @@ public sealed partial class PromptCommandAuditTests
                     yield return cmd;
                 }
             }
+        }
+
+        internal IEnumerable<GameCommand> SamplePayments(MatchState state, ActionPromptDto prompt,
+            GameCommand command, PlayCostBreakdownDto? cost, string counter = "inline")
+        {
+            var options = Inline(state, prompt, command, Shape(command).Source, cost);
+            return options.GroupBy(o => o.Method, o => o.Command)
+                .SelectMany(group => Pick(group, counter, 4));
+        }
+
+        private ResolutionResult SubmitPayment(MatchState state, ActionPromptDto prompt, GameCommand payment, string counter)
+        {
+            var seat = prompt.PlayerId;
+            var attempt = Try(state, seat, payment);
+            if (attempt.Accepted) Count(counter + "Accepted");
+            else if (payment is PlayCardCommand play &&
+                engine.PreviewPlayCard(state, seat, new("probe", prompt.PromptId!, state.Tick, play)).CanPay)
+                Issue("quote", state, seat, payment, attempt.ErrorMessage ?? "");
+            else if (attempt.ErrorCode == ErrorCodes.InsufficientCost
+                || attempt.ErrorCode == ErrorCodes.InvalidTarget && MissingAbilityColor(state, prompt, payment))
+                Count(counter + "Incomplete." + attempt.ErrorCode);
+            else Issue("payment", state, seat, payment, attempt.ErrorCode + " " + attempt.ErrorMessage);
+            return attempt;
         }
 
         // Every resolution is a fork of the immutable state. Neither the match
@@ -187,7 +223,7 @@ public sealed partial class PromptCommandAuditTests
             }
         }
 
-        private void Step(int game, MatchState state, string actor, GameCommand actual, ResolutionResult result)
+        internal void Step(int game, MatchState state, string actor, GameCommand actual, ResolutionResult result)
         {
             games = game;
             steps++;
@@ -201,6 +237,7 @@ public sealed partial class PromptCommandAuditTests
             if (beforeDeck.Count != 0) throw new InvalidOperationException("Missing setup submission");
             var hash = MatchStateHasher.Hash(state);
             Count("phase." + state.Phase);
+            if (actual is HideCardCommand or RevealCardCommand) Count("played." + actual.CmdType);
             if (state.SpellDuelState.IsActive) Count("duel");
             if (state.BattleState.IsActive) Count("combat");
             if (state.PendingRuleChoice != null) Count("replacement");
@@ -238,24 +275,18 @@ public sealed partial class PromptCommandAuditTests
                     if (quote is { CanPay: true } && !trial.Accepted)
                         Issue("quote", state, seat, c, trial.ErrorMessage ?? "");
                     ResolutionResult? paid = null;
-                    foreach (var payment in Pick(Inline(state, prompt, c, key.Source, quote?.Cost), "inline", 4))
+                    foreach (var payment in SamplePayments(state, prompt, c, quote?.Cost))
                     {
                         var wire = Wire(payment);
                         if (tested.ContainsKey(wire)) { Count("inlineShared"); continue; }
-                        var attempt = Try(state, seat, payment);
+                        var attempt = SubmitPayment(state, prompt, payment, "inline");
                         tested[wire] = attempt.Accepted;
                         if (attempt.Accepted)
                         {
-                            Count("inlineAccepted");
                             usable.Add(key);
                             paid ??= attempt;
                             Follow(attempt, payment);
                         }
-                        else if (payment is PlayCardCommand play &&
-                            engine.PreviewPlayCard(state, seat, new("probe", prompt.PromptId!, state.Tick, play)).CanPay)
-                            Issue("quote", state, seat, payment, attempt.ErrorMessage ?? "");
-                        else if (attempt.ErrorCode == ErrorCodes.InsufficientCost) Count("inlineIncomplete." + attempt.ErrorCode);
-                        else Issue("payment", state, seat, payment, attempt.ErrorCode + " " + attempt.ErrorMessage);
                     }
                     if (!trial.Accepted && trial.ErrorCode == ErrorCodes.InsufficientCost)
                     {
@@ -278,8 +309,8 @@ public sealed partial class PromptCommandAuditTests
                     }
                     Count("accepted");
                     usable.Add(key);
-                    if (Cancel(c)) CheckCancel(state, trial.State, seat, c, null);
-                    else Follow(trial, c);
+                    if (Cancel(c)) CheckCancel(state, trial.State, seat, c, allocationMenu);
+                    else Follow(trial, c, ParentMenu(state, trial.State, allocationMenu));
                 }
                 foreach (var pair in listed.Select(c => (c.CmdType, Shape(c).Source)).Distinct())
                 {
@@ -320,6 +351,18 @@ public sealed partial class PromptCommandAuditTests
                             Issue("mutation", state, seat, c, live.ErrorCode ?? "");
                         continue;
                     }
+                    if (c is PlayCardCommand { RepeatChoices: null } simple
+                        && SameExplicitRepeat(state, seat, simple, trial, listed))
+                    {
+                        Count("explicitRepeat");
+                        continue;
+                    }
+                    if (c is PlayCardCommand { TargetObjectIds.Count: 0, Destination: "BASE" or "" } empty
+                        && SameEmptyMove(state, seat, empty, trial, listed))
+                    {
+                        Count("emptyMove");
+                        continue;
+                    }
                     if (c is PlayCardCommand { TargetObjectIds.Count: > 0 } play)
                     {
                         if (offered.Contains(Fingerprint(play with { TargetObjectIds = [] }))
@@ -337,6 +380,8 @@ public sealed partial class PromptCommandAuditTests
                     Issue("missing", state, seat, c, "");
                 }
             }
+            // Only the accepted walk action can advance the menu across steps.
+            allocationMenu = ParentMenu(state, result.State, allocationMenu);
             if (hash != MatchStateHasher.Hash(state)) throw new InvalidOperationException("Probe changed walk position");
         }
 
@@ -356,6 +401,44 @@ public sealed partial class PromptCommandAuditTests
             }
         }
 
+        // 355.13 allows zero targets. A destination still appears on the stack
+        // for an explicit choice. Verify the actual result after both players pass.
+        private bool SameEmptyMove(MatchState state, string seat, PlayCardCommand empty,
+            ResolutionResult submitted, IEnumerable<GameCommand> listed)
+        {
+            if (!CardBehaviorRegistry.ForCardNo(empty.CardNo).Any(b => b.Mode == empty.Mode
+                && b.AnyNumberOfTargets && b.MovesTargetsToChosenLocation)) return false;
+            var full = listed.OfType<PlayCardCommand>().FirstOrDefault(p => p.SourceObjectId == empty.SourceObjectId
+                && p.Destination.Length > 0 && Wire(p with { Destination = empty.Destination }) == Wire(empty));
+            if (full == null) return false;
+            var other = Try(state, seat, full);
+            for (var i = 0; i < state.Seats.Count; i++)
+            {
+                if (!other.Accepted || !submitted.Accepted || other.State.PriorityPlayerId is not { } player
+                    || player != submitted.State.PriorityPlayerId) return false;
+                submitted = Try(submitted.State, player, new PassPriorityCommand());
+                other = Try(other.State, player, new PassPriorityCommand());
+            }
+            return other.Accepted && submitted.Accepted && !submitted.State.StackItems.Any(i => i.SourceObjectId == empty.SourceObjectId)
+                && MatchStateHasher.Hash(other.State) == MatchStateHasher.Hash(submitted.State);
+        }
+
+        // An omitted repeat defaults to the original choices. The prompt names
+        // each execution explicitly (820.2). Verify both actual plays, including
+        // what they spent and the complete events, before treating them as one.
+        internal bool SameExplicitRepeat(MatchState state, string seat, PlayCardCommand simple,
+            ResolutionResult submitted, IEnumerable<GameCommand> listed)
+        {
+            foreach (var full in listed.OfType<PlayCardCommand>().Where(p => p.SourceObjectId == simple.SourceObjectId
+                && p.RepeatChoices is { Count: > 0 } && Fingerprint(p with { RepeatChoices = null }) == Fingerprint(simple)))
+            {
+                var other = Try(state, seat, full);
+                if (other.Accepted && MatchStateHasher.Hash(other.State) == MatchStateHasher.Hash(submitted.State)
+                    && MatchStateHasher.HashValue(other.Events) == MatchStateHasher.HashValue(submitted.Events)) return true;
+            }
+            return false;
+        }
+
         private static bool ListedTuple(MatchState s, ActionPromptDto prompt, PlayCardCommand play)
         {
             var action = prompt.Candidates?.FirstOrDefault(a => a.Enabled && a.Action == CommandTypes.PlayCard);
@@ -369,7 +452,7 @@ public sealed partial class PromptCommandAuditTests
 
         // Unit entry skills can accept early targets. Prove that the ordinary
         // untargeted play reaches a prompt accepting exactly the same selection.
-        private bool OffersAtResolution(MatchState s, string player, PlayCardCommand early, ResolutionResult submitted)
+        internal bool OffersAtResolution(MatchState s, string player, PlayCardCommand early, ResolutionResult submitted)
         {
             var trial = Try(s, player, early with { TargetObjectIds = [] });
             // An object spent as an additional cost can be gone before the
@@ -386,14 +469,32 @@ public sealed partial class PromptCommandAuditTests
                 }).ToArray());
                 if (Effects(trial) == Effects(submitted)) return true;
             }
+            // 355.5.b, 383.3.d: a trailing target can belong to the observer
+            // of the play. Don't satisfy it with a different trigger's menu.
+            var source = early.SourceObjectId;
+            if (early.TargetObjectIds is [var target])
+            {
+                bool Requested(UnitPlayMightContext? context) => context?.PlayedUnit.ObjectId == early.SourceObjectId
+                    && context.RequestedTarget?.ObjectId == target;
+                source = submitted.State.TriggerQueue.FirstOrDefault(t => Requested(t.UnitPlayMight))?.SourceObjectId
+                    ?? submitted.State.StackItems.FirstOrDefault(i => Requested(i.UnitPlayMight))?.SourceObjectId
+                    ?? source;
+            }
             for (int n = 0; trial.Accepted && n < 24; n++)
             {
                 s = trial.State;
-                if (s.StackItems.Any(i => i.SourceObjectId == early.SourceObjectId
+                if (s.StackItems.Any(i => i.SourceObjectId == source
                     && i.TargetObjectIds.SequenceEqual(early.TargetObjectIds))) return true;
                 if (s.PendingCardChoice is { } q && q.PlayerId == player)
-                    return Answers(trial.Prompts[player], s).OfType<ChooseCardsCommand>()
-                        .Any(a => a.ChosenObjectIds?.SequenceEqual(early.TargetObjectIds) == true && Try(s, player, a).Accepted);
+                {
+                    var choices = Answers(trial.Prompts[player], s).OfType<ChooseCardsCommand>();
+                    if (q.SourceObjectId == source)
+                        return choices.Any(a => a.ChosenObjectIds?.SequenceEqual(early.TargetObjectIds) == true
+                            && Try(s, player, a).Accepted);
+                    if (q.ChoiceWindow != "TRIGGER_CONFIRMATION" || choices.FirstOrDefault() is not { } other) return false;
+                    trial = Try(s, player, other);
+                    continue;
+                }
                 var ordering = trial.Prompts.Values.FirstOrDefault(p => p.Actionable && p.Actions.Contains(CommandTypes.OrderTriggers));
                 if (ordering != null && Answers(ordering, s).OfType<OrderTriggersCommand>().FirstOrDefault() is { } order)
                 {
@@ -412,6 +513,11 @@ public sealed partial class PromptCommandAuditTests
         private static bool HasCancel(MatchState s) =>
             s.PendingRuleChoice?.Request.Options.Any(o => o.Id.StartsWith("CANCEL_", StringComparison.Ordinal)) == true;
 
+        // Cancelling any quantity or its confirmation returns to the original
+        // payment menu, never to an intermediate range (371.2, 445.2).
+        private static MatchState? ParentMenu(MatchState from, MatchState to, MatchState? menu)
+            => !HasCancel(to) ? null : HasCancel(from) ? menu : from;
+
         private void CheckCancel(MatchState from, MatchState to, string seat, GameCommand c, MatchState? menu)
         {
             // Selection receipts and the new prompt id can change. The board, resources
@@ -424,18 +530,20 @@ public sealed partial class PromptCommandAuditTests
             }
             static string Choices(RuleChoiceRequest q) => MatchStateHasher.HashValue(new { q.PlayerId, q.Kind, q.Options });
             Count("cancel");
-            if (to.PendingRuleChoice?.Request is not { } next || HasCancel(to) || next.PlayerId != seat
-                || Facts(menu ?? from) != Facts(to)
-                || menu?.PendingRuleChoice?.Request is { } first && Choices(first) != Choices(next))
-                Issue("cancel", from, seat, c, "menu or position changed");
+            if (to.PendingRuleChoice?.Request is not { } next || HasCancel(to) || next.PlayerId != seat)
+                Issue("cancel", from, seat, c, "no parent menu");
+            else if (Facts(menu ?? from) != Facts(to))
+                Issue("cancel", from, seat, c, "position changed " + menu?.PendingRuleChoice?.Request.Kind);
+            else if (menu?.PendingRuleChoice?.Request is { } first && Choices(first) != Choices(next))
+                Issue("cancel", from, seat, c, $"options changed {first.Kind} -> {next.Kind}");
         }
 
-        internal void Follow(ResolutionResult result, GameCommand origin)
+        internal void Follow(ResolutionResult result, GameCommand origin, MatchState? initialMenu = null)
         {
             if (origin is SurrenderCommand) return;
             // Explore sibling answers, then finish each selected path even if the branch budget is exhausted.
             var siblings = 48;
-            Visit(result, 0, null);
+            Visit(result, 0, initialMenu);
             void Visit(ResolutionResult current, int depth, MatchState? menu)
             {
                 var s = current.State;
@@ -469,8 +577,34 @@ public sealed partial class PromptCommandAuditTests
                         var trial = Try(s, seat, c);
                         if (!trial.Accepted && trial.ErrorCode == ErrorCodes.InsufficientCost)
                         {
-                            var funded = Fund(s, seat, c);
-                            if (funded == null) { Count("pathUnfunded"); continue; }
+                            var quote = c is PlayCardCommand card
+                                ? engine.PreviewPlayCard(s, seat, new("probe", prompt.PromptId!, s.Tick, card)) : null;
+                            if (quote is { CanPay: true }) Issue("quote", s, seat, c, trial.ErrorMessage ?? "");
+                            // A later play can also use a resource ability, e.g. Lux, in
+                            // its payment. Keep following a paid path before testing refusal.
+                            ResolutionResult? funded = null;
+                            foreach (var paid in SamplePayments(s, prompt, c, quote?.Cost, "pathInline"))
+                            {
+                                var attempt = SubmitPayment(s, prompt, paid, "pathInline");
+                                if (!attempt.Accepted) continue;
+                                if (funded == null) funded = attempt;
+                                else if (siblings > 0)
+                                {
+                                    siblings--;
+                                    Visit(attempt, depth + 1, null);
+                                }
+                            }
+                            funded ??= Fund(s, seat, c);
+                            if (funded == null)
+                            {
+                                Count("pathUnfunded");
+                                if (s.PendingEffectPlay != null && c is PlayCardCommand &&
+                                    all.OfType<RefusePlayPaymentCommand>().Any(r => Wire(r.AsPlayCard()) == Wire(c)
+                                        && Try(s, seat, r).Accepted)) Count("pathRefusalAvailable");
+                                var label = "path " + c.CmdType + " " + s.CardObjects.GetValueOrDefault(Shape(c).Source)?.CardNo;
+                                shortfalls.TryAdd(label, $"{games}/{steps} {quote?.Message ?? trial.ErrorMessage} {Wire(c)}");
+                                continue;
+                            }
                             trial = funded;
                         }
                         if (!trial.Accepted)
@@ -480,7 +614,7 @@ public sealed partial class PromptCommandAuditTests
                         }
                         if (Cancel(c)) { CheckCancel(s, trial.State, seat, c, menu); continue; }
                         progressed = true;
-                        Visit(trial, depth + 1, HasCancel(trial.State) ? menu ?? s : null);
+                        Visit(trial, depth + 1, ParentMenu(s, trial.State, menu));
                     }
                 }
                 if (!progressed)
