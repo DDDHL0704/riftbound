@@ -191,6 +191,7 @@ internal sealed partial class RuleAudit
             discount += reductions.Count(c => c.EndsWith(":MANA"));
             targetDiscount += reductions.Count(c => c.EndsWith(":POWER"));
             discount += 5 * Markers("RAGING_DRAKE_NEXT_SPELL_COST_REDUCTION");
+            if (flow) floorOne += 2 * friends.Count(c => Printed(c).Contains("你从你的废牌堆中打出的{{流转}}法术费用减少{{2}}，不得低于{{1}}"));
             floorOne += friends.Count(c => Field(before,c) != null && Printed(c).Contains("则你打出法术所需的法力费用减少"));
             foreach (var c in board.Where(c => c.AttachedToObjectId == null))
             {
@@ -242,7 +243,7 @@ internal sealed partial class RuleAudit
             var values = friends.Select(c => calculated[c.ObjectId]);
             discount += text.Contains("最高战力值") ? values.DefaultIfEmpty().Max() : 2 * values.Count(v => v >= 5);
         }
-        if (text.Contains("如果对手得分距离胜利得分不超过3分") && before.PlayerScores.Any(p =>
+        if (text.Contains("如果对手得分距离胜利得分不超过3分，则此法术的费用减少{{2}}") && before.PlayerScores.Any(p =>
             p.Key != player && p.Value >= 5 + fields.Count(f => Printed(f).Contains("使赢得游戏所需的分数+1")))) discount += 2;
         if (text.Contains("若如此做，则我的费用减少{{2}}") && choices.Any(c => c.StartsWith("RETURN_FRIENDLY_EQUIPMENT:")))
             discount += 2;

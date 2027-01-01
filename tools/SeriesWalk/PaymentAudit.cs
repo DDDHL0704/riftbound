@@ -16,7 +16,7 @@ internal sealed partial class RuleAudit
         foreach (var e in result.Events.Where(e => e.Kind is "UNIT_TOKEN_CREATED" or "EQUIPMENT_TOKEN_CREATED"))
         {
             if (Text(e,"playerId") is not { } p) continue;
-            if (e.Kind == "EQUIPMENT_TOKEN_CREATED") equipmentPlayed.Add(p);
+            // Ornn’s Forge explicitly excludes tokens from its own discount.
             if (Text(e,"destinationZone") != "BATTLEFIELD") continue;
             playedHere.Add(p);
             if (p == prior.TurnPlayerId && (Text(e,"battlefieldObjectId") ?? Text(e,"battlefieldId")) is { } field)
@@ -123,7 +123,7 @@ internal sealed partial class RuleAudit
                 {
                     var text = Printed(skill);
                     Check("paySpellSource", spell && !skill.IsExhausted && skill.ControllerId == player
-                        && text.Contains("仅可用于打出法术"));
+                        && text.Contains("用于打出法术"));
                     if (spell) mana += Symbols(text,"获得")?.Mana ?? 0;
                 }
                 if (option.StartsWith("RECYCLE_RUNE:") && state.CardObjects.TryGetValue(option[13..],out var rune)
