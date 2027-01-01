@@ -77,23 +77,79 @@ public sealed partial class CoreRuleEngine
             ?? trigger.FieldContext?.BattlefieldUnitPlay?.Unit;
 
     private static bool CompanionPlayControllerMatches(TriggerQueueItemState companion, StackItemState item)
-        => companion.ControllerId == item.ControllerId || companion.UnitEvent?.SpellInstruction?.PlayedUnit is not null;
+        => companion.ControllerId == item.ControllerId || companion.UnitEvent?.SpellInstruction?.PlayedUnit is not null
+            || companion.UnitEntryContext?.EnteringPlayerId == item.ControllerId;
 
-    private static CardPlayHistoryEntry? SinglePermanentPlay(MatchState state, long tick)
-        => state.CardPlays.Resolved.Where(p => p.Tick == tick && (p.Types & 3) != 0).Take(2).ToArray() is [var play]
-            ? play : null;
-
-    private static CardPlayHistoryEntry? SingleObservedPlay(MatchState before, ResolutionResult result)
+    // 420.4.a：一条命令可以完成多次打出。只有整批都能对回具体的打出，才细分先后。
+    private static Dictionary<string, int>? PermanentPlayPositions(MatchState state,
+        IReadOnlyList<TriggerQueueItemState> batch, long tick)
     {
-        var state = result.State;
-        // 337.1.b：上级效果还可能继续打出。只对独立打出且全部观察技能都能归到这一张的情况补排序。
-        if (state.TriggerQueue.Count == 0 || before.TriggerQueue.Count != 0
-            || state.TriggerQueue.Any(t => t.PermanentPlayStackItemId is not null)
-            || RuleChoices.Value is not { CommandType: CommandTypes.PlayCard or CommandTypes.RevealCard,
-                Origin.PendingEffectPlay: null, ResolutionItem: null, DiscardPlayBattlefields.Count: 0 }
-            || state.PendingEffectPlay is not null || state.StackItems.Any(IsDeckInstructionSlot)
-            || result.Events.Any(e => e.Kind is "UNIT_TOKEN_CREATED" or "EQUIPMENT_TOKEN_CREATED")) return null;
-        return SinglePermanentPlay(state, state.Tick);
+        var history = state.CardPlays.Resolved;
+        var plays = Enumerable.Range(0, history.Count).Where(i => history[i].Tick == tick && (history[i].Types & 3) != 0).ToArray();
+        if (plays.Length == 0) return null;
+        var onlyPlay = plays.Length == 1 && !history.Any(p => p.Tick == tick && (p.Types & 3) == 0);
+        var positions = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var trigger in batch)
+        {
+            var matches = plays.Where(i => ObservesPlay(state, trigger, history[i], onlyPlay)).Take(2).ToArray();
+            if (matches is not [var position]) return null;
+            positions[trigger.TriggerId] = position;
+        }
+        return positions;
+    }
+
+    private static bool ObservesPlay(MatchState state, TriggerQueueItemState trigger, CardPlayHistoryEntry play, bool onlyPlay)
+    {
+        if (trigger.PermanentPlayStackItemId is { } id) return id == play.PlayId;
+        if (CompanionPlayedUnit(trigger) is { } unit) return unit == play.Source;
+        if (trigger.UnitEntryContext is { } entry)
+            return entry.Entered == play.Source && entry.EnteringPlayerId == play.PlayerId
+                && ValidUnitEntryTrigger(entry, trigger.EffectKind, trigger.ControllerId, trigger.SourceCardNo);
+        if (trigger.ControllerId != play.PlayerId) return false;
+        if (trigger.SourceUnitTokens is { Timing: "PLAY" } tokens)
+            return tokens.Source == play.Source && tokens.CapturedTick == play.Tick;
+        if (trigger.SourcePlayDraw is { } draw)
+            return trigger.SourceObjectId == play.Source.ObjectId && draw.SourceGeneration == play.Source.Generation
+                && draw.CapturedTick == play.Tick;
+        if (trigger.FieldContext is { PaidUnitTrigger.Event: "PLAY" } paid)
+            return trigger.SourceObjectId == play.Source.ObjectId && paid.SourceGeneration == play.Source.Generation
+                && paid.PaidUnitTrigger.CapturedTick == play.Tick;
+        if (trigger.HighCostPlayObserver is { CardPlay: { } card })
+            return card.PlayId == play.PlayId && card.Source == play.Source && ValidHighCostTrigger(state, trigger);
+        if (trigger.OutsideHandPlayObserver is { } observed)
+            return observed.PlayId == play.PlayId && observed.Played == play.Source && ValidOutsideHandPlayTrigger(state, trigger);
+        if (trigger.InsightContext is { Kind: "GRANTED_PREDICT" or "PRINTED_PREDICT" } predict)
+            return trigger.SourceObjectId == play.Source.ObjectId && predict.SourceGeneration == play.Source.Generation
+                && (predict.PredictGrant?.CapturedTick ?? predict.PrintedPredict?.CapturedTick) == play.Tick
+                && ValidInsightTrigger(predict, trigger.EffectKind, trigger.ControllerId, play.CardNo)
+                && ValidPredictEntryBindings(state, predict, trigger.SourceObjectId);
+        if (trigger.UnitEvent is { } context && context.CapturedTick == play.Tick)
+        {
+            var matches = context.Timing switch {
+                PlayFinalizationScope.Card => context.FinalizedPlay?.PlayId == play.PlayId,
+                // Creation can also cause entry. Only the incarnation that entered for this play belongs here.
+                EntryTimingScope.WhenEnter => trigger.SourceObjectId == play.Source.ObjectId
+                    && context.SourceGeneration == play.Source.Generation && context.CardNo == play.CardNo,
+                "FRIENDLY_UNIT_PLAYED" or "ANOTHER_UNIT_PLAYED" => context.Other?.Binding == play.Source && context.Other.CardNo == play.CardNo,
+                "FIRST_CARD_PLAYED" or "SECOND_CARD_PLAYED" => state.CardPlays.Resolved.Where(p => p.PlayerId == play.PlayerId)
+                    .ElementAtOrDefault(context.Timing == "FIRST_CARD_PLAYED" ? 0 : 1)?.PlayId == play.PlayId,
+                "PLAY_AFTER_ANOTHER_CARD" or UnitEventTimings.PrintedPowerCardPlayed => onlyPlay,
+                _ => trigger.TriggeredByEventKind is "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD"
+                        or "EQUIPMENT_PLAYED_TO_BASE" or "EQUIPMENT_PLAYED_TO_BATTLEFIELD"
+                    && UnitEventTimingMatches(context.Timing, "PLAY") && trigger.SourceObjectId == play.Source.ObjectId
+                    && context.SourceGeneration == play.Source.Generation && context.CardNo == play.CardNo
+            };
+            return matches && ValidUnitEvent(state, context, trigger.EffectKind, trigger.SourceObjectId, trigger.SourceCardNo, trigger.ControllerId);
+        }
+        if (!onlyPlay) return false;
+        var item = state.StackItems.FirstOrDefault(i => i.StackItemId == play.PlayId);
+        if (trigger.StandbyObserver is { } standby)
+            return item?.PlayedFromStandby is not null && ValidStandbyObserver(state, standby, trigger.EffectKind,
+                trigger.SourceObjectId, trigger.SourceCardNo, trigger.ControllerId);
+        return trigger.InsightContext is { Kind: "FIRST_PERMANENT" } field
+            && item?.Destination == "BATTLEFIELD:" + field.BattlefieldObjectId
+            && ValidInsightTrigger(field, trigger.EffectKind, trigger.ControllerId, trigger.SourceCardNo)
+            && ValidConquestLookSource(state, field, trigger.SourceObjectId);
     }
 
     // 383.3.b.1：唯一的观察技能无法支付横置费用时，沿原流程放弃它，无需先问顺序。
@@ -105,37 +161,8 @@ public sealed partial class CoreRuleEngine
             || TriggerCostChoices(state, BuildStackItemForOrderedTrigger(state, trigger)).Length != 0;
     }
 
-    private static bool ObservesSinglePlay(MatchState state, TriggerQueueItemState trigger,
-        StackItemState item, CardPlayHistoryEntry play)
-    {
-        if (trigger.ControllerId != item.ControllerId || play.PlayerId != item.ControllerId
-            || play.PlayId != item.StackItemId || play.Source.ObjectId != item.SourceObjectId
-            || play.CardNo != item.CardNo) return false;
-        if (trigger.HighCostPlayObserver is { CardPlay: { } card })
-            return card.PlayId == play.PlayId && card.Source == play.Source && ValidHighCostTrigger(state, trigger);
-        if (trigger.OutsideHandPlayObserver is { } observed)
-            return observed.PlayId == play.PlayId && observed.Played == play.Source && ValidOutsideHandPlayTrigger(state, trigger);
-        if (trigger.StandbyObserver is { } standby)
-            return item.PlayedFromStandby is not null && ValidStandbyObserver(state, standby, trigger.EffectKind,
-                trigger.SourceObjectId, trigger.SourceCardNo, trigger.ControllerId);
-        if (trigger.InsightContext is { Kind: "FIRST_PERMANENT" } field)
-            return item.Destination == "BATTLEFIELD:" + field.BattlefieldObjectId
-                && ValidInsightTrigger(field, trigger.EffectKind, trigger.ControllerId, trigger.SourceCardNo)
-                && ValidConquestLookSource(state, field, trigger.SourceObjectId);
-        return trigger.UnitEvent is { } unit && unit.CapturedTick == play.Tick
-            && (unit.Timing switch {
-                PlayFinalizationScope.Card => unit.FinalizedPlay?.PlayId == play.PlayId,
-                // Creation can also cause entry. Only the incarnation that actually entered for this play belongs here.
-                EntryTimingScope.WhenEnter => trigger.SourceObjectId == play.Source.ObjectId
-                    && unit.SourceGeneration == play.Source.Generation && unit.CardNo == play.CardNo,
-                "FRIENDLY_UNIT_PLAYED" or "ANOTHER_UNIT_PLAYED" => unit.Other?.Binding == play.Source && unit.Other.CardNo == play.CardNo,
-                "FIRST_CARD_PLAYED" or "SECOND_CARD_PLAYED" or "PLAY_AFTER_ANOTHER_CARD" or UnitEventTimings.PrintedPowerCardPlayed => true,
-                _ => false })
-            && ValidUnitEvent(state, unit, trigger.EffectKind, trigger.SourceObjectId, trigger.SourceCardNo, trigger.ControllerId);
-    }
-
     private static ResolutionResult DeferCompanionPermanentPlayOrdering(MatchState before, ResolutionResult result,
-        CardPlayHistoryEntry? singlePlay = null)
+        IReadOnlyDictionary<string, int>? positions = null)
     {
         if (!result.Accepted) return result;
         var state = result.State; var queue = state.TriggerQueue.ToList(); var events = result.Events.ToList();
@@ -144,12 +171,12 @@ public sealed partial class CoreRuleEngine
         foreach (var item in state.StackItems.Where(i => i.SourceConfirmed
             && !before.StackItems.Any(old => old.StackItemId == i.StackItemId)))
         {
-            if (singlePlay is not null && (singlePlay.PlayId != item.StackItemId
-                || !state.TriggerQueue.All(t => ObservesSinglePlay(state, t, item, singlePlay)))) continue;
-            var companion = singlePlay is null
+            var companion = positions is null
                 ? companions.FirstOrDefault(t => CompanionPlayControllerMatches(t, item)
                     && CompanionPlayedUnit(t)?.ObjectId == item.SourceObjectId)
-                : state.TriggerQueue.FirstOrDefault(t => CanConfirmPlayObserver(state, t));
+                : state.TriggerQueue.FirstOrDefault(t => positions.TryGetValue(t.TriggerId, out var index)
+                    && state.CardPlays.Resolved[index].PlayId == item.StackItemId
+                    && CompanionPlayControllerMatches(t, item) && CanConfirmPlayObserver(state, t));
             if (companion is null || queue.Any(t => t.PermanentPlayStackItemId == item.StackItemId)) continue;
             // CN383.3.d / 388–389: independent play skills, delayed grants and
             // embedded skills earned from the same actual play share an ordering
@@ -170,10 +197,13 @@ public sealed partial class CoreRuleEngine
         StackItemState item, long? enqueuedAtTick)
     {
         if (enqueuedAtTick is not { } capturedTick) return false;
-        if (!CompanionPlayControllerMatches(companion, item) || companion.EnqueuedAtTick != capturedTick) return false;
+        if (companion.PermanentPlayStackItemId is not null || !CompanionPlayControllerMatches(companion, item)
+            || companion.EnqueuedAtTick != capturedTick) return false;
         if (CompanionPlayedUnit(companion) is not { } unit)
-            return SinglePermanentPlay(state, capturedTick) is { } single
-                && ObservesSinglePlay(state, companion, item, single);
+            return PermanentPlayPositions(state, [companion], capturedTick) is { } positions
+                && state.CardPlays.Resolved[positions[companion.TriggerId]] is { } observed
+                && observed.PlayId == item.StackItemId && observed.Source.ObjectId == item.SourceObjectId
+                && observed.CardNo == item.CardNo && observed.PlayerId == item.ControllerId;
         if (unit.ObjectId != item.SourceObjectId
             || !state.CardPlays.Resolved.Any(play => play.PlayId == item.StackItemId && play.Source == unit
                 && play.CardNo == item.CardNo && play.PlayerId == item.ControllerId && play.Tick == capturedTick)) return false;

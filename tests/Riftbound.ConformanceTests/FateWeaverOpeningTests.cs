@@ -14,7 +14,7 @@ public sealed class FateWeaverOpeningTests(ITestOutputHelper output)
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task OrdinaryBrightFutureOpeningResolvesWeaverAfterTheOffTurnOwnersSkillsAndReplaysItsOriginalChoice(bool draw)
+    public async Task OrdinaryBrightFutureOpeningConfirmsTheOffTurnSkillsFirstThenResolvesWeaverBeforeThem(bool draw)
     {
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory,
             "Fixtures", "fate-weaver-bright-future-opening.json")));
@@ -41,7 +41,11 @@ public sealed class FateWeaverOpeningTests(ITestOutputHelper output)
                 Assert.False(session.PromptFor("P1").Actionable);
             }
         }
-        Assert.Equal(32, journal.Entries.Count);
+        Assert.Equal(28, journal.Entries.Count);
+        // 337.1.b、383.4.a.2、340.1：使节先入场，先排加力与经验。编织者后入场，先结算。
+        var envoy = recipe.GetProperty("expectedEnvoy").GetString()!;
+        var envoyPower = current.CardObjects[envoy].Power;
+        Assert.Equal(0, current.PlayerExperience.GetValueOrDefault("P2"));
         var choice = Assert.IsType<PendingCardChoiceState>(current.PendingCardChoice);
         var spells = recipe.GetProperty("expectedSpellIds").Deserialize<string[]>()!;
         Assert.Equal("DECK_EFFECT", choice.ChoiceWindow); Assert.Equal("P1", choice.PlayerId);
@@ -61,11 +65,27 @@ public sealed class FateWeaverOpeningTests(ITestOutputHelper output)
         Assert.True(expected.Accepted, expected.ErrorMessage);
         Assert.Equal(MatchStateHasher.Hash(expected.State), MatchStateHasher.Hash(result.State));
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(expected.Events), JsonSerializer.SerializeToNode(result.Events)));
-        Assert.Null(current.PendingCardChoice); Assert.Empty(current.StackItems);
+        Assert.Null(current.PendingCardChoice);
+        Assert.Equal(2, current.StackItems.Count);
+        Assert.Equal(envoy, current.StackItems[0].SourceObjectId);
+        Assert.NotNull(current.StackItems[1].UnitPlayMight);
+        Assert.Equal(envoyPower, current.CardObjects[envoy].Power);
         Assert.Equal(handCount + (draw ? 1 : 0), current.PlayerZones["P1"].Hand.Count);
         Assert.Equal(tail, current.PlayerZones["P1"].MainDeck.Take(tail.Length));
         Assert.Equal(expectedRest, current.PlayerZones["P1"].MainDeck.Skip(tail.Length).Order());
         Assert.Equal(draw ? 3 : 4, Assert.Single(result.Events, e => e.Kind == "CARDS_RECYCLED").Payload["count"]);
+        foreach (var entry in recipe.GetProperty("afterWeaverChoice").EnumerateArray())
+        {
+            await Submit(entry.GetProperty("playerId").GetString()!, entry.GetProperty("clientIntentId").GetString()!,
+                JsonNode.Parse(entry.GetProperty("rawCommand").GetRawText())!.AsObject());
+            if (journal.Entries.Count == 31)
+            {
+                Assert.Equal(envoyPower + 1, current.CardObjects[envoy].Power);
+                Assert.Equal(0, current.PlayerExperience.GetValueOrDefault("P2"));
+            }
+        }
+        Assert.Equal(33, journal.Entries.Count);
+        Assert.Empty(current.StackItems);
         Assert.Equal(1, current.PlayerExperience["P2"]);
         await Cold();
         var frame = Frame();

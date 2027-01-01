@@ -160,7 +160,7 @@ public sealed class SourceBoonMightTests
         Assert.Contains("HOST", game.State.PlayerZones["P1"].Hand);
         Assert.DoesNotContain("HOST", JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(game.State)["P2"].Stack));
         var before = game.Events().Length; await game.Top();
-        Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(game.Events().Skip(before)));
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(before), "HOST");
         Assert.DoesNotContain(CardObjectTags.Boon, game.State.CardObjects["HOST"].Tags);
         Assert.Equal(4, game.State.CardObjects["HOST"].Power); await game.Replay();
     }

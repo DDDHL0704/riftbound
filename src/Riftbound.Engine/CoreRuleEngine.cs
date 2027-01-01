@@ -2211,30 +2211,15 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         MatchState state,
         IReadOnlyList<TriggerQueueItemState> orderedTriggers)
     {
-        var legalBlocks = BuildLegalResolutionTriggerControllerBlocks(state);
-        var submittedBlocks = BuildTriggerControllerBlocks(orderedTriggers);
-        if (legalBlocks.Count != submittedBlocks.Count)
+        // 连续两次打出可能由同一玩家排序。按每组的长度核对，不能按玩家把两组合并。
+        var offset = 0;
+        foreach (var block in BuildLegalResolutionTriggerControllerBlocks(state))
         {
-            return false;
+            if (!block.TriggerIds.ToHashSet(StringComparer.Ordinal).SetEquals(
+                    orderedTriggers.Skip(offset).Take(block.TriggerIds.Count).Select(t => t.TriggerId))) return false;
+            offset += block.TriggerIds.Count;
         }
-
-        for (var index = 0; index < legalBlocks.Count; index++)
-        {
-            if (!string.Equals(legalBlocks[index].ControllerId, submittedBlocks[index].ControllerId, StringComparison.Ordinal)
-                || legalBlocks[index].EnqueuedAtTick != submittedBlocks[index].EnqueuedAtTick
-                || legalBlocks[index].InstructionOrder != submittedBlocks[index].InstructionOrder)
-            {
-                return false;
-            }
-
-            if (!legalBlocks[index].TriggerIds.ToHashSet(StringComparer.Ordinal)
-                    .SetEquals(submittedBlocks[index].TriggerIds))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return offset == orderedTriggers.Count;
     }
 
     private static IReadOnlyList<TriggerControllerBlock> BuildLegalResolutionTriggerControllerBlocks(MatchState state)
@@ -2250,11 +2235,18 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             .OrderBy(g => g.Key.EnqueuedAtTick)
             .ThenBy(g => g.Key.BeforeDeckSlotId is { } id ? state.StackItems.TakeWhile(s => s.StackItemId != id).Count() : int.MaxValue)
             .ThenBy(g => g.Key.Instruction)
-            .SelectMany(moment => BuildApnapTriggerControllerBlocks(state, moment.ToArray(), moment.Key.EnqueuedAtTick, moment.Key.Instruction)).ToArray();
+            .SelectMany(moment => {
+                var batch = moment.ToArray();
+                if (batch.Length > 1 && moment.Key.EnqueuedAtTick is { } tick
+                    && PermanentPlayPositions(state, batch, tick) is { } positions)
+                    return batch.GroupBy(t => positions[t.TriggerId]).OrderBy(group => group.Key)
+                        .SelectMany(group => BuildApnapTriggerControllerBlocks(state, group.ToArray(), tick));
+                return BuildApnapTriggerControllerBlocks(state, batch, moment.Key.EnqueuedAtTick);
+            }).ToArray();
     }
 
     private static IReadOnlyList<TriggerControllerBlock> BuildApnapTriggerControllerBlocks(
-        MatchState state, IReadOnlyList<TriggerQueueItemState> triggers, long? enqueuedAtTick, int instructionOrder)
+        MatchState state, IReadOnlyList<TriggerQueueItemState> triggers, long? enqueuedAtTick)
     {
         var triggerIdsByController = triggers
             .Where(trigger => !string.IsNullOrWhiteSpace(trigger.ControllerId))
@@ -2267,7 +2259,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
         return OrderTriggerApnapControllerIds(state, triggerIdsByController.Keys)
             .Select(controllerId => new TriggerControllerBlock(
                 controllerId,
-                triggerIdsByController.TryGetValue(controllerId, out var triggerIds) ? triggerIds : [], enqueuedAtTick, instructionOrder, triggers[0].BeforeDeckSlotId))
+                triggerIdsByController.TryGetValue(controllerId, out var triggerIds) ? triggerIds : [], enqueuedAtTick))
             .ToArray();
     }
 
@@ -2312,32 +2304,6 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 ["enqueuedAtTick"] = block.EnqueuedAtTick
             })
             .ToArray();
-    }
-
-    private static IReadOnlyList<TriggerControllerBlock> BuildTriggerControllerBlocks(
-        IReadOnlyList<TriggerQueueItemState> triggerQueue)
-    {
-        var blocks = new List<TriggerControllerBlock>();
-        foreach (var trigger in triggerQueue)
-        {
-            var last = blocks.LastOrDefault();
-            if (last is not null
-                && string.Equals(last.ControllerId, trigger.ControllerId, StringComparison.Ordinal)
-                && last.BeforeDeckSlotId == trigger.BeforeDeckSlotId
-                && last.EnqueuedAtTick == trigger.EnqueuedAtTick && last.InstructionOrder == TriggerInstructionOrder(trigger))
-            {
-                blocks[^1] = last with
-                {
-                    TriggerIds = last.TriggerIds.Concat([trigger.TriggerId]).ToArray()
-                };
-                continue;
-            }
-
-            blocks.Add(new TriggerControllerBlock(trigger.ControllerId, [trigger.TriggerId], trigger.EnqueuedAtTick,
-                TriggerInstructionOrder(trigger), trigger.BeforeDeckSlotId));
-        }
-
-        return blocks;
     }
 
     private static ResolutionResult ResolveChooseHandCardsRuntime(
@@ -2671,7 +2637,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
     private sealed record TriggerControllerBlock(
         string ControllerId,
         IReadOnlyList<string> TriggerIds,
-        long? EnqueuedAtTick, int InstructionOrder, string? BeforeDeckSlotId);
+        long? EnqueuedAtTick);
 
     private static bool TryReadPayCostPayload(
         GameCommand command,
@@ -16005,9 +15971,8 @@ public sealed partial class CoreRuleEngine : IRuleEngine
                 {
                     ["stackItemId"] = resolvedItem.StackItemId,
                     ["controllerId"] = resolvedItem.ControllerId,
-                    ["sourceObjectId"] = !IsParsedUnitHeldContext(resolvedItem.HeldContext) && resolvedItem.NativeUnitActivation is null && resolvedItem.SelfMovement is null && resolvedItem.ConquestToken is null && resolvedItem.NamedUnitSwap is null && resolvedItem.SourceUnitTokens is null && resolvedItem.ReadyObjectTrigger is null && resolvedItem.SourceReadied is null && resolvedItem.BeginningRune is null && !HasTargetedMovementSkill(resolvedItem) && resolvedItem.EmpowerActivation is null && resolvedItem.EmpowerOtherObserver is null && resolvedItem.OutsideHandPlayObserver is null && resolvedItem.HighCostPlayObserver is null && resolvedItem.SelfMightActivation is null && resolvedItem.RecycleMightActivation is null && resolvedItem.BorrowedExhaust is null && resolvedItem.MightySkill is null && resolvedItem.SourceBoonMight is null && resolvedItem.ConquestSource is null && resolvedItem.UnitEvent is null && resolvedItem.FieldContext?.Kind is not (AttackAreaDamageKind or AttackMightDamageKind or CombatMightDamageKind or CombatKeywordDoubleKind or EmpoweredAttackDestroyKind or AttackWeaponDamageKind or AttackRallyKind or DisarmKind or PaidUnitStunKind or PaidUnitDestroyKind or StunReadyPowerKind or StunMoveSourceKind or StunBoonKind or SelfActionPowerKind)
-                        ? resolvedItem.SourceObjectId
-                        : ResolutionResult.VisibleObjectIdForViewer(nextState, resolvedItem.SourceObjectId, ProjectionViewers.Spectator),
+                    // 393：权威事件保留来源，由每个查看者的事件投影决定是否显示编号。
+                    ["sourceObjectId"] = resolvedItem.SourceObjectId,
                     ["effectKind"] = resolvedItem.EffectKind,
                     ["cardNo"] = resolvedItem.CardNo,
                     ["targetObjectIds"] = resolvedItem.UnitEvent is null && resolvedItem.NativeUnitActivation is null && resolvedItem.LegendFieldEffect is null && resolvedItem.LegendDuelMovement is null && resolvedItem.LegendUnitKeyword is null && resolvedItem.LegendUnitEffect is null && resolvedItem.LegendEquipmentReady is null && resolvedItem.BorrowedExhaust is null && resolvedItem.FieldContext?.Kind is not (PaidUnitStunKind or PaidUnitDestroyKind or StunBoonKind) ? resolvedItem.TargetObjectIds.ToArray()

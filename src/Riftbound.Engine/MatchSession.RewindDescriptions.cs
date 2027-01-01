@@ -83,15 +83,9 @@ public sealed partial class MatchSession
         var names = new List<string>();
         foreach (var source in sources.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()))
         {
+            // 洞察等选牌只授权当时的选择者查看这些牌，不能扩大到普通快照或他人的悔棋记录。
             if (!before.CardObjects.TryGetValue(source, out var card)
-                || ResolutionResult.VisibleObjectIdForViewer(before, source, playerId) == "HIDDEN")
-                continue;
-            // The ordinary object-id projection does not redact an owner's own
-            // deck IDs. Only a card currently observed or revealed is nameable.
-            if (before.PlayerZones.Values.Any(zones => zones.MainDeck.Contains(source) || zones.RuneDeck.Contains(source))
-                && !viewedDeckCards.Contains(source)
-                && !CoreRuleEngine.CanViewObservedDeckCard(before, source, playerId)
-                && !CoreRuleEngine.IsPubliclyRevealedDeckCard(before, source))
+                || !viewedDeckCards.Contains(source) && ResolutionResult.VisibleObjectIdForViewer(before, source, playerId) == "HIDDEN")
                 continue;
             if (OfficialCardSourceIdentityGroups.KnownDisplayName(card.CardNo) is { } name)
                 names.Add($"「{name}」");

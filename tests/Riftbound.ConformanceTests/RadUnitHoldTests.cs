@@ -159,7 +159,7 @@ public sealed class RadUnitHoldTests
         Assert.Equal("HIDDEN", Assert.IsType<Dictionary<string, object?>>(Assert.Single(ResolutionResult.BuildSnapshots(game.State)["P2"].Stack))["sourceObjectId"]);
         var resultCount = game.Events().Length;
         await Drain(game);
-        Assert.DoesNotContain(game.Events().Skip(resultCount), e => e.Event.Payload.TryGetValue("sourceObjectId", out var source) && Equals(source, "HOST"));
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(resultCount), "HOST");
         Assert.Equal(no == Evelynn ? 2 : 1, game.State.PlayerScores["P1"]);
         await game.Replay();
     }

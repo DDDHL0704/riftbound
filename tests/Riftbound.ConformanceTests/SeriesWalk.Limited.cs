@@ -202,17 +202,21 @@ public sealed partial class SeriesWalk
                 foreach (var suggestion in sample)
                 {
                     var choice = Fund(suggestion, row);
+                    PlayCostQuoteDto? quote = null;
                     if (choice is PlayCardCommand play)
                     {
-                        var quote = await run.Live.PreviewPlayCardAsync(player,
+                        quote = await run.Live.PreviewPlayCardAsync(player,
                             new($"walk-{game}-{step}", prompt.PromptId!, prompt.SnapshotTick!.Value, play), default);
                         if (!quote.IsValid || !quote.CanPay || quote.RequiresTargetSelection)
                         {
+                            // A complete negative quote is testable on the original position too.
+                            if (InspectPayment != null && quote.IsValid && !quote.RequiresTargetSelection)
+                                await ProbePayment(engine, State, prompt, choice, "offered", quote);
                             Count("conditional/" + (quote.ErrorCode ?? "price"));
                             continue;
                         }
                     }
-                    var trial = await engine.ResolveAsync(State, new("offered", player, choice.CmdType), choice, default);
+                    var trial = await ProbePayment(engine, State, prompt, choice, "offered", quote);
                     if (trial.Accepted)
                     {
                         Count("ok/" + choice.CmdType);
@@ -227,7 +231,7 @@ public sealed partial class SeriesWalk
         }
         foreach (var basic in BasicOptions(prompt, enabled))
         {
-            var result = await engine.ResolveAsync(State, new("basic", player, basic.CmdType), basic, default);
+            var result = await ProbePayment(engine, State, prompt, basic, "basic");
             Count((result.Accepted ? "ok/" : "declined/") + basic.CmdType);
             if (!result.Accepted) signals.Add($"{game}/{step + 1} {basic.CmdType} {result.ErrorCode}");
         }
@@ -242,7 +246,7 @@ public sealed partial class SeriesWalk
             var legal = new List<GameCommand>();
             foreach (var answer in answers)
             {
-                var trial = await engine.ResolveAsync(State, new("answer", player, answer.CmdType), answer, default);
+                var trial = await ProbePayment(engine, State, prompt, answer, "answer");
                 Count((trial.Accepted ? "ok/" : "declined/") + answer.CmdType + (trial.Accepted ? "" : "/" + trial.ErrorCode));
                 if (trial.Accepted) legal.Add(answer);
             }
@@ -324,7 +328,7 @@ public sealed partial class SeriesWalk
         {
             var (option, kind) = omitted.OrderBy(_ => random.Next())
                 .OrderByDescending(o => o.Kind is "standby" or "reveal").First();
-            var trial = await engine.ResolveAsync(State, new("missing", player, option.CmdType), option, default);
+            var trial = await ProbePayment(engine, State, prompt, option, "missing");
             Count($"reverse/{kind}/" + (trial.Accepted ? "accepted" : trial.ErrorCode));
             if (trial.Accepted) signals.Add($"{game}/{step + 1} missing {kind}");
         }

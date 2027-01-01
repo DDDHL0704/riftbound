@@ -114,11 +114,30 @@ public sealed partial class CoreRuleEngine
         StackItemState[] inConfirmationOrder)
     {
         var stack = state.StackItems.Where(i => !triggers.Any(t => t.PermanentPlayStackItemId == i.StackItemId)).ToList();
-        for (var i = 0; i < triggers.Count; i++)
+        // 337.1.b：后打出的牌若没有伴随技能，它自己的技能仍在链上。早一张的整组必须插在它下面。
+        var before = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (stack.Any(item => item.SourceConfirmed))
         {
-            if (triggers[i].BeforeDeckSlotId is { } id)
-                stack.Insert(stack.FindIndex(s => s.StackItemId == id), inConfirmationOrder[i]);
-            else stack.Add(inConfirmationOrder[i]);
+            var history = state.CardPlays.Resolved;
+            foreach (var batch in triggers.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, Instruction: TriggerInstructionOrder(t))))
+            {
+                if (batch.Key.EnqueuedAtTick is not { } tick || PermanentPlayPositions(state, batch.ToArray(), tick) is not { } positions)
+                    continue;
+                foreach (var (triggerId, index) in positions)
+                {
+                    var later = history.Skip(index + 1).FirstOrDefault(play => (play.Types & 3) != 0 && stack.Any(item =>
+                        item.SourceConfirmed && item.StackItemId == play.PlayId));
+                    if (later is not null) before[triggerId] = later.PlayId;
+                }
+            }
+        }
+        // 337.1.b：从最后确认的技能往前放。前面的技能不能越过已经排在它后面的技能。
+        var position = stack.Count;
+        for (var i = triggers.Count - 1; i >= 0; i--)
+        {
+            var slot = triggers[i].BeforeDeckSlotId ?? before.GetValueOrDefault(triggers[i].TriggerId);
+            if (slot is not null) position = Math.Min(position, stack.FindIndex(s => s.StackItemId == slot));
+            stack.Insert(position, inConfirmationOrder[i]);
         }
         return stack.ToArray();
     }

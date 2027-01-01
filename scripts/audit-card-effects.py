@@ -1245,10 +1245,13 @@ def native_unit_activation_binding(card: dict, clause: dict, sources: Sources) -
             "if (!ValidNativeUnitActivation(state, stackItem))",
             "nativeAbility.ModifiesUnitSource && !NativeUnitActivationSourceStillOnField(state, stackItem)",
             "stackItem = MaskTargetsFromPreviousGenerations(state, stackItem);",
-            "!IsParsedUnitHeldContext(resolvedItem.HeldContext) && resolvedItem.NativeUnitActivation is null",
+            '["sourceObjectId"] = resolvedItem.SourceObjectId,',
             '"targetObjectIds"] = resolvedItem.UnitEvent is null && resolvedItem.NativeUnitActivation is null',
             "return RedactNativeUnitActivationSource(state, stackItem, Resolve"
                 + ("XerathDamage" if xerath else "ViDoublePower") + "AbilityStackItem(state, stackItem));"],
+        "src/Riftbound.Engine/GameEventObjectRefProjector.cs": [
+            "var payload = RedactHiddenPayloadRecord(gameEvent.Payload, Hide, out var changed);",
+            "var view = new EventView(eventState, viewerPlayerId ?? ProjectionViewers.Spectator);"],
         "src/Riftbound.Engine/CoreRuleEngine.NativeUnitActivations.cs": [
             "if (!result.Accepted || !ability.BindsUnitSource)",
             "new(source.ObjectId, source.ObjectGeneration)", "source.CopyFaceTransitions?.Count ?? 0",

@@ -191,8 +191,7 @@ public sealed partial class RellAttackArmamentPlayTests
         Assert.True(firstPrivateEvent >= 0);
         // Only inspect events born after the real return. Earlier accepted
         // public records remain untouched, including a skill earned on field.
-        Assert.All(game.Events().Skip(firstPrivateEvent), record =>
-            Assert.DoesNotContain("\"RELL\"", JsonSerializer.Serialize(record.Event.Payload)));
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(firstPrivateEvent), "RELL");
         await game.Replay();
     }
 

@@ -145,8 +145,7 @@ public sealed class IvernRevealedDeckSelectionTests
         var spectator = MatchReplayRedactor.BuildSpectatorFrame(game.State.RoomId, game.State.Tick,
             game.Events().Length, [], game.State);
         Assert.DoesNotContain("\"IVERN\"", JsonSerializer.Serialize(spectator));
-        Assert.All(game.Events().Skip(firstContinuationEvent),
-            entry => Assert.DoesNotContain("\"IVERN\"", JsonSerializer.Serialize(entry.Event.Payload)));
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(firstContinuationEvent), "IVERN");
         await game.ColdCheckpoint();
     }
 

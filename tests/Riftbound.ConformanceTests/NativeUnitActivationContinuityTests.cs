@@ -56,9 +56,7 @@ public sealed class NativeUnitActivationContinuityTests
         Assert.Equal(privateSource, MatchStateHasher.HashValue(game.State.CardObjects["HOST"]));
         Assert.Equal(pool, MatchStateHasher.HashValue(game.State.RunePools));
         Assert.Equal(Xerath(no) ? 3 : 0, game.State.CardObjects["ENEMY"].Damage);
-        foreach (var entry in game.Events().Skip(firstEvent))
-            foreach (var key in new[] { "sourceObjectId", "unitSourceObjectId" })
-                Assert.NotEqual("HOST", entry.Event.Payload.GetValueOrDefault(key));
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(firstEvent), "HOST");
         await game.Replay();
     }
 

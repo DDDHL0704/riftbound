@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Riftbound.CardCatalog;
 using Riftbound.Contracts;
+using Riftbound.ConformanceTests;
 using Riftbound.Engine;
 
 // Independent observer. Consume accepted states and events only, never legality,
@@ -18,6 +19,11 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
     private string actor = "";
 
     private readonly HashSet<string> played = [], fields = [];
+    // CN 133.1–3, 178.2–3. Signature cards keep their types and a unit/gear has both.
+    private static bool IsSpell(OfficialCard c) => c.CardCategoryNameList.Any(t => t is "法术" or "专属法术");
+    private static bool IsGear(OfficialCard c) => c.CardCategoryNameList.Any(t => t is "装备" or "专属装备");
+    private static bool IsUnit(OfficialCard c) => c.CardCategoryNameList.Any(t => t is "单位" or "英雄单位" or "专属单位");
+
     public string Report(int seed, object? limited) => JsonSerializer.Serialize(new { seed, steps, games, legends, colors,
         counts, failures, examples, limited, played, fields, seenCards, samples });
     public bool Passed => failures.Count == 0;
@@ -49,6 +55,10 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
         after = result.State.LastCompletedSeriesGame is { } end && end.GameNumber == game ? end.State : result.State;
         events = result.Events;
         context = $"{game}/{steps}/{command.CmdType} t{after.TurnNumber}";
+        var publicToken = false;
+        var leaks = PrivateObjectIdAudit.Leaks(game, result, () => publicToken = true).ToArray();
+        if (publicToken) Sample("publicTokenId");
+        Check("privateId", leaks.Length == 0, string.Join(", ", leaks.Distinct()));
         if (command is DraftPickCommand pick)
         {
             Check("draft", pick.PickNumber == (steps + 1) / 2 && result.Accepted);
@@ -126,21 +136,26 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
                 else if (text.Contains("{{反应}}")) Check("reactionPlay", result.Accepted);
                 else if (text.Contains("{{迅捷}}")) Check("swiftPlay", result.Accepted);
             }
-            // CN 383.3.d / 420.4.a. A trigger already on the stack cannot be reordered
-            // with the same player's new observer still in the queue.
-            foreach (var item in after.StackItems.Where(i => i.SourceConfirmed &&
-                !before.StackItems.Any(priorItem => priorItem.StackItemId == i.StackItemId)))
-                if (events.Any(e => e.Kind is "UNIT_PLAYED_TO_BASE" or "UNIT_PLAYED_TO_BATTLEFIELD"
-                    && Text(e, "unitObjectId") == item.SourceObjectId))
-                    Check("playOrder", !after.TriggerQueue.Any(t => t.ControllerId == item.ControllerId
-                        && t.UnitEvent?.Timing is "FRIENDLY_UNIT_PLAYED" or "ANOTHER_UNIT_PLAYED"
-                        && !before.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)));
+        }
+        // CN 383.3.d / 420.4.a. The linked stack item waits for ordering too.
+        // Match each play separately, including plays completed by the same effect.
+        foreach (var item in after.StackItems.Where(i => i.SourceConfirmed))
+        {
+            var entry = after.CardPlays.Resolved.FirstOrDefault(p => p.Tick == after.Tick && p.PlayId == item.StackItemId);
+            if (entry is null || !after.TriggerQueue.Any(t => t.ControllerId == item.ControllerId
+                && t.UnitEvent?.Timing is "FRIENDLY_UNIT_PLAYED" or "ANOTHER_UNIT_PLAYED"
+                && t.UnitEvent.Other?.Binding == entry.Source)) continue;
+            Check("playOrder", after.TriggerQueue.Any(t => t.ControllerId == item.ControllerId
+                && t.PermanentPlayStackItemId == item.StackItemId && t.SourceObjectId == item.SourceObjectId), entry.CardNo);
         }
         Inventory(command);
         Sequence();
         Windows(command, result);
         Numbers();
-        Costs();
+        Costs(command);
+        if (command is LegendActCommand activation && Shield(actor, activation.TargetObjectIds) is int tax
+            && after.StackItems.LastOrDefault()?.LegendUnitEffect is { } effect && (tax > 0 || effect.SpellshieldTaxPower > 0))
+            Check("skillShield", effect.SpellshieldTaxPower == tax, $"{effect.SpellshieldTaxPower}/{tax}");
         Keywords();
         Combat(command, result);
         BoardMight(result);

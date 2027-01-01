@@ -149,7 +149,7 @@ public sealed class LegendEmpowerOtherTests
         Assert.DoesNotContain("LEGEND", JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(returned.State)["P2"].Stack));
         ArmamentMightTests.PublicRecovery(returned.State);
         var done = await Top(returned.State);
-        Assert.DoesNotContain("\"LEGEND\"", JsonSerializer.Serialize(done.Events));
+        PrivateObjectIdAudit.AssertPrivateEvents(done.State, done.Events, "LEGEND");
         Assert.False(done.State.CardObjects["LEGEND"].IsEmpowered);
     }
 }

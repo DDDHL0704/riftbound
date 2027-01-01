@@ -138,6 +138,7 @@ public static class GameEventObjectRefProjector
         private bool IsHidden(string id)
         {
             if (id == "HIDDEN") return true;
+            id = StackObjectRules.ReferencedCardId(state, id);
             if (!hidden.TryGetValue(id, out var value))
             {
                 if (!state.CardObjects.TryGetValue(id, out var card)) return false;
@@ -193,9 +194,10 @@ public static class GameEventObjectRefProjector
                 && marker.IndexOf('|') != marker.LastIndexOf('|'))
                 payload = new Dictionary<string, object?>(payload) { ["effectId"] = CoreRuleEngine.PublicEffectText(marker) };
             // 393：结算事件记录的是已公开链项的牌面。来源后来换区，只裁掉对象引用。
-            if (changed && gameEvent.Kind is ("STACK_ITEM_RESOLVED" or "STACK_ITEM_SUSPENDED" or "EFFECT_PLAY_REQUESTED")
-                && gameEvent.Payload.GetValueOrDefault("cardNo") is { } face && payload.GetValueOrDefault("cardNo") is null)
-                payload = new Dictionary<string, object?>(payload) { ["cardNo"] = face };
+            var publicFace = gameEvent.Kind is "STACK_ITEM_RESOLVED" or "STACK_ITEM_SUSPENDED" or "EFFECT_PLAY_REQUESTED"
+                ? ReadText(gameEvent.Payload.GetValueOrDefault("cardNo")) : null;
+            if (changed && publicFace is not null && payload.GetValueOrDefault("cardNo") is null)
+                payload = new Dictionary<string, object?>(payload) { ["cardNo"] = publicFace };
             if (gameEvent.Kind == "MANA_GAINED" && gameEvent.Payload.ContainsKey("deckRevealHash"))
                 payload = new Dictionary<string, object?>(payload) { ["sourceCardNo"] = gameEvent.Payload["sourceCardNo"] };
             if (gameEvent.Kind == "MULLIGAN_COMPLETED" && ReadText(payload.GetValueOrDefault("playerId")) != viewer)
@@ -217,6 +219,7 @@ public static class GameEventObjectRefProjector
             {
                 description = ResolutionResult.ReplaceObjectId(state, description, id, "一张牌");
                 var cardNo = state.CardObjects.GetValueOrDefault(id)?.CardNo;
+                if (cardNo == publicFace) continue; // StackAction 的公开牌名和编号分开处理。
                 var name = OfficialCardSourceIdentityGroups.KnownDisplayName(cardNo);
                 if (cardNo is not null) description = description.Replace(cardNo, "一张牌", StringComparison.Ordinal);
                 if (name is not null) description = description.Replace(name, "一张牌", StringComparison.Ordinal);
@@ -351,9 +354,10 @@ public static class GameEventObjectRefProjector
         out bool changed)
     {
         var key = NormalizePayloadKey(rawKey);
-        if (TryGetObjectIdPrefix(key, out _))
+        var stackId = key is "stackItemId" or "stackItemIds";
+        if (stackId || TryGetObjectIdPrefix(key, out _))
         {
-            return RedactHiddenObjectIdValue(value, hide, out changed);
+            return RedactHiddenObjectIdValue(value, hide, stackId, out changed);
         }
 
         if (TryGetCardIdentityPrefix(key, out var cardNoPrefix) && redactedCardNoPrefixes.Contains(cardNoPrefix))
@@ -386,28 +390,21 @@ public static class GameEventObjectRefProjector
         return changed ? visible : null;
     }
 
-    private static object? RedactHiddenObjectIdValue(
-        object? value,
-        Func<string, bool> hide,
-        out bool changed)
+    private static object? RedactHiddenObjectIdValue(object? value, Func<string, bool> hide, bool stackId, out bool changed)
     {
+        // 链号中的公开步号仍用于关联事件，来源换区后只收起私密部分。
+        string Redacted(string id) => stackId && StackObjectRules.ActivationTick(id) is { } tick
+            ? $"STACK-{tick}-HIDDEN" : "HIDDEN";
+
         if (TryReadString(value, out var text))
         {
             changed = hide(text);
-            return changed ? "HIDDEN" : value;
+            return changed ? Redacted(text) : value;
         }
 
         var objectIds = ReadStringList(value).ToArray();
-        if (objectIds.Length == 0)
-        {
-            changed = false;
-            return value;
-        }
-
         changed = objectIds.Any(hide);
-        return changed
-            ? objectIds.Select(objectId => hide(objectId) ? "HIDDEN" : objectId).ToArray()
-            : value;
+        return changed ? objectIds.Select(id => hide(id) ? Redacted(id) : id).ToArray() : value;
     }
 
     private static object? RedactNestedHiddenPayloadValue(

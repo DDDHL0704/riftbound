@@ -4132,7 +4132,7 @@ public static partial class MatchRecoveryValidator
             ValidateBattlefieldConquestChoiceStackViews(view.Snapshot.Stack, authoritativeState, $"snapshot for {view.PlayerId}", errors);
             ValidateMightySkillStackViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateRepeatDestinationViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
-            ValidateLocationDamageViews(view.Snapshot.Stack, authoritativeState, errors, $"snapshot for {view.PlayerId}");
+            ValidateLocationDamageViews(view.Snapshot.Stack, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
             ValidateDamageMarkerViews(view.Snapshot, authoritativeState, errors, $"snapshot for {view.PlayerId}");
             ValidateBattleLimitedView(view, authoritativeState, errors);
             ValidateDynamicPowerAuraViews(view.Snapshot, authoritativeState, view.PlayerId, errors, $"snapshot for {view.PlayerId}");
@@ -6318,7 +6318,7 @@ public static partial class MatchRecoveryValidator
         ValidateBattlefieldConquestChoiceStackViews(stackItems, authoritativeState, "spectator replay frame", errors);
         ValidateMightySkillStackViews(stackItems, authoritativeState, errors, "spectator replay frame");
         ValidateRepeatDestinationViews(stackItems, authoritativeState, errors, "spectator replay frame");
-        ValidateLocationDamageViews(stackItems, authoritativeState, errors, "spectator replay frame");
+        ValidateLocationDamageViews(stackItems, authoritativeState, ProjectionViewers.Spectator, errors, "spectator replay frame");
         var authoritativeStackItemsById = new Dictionary<string, StackItemState>(StringComparer.Ordinal);
         foreach (var authoritativeStackItem in authoritativeState.StackItems)
         {
@@ -6481,6 +6481,7 @@ public static partial class MatchRecoveryValidator
             return false;
         }
 
+        objectId = StackObjectRules.ReferencedCardId(state, objectId);
         if (CoreRuleEngine.IsPubliclyRevealedHandCard(state, objectId) || CoreRuleEngine.IsPubliclyRevealedDeckCard(state, objectId)) return false;
 
         foreach (var zones in state.PlayerZones.Values)

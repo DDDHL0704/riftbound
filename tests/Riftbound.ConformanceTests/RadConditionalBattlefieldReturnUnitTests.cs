@@ -14,9 +14,10 @@ public sealed class RadConditionalBattlefieldReturnUnitTests
     private const string Stranger = "RAD·107/167";
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SubmittedMatchOffersSeparateBattlefieldAndEnemyStepsForBothPlayPaths(bool standby)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task SubmittedMatchOffersSeparateBattlefieldAndEnemyStepsForBothPlayPaths(bool standby, bool contestHome)
     {
         const string homeCard = "OGN·297/298", awayCard = "OGN·276/298";
         var game = await BattlefieldOpening.Start($"malicious-stranger-opening-{standby}", homeCard, awayCard,
@@ -51,9 +52,10 @@ public sealed class RadConditionalBattlefieldReturnUnitTests
             Assert.DoesNotContain(source, JsonSerializer.Serialize(game.SnapshotFor("P2")));
         }
         await game.Act("P1", new EndTurnCommand());
+        var enemyField = contestHome ? home : away;
         if (standby)
         {
-            await game.Act("P2", new MoveUnitCommand(enemy, "BASE", $"BATTLEFIELD:{away}"));
+            await game.Act("P2", new MoveUnitCommand(enemy, "BASE", $"BATTLEFIELD:{enemyField}"));
             await game.PassResponses();
             Assert.Equal("P2", game.State.FocusPlayerId);
             await game.Act("P2", new PassFocusCommand());
@@ -75,20 +77,31 @@ public sealed class RadConditionalBattlefieldReturnUnitTests
         Assert.Equal(standby ? home : null, game.State.ObjectLocations[source].BattlefieldObjectId);
         Assert.DoesNotContain(CommandTypes.ChooseCards, game.PromptFor("P2").EnabledActions());
         var choose = Candidate("P1", CommandTypes.ChooseCards);
-        Assert.Collection(choose.SelectionSteps!, fieldStep =>
+        var steps = choose.SelectionSteps!;
+        var fieldStep = steps[0];
+        Assert.True(fieldStep.Required);
+        Assert.Equal("选择一处战场", fieldStep.Label);
+        string[] fields = standby ? [home] : [home, away];
+        Assert.Equal(fields.Order(), fieldStep.Choices.Select(option => option.Id).Order());
+        var enemyOffered = !standby || contestHome;
+        Assert.Equal(enemyOffered ? 2 : 1, steps.Count);
+        if (enemyOffered)
         {
-            Assert.True(fieldStep.Required); Assert.Equal("选择一处战场", fieldStep.Label);
-            Assert.Equal(new[] { home, away }.Order(), fieldStep.Choices.Select(option => option.Id).Order());
-        }, unitStep =>
-        {
-            Assert.False(unitStep.Required); Assert.Equal("选择该处的敌方单位", unitStep.Label);
-            Assert.Equal(enemy, Assert.Single(unitStep.Choices).Id);
-        });
+            Assert.False(steps[1].Required);
+            Assert.Equal("选择该处的敌方单位", steps[1].Label);
+            Assert.Equal(enemy, Assert.Single(steps[1].Choices).Id);
+        }
         var metadata = JsonSerializer.SerializeToElement(choose.Metadata);
-        await game.Act("P1", new ChooseCardsCommand(metadata.GetProperty("choiceId").GetString()!,
-            metadata.GetProperty("choiceWindow").GetString()!, [away, enemy]));
+        ChooseCardsCommand Select(params string[] targets) => new(metadata.GetProperty("choiceId").GetString()!,
+            metadata.GetProperty("choiceWindow").GetString()!, targets);
+        if (standby)
+        {
+            await Reject(game.State, Select(away));
+            if (!contestHome) await Reject(game.State, Select(away, enemy));
+        }
+        await game.Act("P1", enemyOffered ? Select(enemyField, enemy) : Select(home), verifyColdRetry: true);
         await game.PassResponses();
-        Assert.Equal(away, game.State.ObjectLocations[enemy].BattlefieldObjectId);
+        Assert.Equal(enemyField, game.State.ObjectLocations[enemy].BattlefieldObjectId);
         Assert.DoesNotContain(game.LatestEvents, item => item.Kind == "UNIT_RETURNED_TO_HAND");
         await game.Replay();
 

@@ -4,14 +4,18 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: '模式（series、sealed、draft 按三局两胜场数计，prompts 按种子轮换单局、三局两胜、现开）'
+        description: '模式（series、sealed、draft 按三局两胜场数计，prompts、resume 按种子轮换单局、三局两胜、现开）'
         type: choice
-        options: ['rules single', 'rules series', 'rules sealed', 'rules draft', pairs, battlefields, prompts]
+        options: ['rules single', 'rules series', 'rules sealed', 'rules draft', pairs, battlefields, prompts, resume]
         required: true
       first_seed:
         description: 起始种子
         type: number
         required: true
+      preferred_cards:
+        description: '优先牌号（rules single / sealed / draft，逗号或空白分隔）'
+        type: string
+        required: false
       count:
         description: 连续种子数
         type: number
@@ -37,6 +41,7 @@ env:
   FIRST_SEED: ${{ inputs.first_seed }}
   SEED_COUNT: ${{ inputs.count }}
   SHARDS: ${{ inputs.shards }}
+  PREFERRED_CARDS: ${{ inputs.preferred_cards }}
   DOTNET_NOLOGO: '1'
 
 jobs:

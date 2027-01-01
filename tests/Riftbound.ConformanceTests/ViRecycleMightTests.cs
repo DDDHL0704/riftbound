@@ -137,7 +137,7 @@ public sealed class ViRecycleMightTests
         Assert.Contains("HOST", game.State.PlayerZones["P1"].Hand);
         Assert.DoesNotContain("HOST", JsonSerializer.Serialize(ResolutionResult.BuildSnapshots(game.State)["P2"].Stack));
         var priorEvents = game.Events().Length; await game.Top();
-        Assert.DoesNotContain("\"HOST\"", JsonSerializer.Serialize(game.Events().Skip(priorEvents)));
+        PrivateObjectIdAudit.AssertPrivateEvents(game.State, game.Events().Skip(priorEvents), "HOST");
         var completion = Assert.Single(game.Events().Skip(priorEvents), e => e.Event.Kind == "STACK_ITEM_RESOLVED");
         Assert.Equal("技能结算", completion.Event.Description);
         Assert.Equal(3, game.State.CardObjects["HOST"].Power); Assert.Equal("C1", game.State.PlayerZones["P1"].MainDeck.Last());
