@@ -5,7 +5,7 @@ import { runnerImport } from "vite";
 
 const load = async (file) => (await runnerImport(file, { configFile: false })).module;
 const { buildCommand, initialSelection, objectActions } = await load("./src/game/actions.ts");
-const { aheadStep, applyChoice, carryPick, droppedChoice, placeFiltered, rewind, skipDeadTargets, targetOptions, targetTaken, toggleCost } = await load("./src/ui/table/pick.ts");
+const { aheadStep, applyChoice, carryPick, droppedChoice, placeFiltered, rewind, skipDeadTargets, skipped, targetOptions, targetTaken, toggleCost } = await load("./src/ui/table/pick.ts");
 const { decide } = await load("./src/ai/policy.ts");
 
 const list = (...ids) => ids.map((id) => ({ id, label: id }));
@@ -153,6 +153,20 @@ test("顽皮触手: a unit too strong for what the others leave is not offered, 
   // An echo has 8 of its own.
   const echoed = skipDeadTargets(toggleCost(answer(full, F1), "ECHO"));
   assert.deepEqual([open(echoed), open(take(echoed, "B"))], [["A", "B", "C", "D"], ["C", "D"]]);
+});
+
+test("顽皮触手: with no unit taken there is no place to ask for, the echo's own neither", () => {
+  const none = skipDeadTargets(skipped(grab(field)));
+  assert.equal(now(none), undefined, "the play is complete");
+  assert.deepEqual([sent(none).targetObjectIds, none.sel.destination], [[], undefined]);
+  // An echo that takes a unit has its place to choose, and one that takes none has not.
+  const echoed = skipDeadTargets(toggleCost(none, "ECHO"));
+  const one = skipDeadTargets(skipped(take(echoed, "B")));
+  assert.deepEqual([now(one).role, offered(one)], ["destination", [F1, F2]]);
+  const two = skipDeadTargets(skipped(skipDeadTargets(toggleCost(answer(skipDeadTargets(skipped(take(grab(field), "B"))), F1), "ECHO"))));
+  assert.equal(now(two), undefined);
+  const { targetObjectIds, repeatChoices } = sent(two);
+  assert.deepEqual([targetObjectIds, two.sel.destination, repeatChoices.map((r) => [r.targetObjectIds, r.destination])], [["B"], F1, [[[], ""]]]);
 });
 
 test("顽皮触手: only units of one player go together", () => {

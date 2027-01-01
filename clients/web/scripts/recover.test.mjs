@@ -1,6 +1,7 @@
 // Run from clients/web with node --test scripts/recover.test.mjs.
 // What the page asks the server for after a drop or a reload, and what it holds back until its seat is there again.
 import { strict as assert } from "node:assert";
+import { setMaxListeners } from "node:events";
 import { beforeEach, test } from "node:test";
 import * as signalR from "@microsoft/signalr";
 import { runnerImport } from "vite";
@@ -11,7 +12,7 @@ const store = () => {
 };
 Object.assign(globalThis, {
   window: globalThis,
-  document: { addEventListener() {}, documentElement: { dataset: {}, style: { setProperty() {} } }, querySelector: () => null },
+  document: Object.assign(new EventTarget(), { hidden: false, documentElement: { dataset: {}, style: { setProperty() {} } }, querySelector: () => null }),
   localStorage: store(),
   sessionStorage: store(),
   location: new URL("http://127.0.0.1/"),
@@ -19,6 +20,7 @@ Object.assign(globalThis, {
   removeEventListener() {},
   fetch: () => Promise.reject(new Error("no server")),
 });
+setMaxListeners(0, document);
 const { GameClient, isQuickRoom } = (await runnerImport("./src/net/client.ts", { configFile: false })).module;
 
 const SERVER = "http://127.0.0.1:5088", ROOM = "RB-1";
@@ -50,6 +52,12 @@ class Hub {
   onclose = () => {};
   start = async () => {};
   stop = async () => {};
+  state = signalR.HubConnectionState.Connected;
+  given = 0;
+  /** SignalR's own way to give up a line it has heard nothing from. */
+  serverTimeout = () => void this.given++;
+  /** A heartbeat reaches the page. */
+  beat = () => this.protocol.parseMessages(new Uint8Array([2, 0x91, 6]).buffer, signalR.NullLogger.instance);
   invoke = async (method, ...args) => (this.calls.push([method, ...args]), this.answers[method]?.(...args) ?? null);
   tell = (name, payload, roomId = ROOM) => this.heard.get(name)({ roomId, playerId: this.who ?? "ann", payload });
   asked = (...methods) => this.calls.map(([method]) => method).filter((m) => methods.includes(m));
@@ -57,6 +65,7 @@ class Hub {
 let hub;
 signalR.HubConnectionBuilder.prototype.build = function () {
   hub.retry = this.reconnectPolicy;
+  hub.protocol = this.protocol;
   return hub;
 };
 
@@ -477,7 +486,7 @@ test("gone from a tournament's table, the lobby knows at once by when to be back
 });
 
 test("a drop is told to the server once, when the seat is back, and the way in for the first time is not one", async (t) => {
-  t.after(() => (delete document.hidden, delete navigator.onLine));
+  t.after(() => (Object.assign(document, { hidden: false }), delete navigator.onLine));
   const told = () => hub.calls.filter(([method]) => method === "ReportDisconnect").map(([, ...said]) => said);
   /** Dropped for this reason, and back with this many tries. */
   const drops = async (error, tries = 1) => {
@@ -519,6 +528,62 @@ test("a drop is told to the server once, when the seat is back, and the way in f
   assert.deepEqual([told(), client.state.phase], [[], "lobby"]);
   await drops(new Error("cut"));
   assert.deepEqual(told(), []);
+});
+
+test("the first try to be back waits a second where the server may be stopping, and one more goes before it where the phone cut the line", async (t) => {
+  t.after(() => Object.assign(document, { hidden: false }));
+  await atTable(board("IN_PROGRESS"));
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const waits = () => [0, 1, 2, 7].map((previousRetryCount) => hub.retry.nextRetryDelayInMilliseconds({ previousRetryCount }));
+  const [USUAL, AT_ONCE] = [[1000, 3000, 3000, 3000], [0, 1000, 3000, 3000]];
+  hub.beat();
+  assert.deepEqual(waits(), USUAL);
+  document.hidden = true;
+  assert.deepEqual(waits(), AT_ONCE, "nobody saw the page");
+  // Seen again just before the browser tells of the line that went while the page slept, or silent until SignalR gave it up.
+  document.hidden = false;
+  t.mock.timers.tick(16_000);
+  assert.deepEqual(waits(), USUAL, "a heartbeat may still be on its way");
+  t.mock.timers.tick(1_000);
+  assert.deepEqual(waits(), AT_ONCE);
+  hub.beat();
+  assert.deepEqual(waits(), USUAL);
+});
+
+test("seen again, a page finds out that its line is dead in a moment, and leaves a live one alone", async (t) => {
+  assert.equal(typeof signalR.HubConnection.prototype.serverTimeout, "function", "SignalR still has it");
+  const client = await atTable(board("IN_PROGRESS"));
+  t.after(() => Object.assign(document, { hidden: false }));
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  const away = (ms) => ((document.hidden = true), document.dispatchEvent(new Event("visibilitychange")), t.mock.timers.tick(ms));
+  const seen = (ms) => ((document.hidden = false), document.dispatchEvent(new Event("visibilitychange")), t.mock.timers.tick(ms), hub.given);
+  // A heartbeat that came while the page slept is read once it wakes.
+  hub.beat();
+  away(20_000);
+  assert.equal(seen(400), 0);
+  hub.beat();
+  t.mock.timers.tick(100);
+  t.mock.timers.tick(60_000);
+  assert.equal(hub.given, 0, "nor is it looked at again");
+  away(60_000);
+  assert.deepEqual([seen(400), (t.mock.timers.tick(100), hub.given)], [0, 1]);
+  // Gone for a few seconds only: once the next heartbeat is overdue.
+  hub.given = 0;
+  hub.beat();
+  away(6_000);
+  assert.deepEqual([seen(10_900), (t.mock.timers.tick(100), hub.given)], [0, 1]);
+  // Already on its way back, or closed, there is nothing to give up; back again, the line counts from there.
+  hub.given = 0;
+  hub.state = signalR.HubConnectionState.Reconnecting;
+  away(60_000);
+  assert.equal(seen(20_000), 0);
+  hub.state = signalR.HubConnectionState.Connected;
+  away(60_000);
+  void hub.back();
+  assert.equal(seen(10_000), 0);
+  await client.close();
+  away(60_000);
+  assert.equal(seen(20_000), 0);
 });
 
 /** The server calls a pairing off, or closes a room for another `reasonCode`. */

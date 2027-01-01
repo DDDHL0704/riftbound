@@ -45,8 +45,9 @@ function whatToPlay(effect: string, plays: ObjectAction[]) {
   return kinds.every((k) => k.endsWith("单位")) ? "一名单位" : kinds.every((k) => k === "装备") ? "一件装备" : "一张牌";
 }
 
-/** The same for an effect that has its cards chosen first, and plays them once it is done. */
-export function effectChoiceNote(reason: string) {
+/** The same for an effect that has its cards chosen first, and plays them once it is done. `none`: an echo finds none left to take. */
+export function effectChoiceNote(reason: string, none: boolean) {
+  if (none) return "没有能打出的牌。";
   const price = priceWords(reason.split(" · ")[1] ?? "");
   return `选下一张要打出的牌，结算完再依次打出${price && `，${price}`}。`;
 }

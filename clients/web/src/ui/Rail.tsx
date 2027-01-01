@@ -137,7 +137,9 @@ export function Rail({ state, snapshot, prompt, objects, onHover, effectPlay, pl
     ? objects[ruleTop.sourceObjectId] ?? (ruleTop.cardNo ? ({ objectId: ruleTop.sourceObjectId, cardNo: ruleTop.cardNo } as GameObject) : undefined)
     : objects[rule?.source ?? ""];
   const effectPlayTitle = effectPlay?.source.cardNo ? cardName(effectPlay.source.cardNo) : undefined;
-  const title = quantityText?.title ?? remake?.title ?? rule?.title ?? choiceTitle ?? effectPlayTitle ?? view?.title ?? "行动";
+  // Over, the match has its result to tell, whatever was being asked as it ended.
+  const asked = type === "MATCH_RESULT" ? undefined : quantityText?.title ?? remake?.title ?? rule?.title ?? choiceTitle ?? effectPlayTitle;
+  const title = asked ?? view?.title ?? "行动";
   // The reason of a card choice is written over its cards: said by the prompt too, it is not to stand there twice.
   const words = ownWords(view?.message || prompt?.reason);
   const message = words === choiceMd?.reason ? undefined : words;

@@ -154,8 +154,9 @@ test("the box says in a sentence what to play, where it goes and what it costs",
   const AVA = "《进攻后从手牌打出待命牌》要求再次打出 · 从手牌正面朝上打出待命牌，忽略基础法力与符能，额外费用仍需支付；单位须打到技能来源当前所在的位置";
   assert.equal(note(AVA, [SPELL, UNIT], { destinationChoices: AT }), "从手牌打出一张待命牌，不用付牌面费用。");
   // Its cards chosen first: they are played, and paid for, once it is done.
-  assert.equal(actions.effectChoiceNote("《前来相助》要求再次打出 · 费用减少 3，仍需支付符能"), "选下一张要打出的牌，结算完再依次打出，法力费用减少 3，符能照付。");
-  assert.equal(actions.effectChoiceNote("《Z型驱动》要求再次打出 · 忽略一切费用，按正常步骤选择并打出"), "选下一张要打出的牌，结算完再依次打出，不用付费用。");
+  assert.equal(actions.effectChoiceNote("《前来相助》要求再次打出 · 费用减少 3，仍需支付符能", false), "选下一张要打出的牌，结算完再依次打出，法力费用减少 3，符能照付。");
+  assert.equal(actions.effectChoiceNote("《Z型驱动》要求再次打出 · 忽略一切费用，按正常步骤选择并打出", false), "选下一张要打出的牌，结算完再依次打出，不用付费用。");
+  assert.equal(actions.effectChoiceNote("《前来相助》要求再次打出 · 费用减少 3，仍需支付符能", true), "没有能打出的牌。", "the echo finds none left");
   // Nothing in the hand fits: it says so, rather than nothing.
   assert.equal(note(HERALD, []), "现在没有能打出的牌。");
   // A card from elsewhere is there to be seen: only its price is said (蚀魂夜, 传送门大营救, 曼舞手雷, 增援). 法盾 or a dearer

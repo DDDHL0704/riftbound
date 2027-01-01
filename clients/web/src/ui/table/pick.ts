@@ -582,15 +582,21 @@ export function needsConfirm(pick: Pick): boolean {
  * (灼热焦土 after the last unit of that battlefield, AUD-037). Once a target is left out every later one is too,
  * with its move: a later target would shift into the empty place in the ordered list and mean something else. So are the
  * targets a shown card gives when none is shown (战前仪式's runes). An echo has a list of its own, as has each effect of a
- * spell with two (炫音返场); the step that begins an echo asks nothing. With all answered, what was returned to pay may have
- * to be chosen again.
+ * spell with two (炫音返场); the step that begins an echo asks nothing. Nor is there a place to choose for units to go to when
+ * none was taken (顽皮触手, CN 355.13). With all answered, what was returned to pay may have to be chosen again.
  */
 export function skipDeadTargets(pick: Pick): Pick {
   let p = pick;
-  for (let step = p.action.steps[p.step]; step && ["target", "move", "repeat"].includes(step.role); step = p.action.steps[p.step]) {
+  for (let step = p.action.steps[p.step]; step && ["target", "move", "repeat", "destination"].includes(step.role); step = p.action.steps[p.step]) {
     const { role, repeat, mode } = step;
     if (role === "repeat") {
       p = applyChoice(p, step, repeat!);
+      continue;
+    }
+    if (role === "destination") {
+      const { action, sel } = chosenFor(p, step);
+      if (!action.requirement?.destinationChoicesByTargetObjectId || sel.targets.length) break;
+      p = skipped(p, true);
       continue;
     }
     const leftOut = p.action.steps.slice(0, p.step).some((s, i) => typeof p.trail?.[i] !== "string" && (s.role === "show" ? !step.required : s.role === "target" && s.mode === mode && s.repeat === repeat));
