@@ -241,6 +241,11 @@ internal sealed partial class RuleAudit
             }
             if (source != u && line.Contains("其他友方单位获得{{S}}+2") && line.Contains("男爵巢穴")) aura += 2;
             if (line.Contains("你的所有单位具有{{S}}+2")) aura += 2;
+            if (u.TokenFactoryCardNo != null && line.Contains("你的指示物单位获得{{S}}+1"))
+            {
+                aura++;
+                Sample("tokenAura");
+            }
             if (line.Contains("你的单位获得{{S}}+1。如果我{{已强化}}")) aura += source.EmpowermentCount > 0 ? 2 : 1;
             if (line.Contains("你的{{已强化}}单位获得") && source.EmpowermentCount > 0 && u.EmpowermentCount > 0) aura += 2;
             if (line.Contains("{{等级6>}} 你的单位获得") && xp >= 6) aura++;
