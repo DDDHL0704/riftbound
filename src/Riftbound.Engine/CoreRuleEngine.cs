@@ -24163,6 +24163,7 @@ public sealed partial class CoreRuleEngine : IRuleEngine
             {
                 ["stackItemId"] = targetStackItem.StackItemId,
                 ["counteredByStackItemId"] = counteringStackItem.StackItemId,
+                ["cardNo"] = targetStackItem.CardNo,
                 ["sourceObjectId"] = targetStackItem.SourceObjectId,
                 ["controllerId"] = targetStackItem.ControllerId,
                 ["counteredByPlayerId"] = counteringStackItem.ControllerId,
