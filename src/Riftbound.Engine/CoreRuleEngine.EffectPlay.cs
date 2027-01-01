@@ -352,7 +352,7 @@ public sealed partial class CoreRuleEngine
         if (p.RevealedHand is { Choosing: true }) return BuildRevealedHandPlayPrompts(state, p);
         if (HasNoEligibleHandPlay(p) || SelectingEffectCard(p) && !CombinedHandPlay(p))
             return EffectSelectionPrompts(state, p);
-        var own = ActionPromptBuilder.Build(state, p.PlayerId, true,
+        var own = ActionPromptBuilder.BuildActions(state, p.PlayerId, true,
             EffectPlayReason(p), p.IgnoreAllCosts ? [CommandTypes.PlayCard, CommandTypes.Surrender]
                 : [CommandTypes.PlayCard, .. EffectResourceActions, CommandTypes.Surrender]);
         if (p.ViewedCardIds is not null)
@@ -380,7 +380,7 @@ public sealed partial class CoreRuleEngine
         {
             var choiceState = state with { PendingCardChoice = new(p.ChoiceId, "EFFECT_PLAY", p.PlayerId,
                 0, 0, [], [], p.Optional ? "放弃此次再次打出" : "拒绝支付资源费用或无法完成此次打出，继续结算", p.Parent.SourceObjectId, p.Parent.EffectKind) };
-            var decline = ActionPromptBuilder.Build(choiceState, p.PlayerId, true, "继续结算", [CommandTypes.ChooseCards],
+            var decline = ActionPromptBuilder.BuildActions(choiceState, p.PlayerId, true, "继续结算", [CommandTypes.ChooseCards],
                 includePlayReasons: false).Candidates!.Single();
             decline = decline with { Label = p.SourceZone == "HAND" ? "不打出" : p.Optional ? "放弃再次打出" : "继续结算", Enabled = true,
                 SelectionSteps = [], CommandTemplate = new(CommandTypes.ChooseCards, [
@@ -390,7 +390,7 @@ public sealed partial class CoreRuleEngine
             own = own with { Actions = own.Actions.Concat([CommandTypes.ChooseCards]).ToArray(),
                 Candidates = own.Candidates!.Concat([decline]).ToArray() };
         }
-        return state.Seats.Keys.ToDictionary(id => id, id => id == p.PlayerId ? own
+        return state.Seats.Keys.ToDictionary(id => id, id => id == p.PlayerId ? ActionPromptBuilder.WithDiagnostics(state, own)
             : ActionPromptBuilder.Build(state, id, false, WaitingForEffectPlay + (p.ViewedCardIds is { } shown && shown.Any(id => IsPubliclyRevealedDeckCard(state, id))
                 ? "；已公开展示：" + string.Join("、", shown.Select(id => DeckChoiceLabel(state, id))) : ""), ["WAIT", CommandTypes.Surrender]));
     }
