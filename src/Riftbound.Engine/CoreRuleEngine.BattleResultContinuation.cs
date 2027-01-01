@@ -95,8 +95,13 @@ public sealed partial class CoreRuleEngine
             // including a checked target intent supplied in the same command.
             collected = RecordCardPlayHistory(state, collected);
             // 420.4.a：待命、费用和出牌次数的观察技能到这里才收齐。
-            if (SingleObservedPlay(state, collected) is { } play)
-                collected = DeferCompanionPermanentPlayOrdering(state, collected, play);
+            if (collected.State.TriggerQueue.Count > state.TriggerQueue.Count
+                && !collected.Events.Any(e => e.Kind is "UNIT_TOKEN_CREATED" or "EQUIPMENT_TOKEN_CREATED"))
+            {
+                var batch = collected.State.TriggerQueue.Where(t => !state.TriggerQueue.Any(old => old.TriggerId == t.TriggerId)).ToArray();
+                if (PermanentPlayPositions(collected.State, batch, collected.State.Tick) is { } positions)
+                    collected = DeferCompanionPermanentPlayOrdering(state, collected, positions);
+            }
             collected = StampNewTriggerQueueTimes(state, collected);
             collected = BindDeckConfirmationOrder(state, collected);
             // CN 317.2.f: retire the resolved skill before expiry clears its grant and consumption.
