@@ -19,6 +19,14 @@ internal sealed partial class RuleAudit
         !c.IsFaceDown && s.ObjectLocations.GetValueOrDefault(c.ObjectId)?.Zone is "BATTLEFIELD" or "BASE" or "LEGEND");
     private static string? Field(MatchState s, CardObjectState c) =>
         s.ObjectLocations.GetValueOrDefault(c.ObjectId)?.BattlefieldObjectId;
+    // CN 107.1.a, 198.1: players have separate bases but share each battlefield.
+    private static bool SamePlace(MatchState state, CardObjectState a, CardObjectState b)
+    {
+        if (!state.ObjectLocations.TryGetValue(a.ObjectId, out var left)
+            || !state.ObjectLocations.TryGetValue(b.ObjectId, out var right)) return false;
+        return left.BattlefieldObjectId is { } field ? field == right.BattlefieldObjectId
+            : left.Zone == "BASE" && right.Zone == "BASE" && left.PlayerId == right.PlayerId;
+    }
     private static bool Stunned(CardObjectState c) => c.UntilEndOfTurnEffects.Contains("STUNNED") || c.Tags.Contains("眩晕");
     private static int Amount(string digits) => digits.Length == 0 ? 1 : int.Parse(digits);
     // Standalone symbols, not reminder text or references in another ability.
@@ -134,7 +142,7 @@ internal sealed partial class RuleAudit
         var p = u.ControllerId!;
         var field = Field(state,u);
         var xp = state.PlayerExperience.GetValueOrDefault(p);
-        bool Here(CardObjectState c) => Field(state,c) == field;
+        bool Here(CardObjectState c) => SamePlace(state,u,c);
         bool Ally(CardObjectState c) => c.ControllerId == p;
         var friends = board.Where(c => Unit(c) && Ally(c)).ToArray();
         var others = friends.Where(c => c != u && Here(c)).ToArray();
