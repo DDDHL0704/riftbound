@@ -46,7 +46,7 @@ internal static class FateWeaverSqlAcceptance
             }
             var choice = current.PendingCardChoice ?? throw new InvalidOperationException("Weaver must suspend for its actual private choice.");
             var spells = data.GetProperty("expectedSpellIds").Deserialize<string[]>()!;
-            Check(count == 32 && choice.PlayerId == "P1" && choice.ChoiceWindow == "DECK_EFFECT"
+            Check(count == 28 && choice.PlayerId == "P1" && choice.ChoiceWindow == "DECK_EFFECT"
                 && choice.ContextObjectIds.Count == 4 && choice.RequiredCount == 0 && choice.MaxCount == 1
                 && choice.LegalObjectIds.SequenceEqual(spells), "Independent expected four-card optional spell choice, not registry-derived expectations.");
             Check(!JsonSerializer.Serialize(session.SnapshotFor("P2")).Contains(spells[0])
@@ -70,13 +70,17 @@ internal static class FateWeaverSqlAcceptance
             afterCold = true;
             var selected = new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, draw ? [spells[0]] : []);
             var resolved = await Submit("P1", "weaver-original-choice", JsonSerializer.SerializeToNode(selected, json)!.AsObject());
-            Check(current.PendingCardChoice is null && current.StackItems.Count == 0 && current.PlayerExperience["P2"] == 1
+            Check(current.PendingCardChoice is null && current.StackItems.Count == 2 && current.PlayerExperience.GetValueOrDefault("P2") == 0
                 && current.PlayerZones["P1"].Hand.Count == handCount + (draw ? 1 : 0)
                 && current.PlayerZones["P1"].MainDeck.Take(tail.Length).SequenceEqual(tail)
                 && current.PlayerZones["P1"].MainDeck.Skip(tail.Length).Order().SequenceEqual(rest), "Draw exactly the selected spell and recycle only the remaining observed cards.");
             Check(resolved.Events.Count(e => e.Kind == "CARD_REVEALED") == (draw ? 1 : 0)
                 && resolved.Events.Count(e => e.Kind == "CARD_DRAWN") == (draw ? 1 : 0)
                 && Equals(resolved.Events.Single(e => e.Kind == "CARDS_RECYCLED").Payload["count"], draw ? 3 : 4), "Reveal/draw/recycle event semantics.");
+            foreach (var entry in data.GetProperty("afterWeaverChoice").EnumerateArray())
+                await Submit(entry.GetProperty("playerId").GetString()!, entry.GetProperty("clientIntentId").GetString()!,
+                    JsonNode.Parse(entry.GetProperty("rawCommand").GetRawText())!.AsObject());
+            Check(current.StackItems.Count == 0 && current.PlayerExperience["P2"] == 1, "Resolve both earlier skills after Weaver.");
             var final = await Cold(); checkpoints.Add(new { stage = "complete-original-replay", commands = count });
             Check(count == 33 && nextMatched == 2 && coldCount == 4 && attacks.Count == 4, "Keep both original next commands, all four retained cold restores and four independent attacks.");
             results.Add(new { draw, room, commands = final.Commands.Count, events = final.Events.Count, coldRestores = coldCount,

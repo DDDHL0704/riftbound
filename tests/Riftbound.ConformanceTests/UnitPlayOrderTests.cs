@@ -46,21 +46,7 @@ public sealed class UnitPlayOrderTests
     [InlineData(true)]
     public async Task BrightFutureKeepsTheFirstUnitSkillBelowTheSecondUnitsSkill(bool drawFirst)
     {
-        var state = DeckPlaySequenceTests.TopCard(Create(), "P1-D0", "OGN·116/298");
-        state = DeckPlaySequenceTests.TopCard(state, "P2-D0", "OGN·087/298");
-        state = Put(Put(state, "CAPTAIN", "VEN·121", "P2", "BASE"),
-            "FUTURE", DeckPlaySequenceTests.BrightFuture, "P1", "HAND");
-        var game = new Driver(state);
-        await game.Act("P1", new PlayCardCommand("FUTURE", DeckPlaySequenceTests.BrightFuture, []));
-        await game.Top();
-        foreach (var id in new[] { "P1-D0", "P2-D0" })
-        {
-            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
-            await game.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [id]));
-        }
-        await game.Act("P2", new PlayCardCommand("P2-D0", "OGN·087/298", []));
-        await game.ColdCheckpoint();
-        await game.Act("P1", new PlayCardCommand("P1-D0", "OGN·116/298", []));
+        var game = await PlayBothFromBrightFuture(Put(Create(), "CAPTAIN", "VEN·121", "P2", "BASE"), "OGN·116/298");
         var draw = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "P2-D0");
         var buff = Assert.Single(game.State.TriggerQueue, t => t.SourceObjectId == "CAPTAIN");
         await game.ColdCheckpoint();
@@ -77,6 +63,91 @@ public sealed class UnitPlayOrderTests
         await game.Top();
         Assert.Equal(3, game.State.CardObjects["CAPTAIN"].Power);
         Assert.Single(game.State.PlayerZones["P2"].Hand);
+        await game.Replay();
+    }
+
+    private static async Task<Driver> PlayBothFromBrightFuture(MatchState state, string second)
+    {
+        const string instructor = "OGN·087/298";
+        state = DeckPlaySequenceTests.TopCard(state, "P1-D0", second);
+        state = DeckPlaySequenceTests.TopCard(state, "P2-D0", instructor);
+        var game = new Driver(Put(state, "FUTURE", DeckPlaySequenceTests.BrightFuture, "P1", "HAND"));
+        await game.Act("P1", new PlayCardCommand("FUTURE", DeckPlaySequenceTests.BrightFuture, []));
+        await game.Top();
+        foreach (var id in new[] { "P1-D0", "P2-D0" })
+        {
+            var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+            await game.Act(choice.PlayerId, new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, [id]));
+        }
+        await game.Act("P2", new PlayCardCommand("P2-D0", instructor, []));
+        await game.ColdCheckpoint();
+        await game.Act("P1", new PlayCardCommand("P1-D0", second, []));
+        return game;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EarlierSpellTriggerStaysBelowBothInstructors(bool predictFirst)
+    {
+        var initial = Put(Put(Create(), "STUDENT", "OGN·103/298", "P1", "BASE"), "SEER", "OGN·100/298", "P2", "BASE");
+        var game = await PlayBothFromBrightFuture(initial, "OGN·087/298");
+        var deck = game.State.PlayerZones["P2"].MainDeck;
+        var queue = game.State.TriggerQueue;
+        var student = Assert.Single(queue, t => t.SourceObjectId == "STUDENT");
+        var predict = Assert.Single(queue, t => t.InsightContext?.Kind == "GRANTED_PREDICT");
+        var draw = Assert.Single(queue, t => t.PermanentPlayStackItemId is not null);
+        await game.ColdCheckpoint();
+        await game.Act("P2", new OrderTriggersCommand(OrderedTriggerIds: predictFirst
+            ? [predict.TriggerId, draw.TriggerId, student.TriggerId] : [draw.TriggerId, predict.TriggerId, student.TriggerId]));
+        Assert.Equal("STUDENT", game.State.StackItems[0].SourceObjectId);
+        Assert.Equal("P1-D0", game.State.StackItems[^1].SourceObjectId);
+        await game.Top();
+        Assert.Single(game.State.PlayerZones["P1"].Hand);
+        if (!predictFirst) await game.Top();
+        await game.Top();
+        var choice = Assert.IsType<PendingCardChoiceState>(game.State.PendingCardChoice);
+        Assert.Equal(deck[predictFirst ? 0 : 1], Assert.Single(choice.LegalObjectIds));
+        await game.Act("P2", new ChooseCardsCommand(choice.ChoiceId, choice.ChoiceWindow, []));
+        if (predictFirst) await game.Top();
+        Assert.Equal(deck[0], Assert.Single(game.State.PlayerZones["P2"].Hand));
+        Assert.Equal(2, game.State.CardObjects["STUDENT"].Power);
+        await game.Top();
+        Assert.Equal(3, game.State.CardObjects["STUDENT"].Power);
+        await game.ColdCheckpoint();
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task TurnPlayersVexConfirmsBeforeTheOtherPlayersInstructor()
+    {
+        var game = await PlayBothFromBrightFuture(Put(Create(), "VEX", "UNL-150/219", "P1", "BATTLEFIELD", "BF"), "OGN·096/298");
+        Assert.Empty(game.State.TriggerQueue);
+        Assert.Equal(["VEX", "P2-D0"], game.State.StackItems.Select(i => i.SourceObjectId));
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Single(game.State.PlayerZones["P2"].Hand);
+        Assert.DoesNotContain("STUNNED", game.State.CardObjects["P2-D0"].UntilEndOfTurnEffects);
+        await game.Top();
+        Assert.Contains("STUNNED", game.State.CardObjects["P2-D0"].UntilEndOfTurnEffects);
+        await game.Replay();
+    }
+
+    [Fact]
+    public async Task TurnPlayersVexAlsoConfirmsFirstForOneStandbyUnit()
+    {
+        const string teemo = "OGN·197/298";
+        var state = Put(StandbySourceRulesTests.Position(teemo), "OTHER", "OGN·296/298", "P2", "BATTLEFIELD", "OTHER");
+        var game = new Driver(await StandbySourceRulesTests.ReadyShadow(teemo,
+            Put(state, "VEX", "UNL-150/219", "P2", "BATTLEFIELD", "OTHER")));
+        await game.Act("P1", new PlayCardCommand("SHADOW", teemo, []));
+        Assert.Equal(["VEX", "SHADOW"], game.State.StackItems.TakeLast(2).Select(i => i.SourceObjectId));
+        await game.ColdCheckpoint();
+        await game.Top();
+        Assert.Equal(4, game.State.CardObjects["SHADOW"].Power);
+        Assert.DoesNotContain("STUNNED", game.State.CardObjects["SHADOW"].UntilEndOfTurnEffects);
+        await game.Top();
+        Assert.Contains("STUNNED", game.State.CardObjects["SHADOW"].UntilEndOfTurnEffects);
         await game.Replay();
     }
 

@@ -77,7 +77,8 @@ public sealed partial class CoreRuleEngine
             ?? trigger.FieldContext?.BattlefieldUnitPlay?.Unit;
 
     private static bool CompanionPlayControllerMatches(TriggerQueueItemState companion, StackItemState item)
-        => companion.ControllerId == item.ControllerId || companion.UnitEvent?.SpellInstruction?.PlayedUnit is not null;
+        => companion.ControllerId == item.ControllerId || companion.UnitEvent?.SpellInstruction?.PlayedUnit is not null
+            || companion.UnitEntryContext?.EnteringPlayerId == item.ControllerId;
 
     // 420.4.a：一条命令可以完成多次打出。只有整批都能对回具体的打出，才细分先后。
     private static Dictionary<string, int>? PermanentPlayPositions(MatchState state,
@@ -171,7 +172,7 @@ public sealed partial class CoreRuleEngine
                     && CompanionPlayedUnit(t)?.ObjectId == item.SourceObjectId)
                 : state.TriggerQueue.FirstOrDefault(t => positions.TryGetValue(t.TriggerId, out var index)
                     && state.CardPlays.Resolved[index].PlayId == item.StackItemId
-                    && t.ControllerId == item.ControllerId && CanConfirmPlayObserver(state, t));
+                    && CompanionPlayControllerMatches(t, item) && CanConfirmPlayObserver(state, t));
             if (companion is null || queue.Any(t => t.PermanentPlayStackItemId == item.StackItemId)) continue;
             // CN383.3.d / 388–389: independent play skills, delayed grants and
             // embedded skills earned from the same actual play share an ordering
