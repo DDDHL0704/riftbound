@@ -110,6 +110,10 @@ internal static partial class ActionPromptBuilder
         string reason,
         IReadOnlyList<string> actions,
         bool includePlayReasons = true)
+        => WithDiagnostics(state, BuildActions(state, playerId, actionable, reason, actions, includePlayReasons));
+
+    internal static ActionPromptDto BuildActions(MatchState state, string playerId, bool actionable,
+        string reason, IReadOnlyList<string> actions, bool includePlayReasons = true)
     {
         if (state.UntilEndOfTurnEffects.Contains(CardPermissionKeywordRules.CardPlayProhibitionPrefix + playerId, StringComparer.Ordinal))
             reason += " · " + CardPermissionKeywordRules.CardPlayProhibitionReason;
@@ -127,23 +131,21 @@ internal static partial class ActionPromptBuilder
         if (includePlayReasons && actionable && state.Status == MatchStatuses.InProgress
             && state.PlayerZones.TryGetValue(playerId, out var zones))
             candidates = WithUnplayableHandReasons(state, playerId, zones.Hand, candidates, view.Type, reason);
-        var contract = ContractForPromptView(view);
-        var objectContexts = ObjectContextsFor(candidates);
-        var serverFlow = ServerFlowFor(state, playerId, actionable, reason, normalizedActions, candidates, view, objectContexts);
+        return new(playerId, actionable, reason, normalizedActions, promptId, state.Tick,
+            candidates, view, ContractForPromptView(view));
+    }
 
-        return new ActionPromptDto(
-            playerId,
-            actionable,
-            reason,
-            normalizedActions,
-            promptId,
-            state.Tick,
-            candidates,
-            view,
-            contract,
-            objectContexts,
-            PromptInspectionFor(actionable, normalizedActions, candidates, view, contract, objectContexts),
-            serverFlow);
+    // 效果打出会追加拒付和继续结算，所有诊断都从最终候选生成。
+    internal static ActionPromptDto WithDiagnostics(MatchState state, ActionPromptDto prompt)
+    {
+        var candidates = prompt.Candidates!;
+        var contexts = ObjectContextsFor(candidates);
+        return prompt with
+        {
+            ObjectContexts = contexts,
+            Inspection = PromptInspectionFor(prompt.Actionable, prompt.Actions, candidates, prompt.View!, prompt.Contract, contexts),
+            ServerFlow = ServerFlowFor(state, prompt.PlayerId, prompt.Actionable, prompt.Reason, prompt.Actions, candidates, prompt.View!, contexts)
+        };
     }
 
     internal static string PromptIdFor(MatchState state, string playerId, IReadOnlyList<string> actions)

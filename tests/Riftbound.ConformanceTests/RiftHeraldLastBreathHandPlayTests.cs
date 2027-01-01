@@ -33,6 +33,36 @@ public sealed class RiftHeraldLastBreathHandPlayTests
         Assert.Contains("HERALD", game.State.PlayerZones[game.State.CardObjects["HERALD"].OwnerId!].Graveyard);
     }
 
+    [Fact]
+    public async Task DiagnosticsIncludeRefusingPaymentAndDecliningTheHandPlay()
+    {
+        var game = new Driver(RadGearTestPosition.Put(Position(unit: "OGN·219/298"), "DRAKE", "SFD·015/221", "P1", "HAND"));
+        await Destroy(game);
+        await game.Top();
+        var pending = Assert.IsType<PendingEffectPlayState>(game.State.PendingEffectPlay);
+        Assert.Equal(["DRAKE", "PAY-UNIT"], pending.Sources.Keys.Order());
+        Check(game.PromptFor("P1"));
+        await game.ColdCheckpoint();
+        Check(game.PromptFor("P1"));
+        await game.Act("P1", new ChooseCardsCommand(pending.ChoiceId, "EFFECT_PLAY", []));
+        Assert.Null(game.State.PendingEffectPlay);
+        await game.Replay();
+
+        static void Check(ActionPromptDto prompt)
+        {
+            var candidates = prompt.Candidates!;
+            Assert.Contains(candidates, c => c.Enabled && c.Action == CommandTypes.RefusePlayPayment);
+            Assert.Contains(candidates, c => c.Enabled && c.Action == CommandTypes.ChooseCards);
+            var flow = Assert.IsType<ActionPromptServerFlowDto>(prompt.ServerFlow);
+            Assert.Equal(8, flow.CandidateCount);
+            Assert.Equal(candidates.Count, flow.CandidateCount);
+            Assert.Equal(candidates.Count(c => c.Enabled), flow.EnabledCandidateCount);
+            Assert.Equal(candidates.Count(c => !c.Enabled), flow.DisabledCandidateCount);
+            Assert.Equal(string.Join(" / ", prompt.Actions), Assert.Single(flow.Steps, s => s.Key == "candidate").Value);
+            Assert.Equal(candidates.Count, Assert.Single(prompt.Inspection!.Groups, g => g.Key == "candidate").Rows.Count);
+        }
+    }
+
     [Theory]
     [InlineData(RiftHeraldMovementLookTests.Herald, "P1")] [InlineData(RiftHeraldMovementLookTests.Alternate, "P1")]
     [InlineData(RiftHeraldMovementLookTests.Herald, "P2")] [InlineData(RiftHeraldMovementLookTests.Alternate, "P2")]
