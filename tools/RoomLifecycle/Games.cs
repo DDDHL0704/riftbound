@@ -13,6 +13,7 @@ sealed partial class Walk
         var input = JsonSerializer.SerializeToElement(command, JsonSerializerOptions.Web);
         Log($"{page.Name} {input.GetProperty("cmdType").GetString()}");
         var id = $"walk-{seed}-{step}";
+        if (retries != null) return await retries.Step(page, id, input);
         async Task<CommandReceiptDto> Submit() =>
             await page.Call<CommandReceiptDto>("SubmitIntent", room, page.Name, id, input);
         var receipt = await Submit();
@@ -170,7 +171,7 @@ sealed partial class Walk
             foreach (var page in order)
             {
                 var pool = (await page.Read(room)).SealedPool!;
-                if (game == 1) await SwitchDevice(page, room);
+                if (game == 1 && retries == null) await SwitchDevice(page, room);
                 var selection = await Build(pool, bestOf);
                 await Act(page, room, selection);
             }
@@ -200,7 +201,7 @@ sealed partial class Walk
                 Log($"sideboard {player.Name} slot {index}");
                 await Act(player, room, new SubmitDeckCommand(deck.LegendCardNo, deck.ChampionCardNo,
                     main, deck.RuneDeck, deck.Battlefields, deck.AdditionalLegendCardNos, [board]));
-                await SwitchDevice(player, room);
+                if (retries == null) await SwitchDevice(player, room);
                 Check((await player.Read(room)).OpeningSetup!.OwnDeck!.Sideboard!.Single() == board, "sideboard lost");
             }
         }
