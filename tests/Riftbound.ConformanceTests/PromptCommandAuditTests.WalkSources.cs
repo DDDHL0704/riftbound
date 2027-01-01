@@ -92,7 +92,7 @@ public sealed partial class PromptCommandAuditTests
         }
     }
 
-    private static IEnumerable<GameCommand> Offered(MatchState state, ActionPromptDto prompt)
+    internal static IEnumerable<GameCommand> Offered(MatchState state, ActionPromptDto prompt)
     {
         var listed = Listed(prompt, state, allSources: true).ToArray();
         foreach (var c in listed) yield return c;

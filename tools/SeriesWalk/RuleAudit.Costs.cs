@@ -4,6 +4,8 @@ using Riftbound.Engine;
 
 internal sealed partial class RuleAudit
 {
+    public int SkillShields => counts.GetValueOrDefault("skillShield");
+
     private static string[] Choices(GameEvent e) =>
         (e.Payload.GetValueOrDefault("optionalCosts") as IEnumerable<string>)?.ToArray() ?? [];
 
@@ -125,8 +127,8 @@ internal sealed partial class RuleAudit
         var repeats = 1 + echo.Length + discardEcho;
         var haste = choices.Any(c => c.StartsWith("HASTE_READY"));
         var reveal = choices.Contains("STANDBY_REVEAL_0") || before.CardObjects.GetValueOrDefault(sourceId)?.IsFaceDown == true;
-        var spell = face.CardCategoryName is "法术" or "专属法术";
-        var unit = face.CardCategoryNameList.Any(t => t is "单位" or "英雄单位");
+        var spell = IsSpell(face);
+        var unit = IsUnit(face);
         var no = face.CardNo;
         if (echo.Length > 0 || spell && face.CardEffect.Contains("{{回响"))
             Check("echoRepeats", item?.EffectRepeatCount == repeats && echo.Distinct().Count() == echo.Length, no);
@@ -159,8 +161,8 @@ internal sealed partial class RuleAudit
         var price = Components(face,choices,reveal,flow,alternative,Owned("友方{{回响}}的费用减少"));
         if (price == null) return;
         var increase = unit ? before.UntilEndOfTurnEffects.Count(t => t.StartsWith("BATTLEFIELD_HELD_NON_TOKEN_UNIT_COST_INCREASE:" + player)) : 0;
-        int discount = face.CardCategoryName == "装备" && !equipmentPlayed.Contains(player) ? Owned("每回合打出的第一件友方") : 0;
-        if (unit || face.CardCategoryName == "装备")
+        int discount = IsGear(face) && !equipmentPlayed.Contains(player) ? Owned("每回合打出的第一件友方") : 0;
+        if (unit || IsGear(face))
             foreach (var field in fields.Where(f => Printed(f).Contains("该玩家在其回合内在此处打出的首个")))
                 if (before.TurnPlayerId == player && !usedSites.Contains(field.ObjectId) && events.Any(a => a.Kind == "CARD_PLAYED"
                     && Text(a,"sourceObjectId") == sourceId && Text(a,"destination") == "BATTLEFIELD:" + field.ObjectId)) discount++;

@@ -8,6 +8,14 @@ spec.loader.exec_module(walk)
 
 
 class SeriesWalkTests(unittest.TestCase):
+    def test_preferred_card_file_keeps_print_ids_and_order(self):
+        for mode in ('rules single', 'rules sealed', 'rules draft'):
+            self.assertEqual(['OGN·013/298', 'VEN·052', 'UNL-001/219'], walk.preferred_cards(
+                mode, 'OGN·013/298、VEN·052, UNL-001/219\nVEN·052'))
+        self.assertEqual([], walk.preferred_cards('pairs', ''))
+        with self.assertRaises(ValueError):
+            walk.preferred_cards('rules series', 'VEN·052')
+
     def test_first_walk_allows_five_shards_even_if_it_is_already_listed(self):
         walk.check_capacity(5, 10, [], [])
         walk.check_capacity(5, 10, [10], [])

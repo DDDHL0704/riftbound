@@ -117,7 +117,9 @@ public sealed partial class SeriesWalk(int seed)
         foreach (var player in Players)
         {
             if (format == "standard")
-                (decks[player], sideboards[player]) = Constructed(catalog, player == "alice");
+                (decks[player], sideboards[player]) = targetPlan is null
+                    ? Constructed(catalog, player == "alice")
+                    : (targetPlan.Deck(seed, player == "alice" ? 0 : 1), []);
             else
             {
                 var pool = State.PlayerSealedPools![player];
@@ -493,6 +495,7 @@ public sealed partial class SeriesWalk(int seed)
             }
             if (limitedSet == null && actions.Contains(CommandTypes.PlayCard))
             {
+                if (targetPlan != null && await PreferredPlay(state, prompt) is { } reaction) return reaction;
                 var response = TokenRecoveryWalkTests.Choose(state, prompt, random);
                 if (response is PlayCardCommand && (await ProbePayment(new CoreRuleEngine(), state, prompt, response, "walk")).Accepted) return response;
             }
@@ -527,6 +530,7 @@ public sealed partial class SeriesWalk(int seed)
             }
             if (limitedSet == null && actions.Contains(CommandTypes.PlayCard))
             {
+                if (targetPlan != null && await PreferredPlay(state, prompt) is { } play) return play;
                 var engine = new CoreRuleEngine();
                 for (var i = 0; i < 5; i++)
                 {
@@ -537,7 +541,18 @@ public sealed partial class SeriesWalk(int seed)
                 }
             }
         }
-        var choice = TokenRecoveryWalkTests.Finish(state, prompt, moves, random);
+        var choice = TokenRecoveryWalkTests.TryFinish(state, prompt, moves, random);
+        // Keep the walk's choices unchanged when available. Forced effects may require
+        // a different declaration, such as splitting damage or refusing a play cost.
+        if (choice == null)
+        {
+            var engine = new CoreRuleEngine();
+            foreach (var option in PromptCommandAuditTests.Offered(state, prompt)
+                .Where(c => c is not SurrenderCommand))
+                if ((await engine.ResolveAsync(state, new("walk", prompt.PlayerId, option.CmdType), option, default)).Accepted)
+                    return option;
+            throw new InvalidOperationException("No legal continuation in the current prompt");
+        }
         // A list of eligible objects is not a legal combination. Try each prompt step in order.
         if (choice is ChooseCardsCommand or PayCostCommand)
         {

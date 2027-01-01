@@ -107,7 +107,7 @@ internal sealed partial class RuleAudit
             || u.UntilEndOfTurnPowerModifiers.Count != old.UntilEndOfTurnPowerModifiers.Count + 1) return;
         var delta = u.UntilEndOfTurnPowerModifiers[^1];
         if (delta.ChosenNegativeMight != null || !cards.TryGetValue(delta.SourceCardNo ?? "",out var source)
-            || source.CardCategoryName != "法术") return;
+            || !IsSpell(source)) return;
         var match = Regex.Match(source.CardEffect,@"(?:让|给予)(?:一名|两名)(?:友方|敌方)?单位在?本回合内\{\{S}}([+-]\d+)");
         if (!match.Success || Regex.Count(source.CardEffect,@"\{\{S}}[+-]") != 1) return;
         var expected = int.Parse(match.Groups[1].Value);
@@ -148,6 +148,8 @@ internal sealed partial class RuleAudit
             if (role.Success && role.Groups[1].Value == "坚守") guard += Amount(role.Groups[2].Value);
         }
         int bonus = text.Contains("把你的分数加到我的战力上") ? state.PlayerScores.GetValueOrDefault(p) : 0;
+        if (text.Contains("数值等同于你废牌堆的卡牌数量")) bonus += state.PlayerZones[p].Graveyard.Count;
+        if (text.Contains("如果你至少支付了{{A}}{{A}}，则我获得{{S}}+2") && state.RunePools[p].PaidPowerThisTurn >= 2) bonus += 2;
         if (text.Contains("如果你已在本回合内获得了经验值，则我获得{{S}}+1") && gainedExperience.Contains(p)) bonus++;
         if (text.Contains("消耗了不低于{{4}}的费用来打出一个法术，则我获得{{S}}+4") && paidFourForSpell.Contains(p)) bonus += 4;
         foreach (var item in gear)

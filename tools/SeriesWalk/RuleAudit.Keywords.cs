@@ -93,11 +93,12 @@ internal sealed partial class RuleAudit
                             else if (receipt != null && after.StackItems.FirstOrDefault(t => t.StackItemId == Text(receipt,"playId")) is { } item)
                                 Check("inspire", item.PlayedAfterAnotherCardThisTurn == another, no);
                         }
-                        if (face.CardCategoryName == "装备") equipmentPlayed.Add(p);
-                        if (face.CardCategoryName is "装备" or "单位" or "英雄单位" && p == before.TurnPlayerId
-                            && Text(e,"destination") is { } dest && dest.StartsWith("BATTLEFIELD:")) usedSites.Add(dest[12..]);
-                        if (face.CardCategoryName is "装备" or "单位" or "英雄单位" && Text(e,"destination")?.StartsWith("BATTLEFIELD:") == true)
+                        if (IsGear(face)) equipmentPlayed.Add(p);
+                        if ((IsGear(face) || IsUnit(face)) && Text(e,"destination") is { } dest && dest.StartsWith("BATTLEFIELD:"))
+                        {
+                            if (p == before.TurnPlayerId) usedSites.Add(dest[12..]);
                             playedHere.Add(p);
+                        }
                     }
                     confirmed.Add((p,id));
                     break;
@@ -108,7 +109,7 @@ internal sealed partial class RuleAudit
                     if (Choices(e).Any(c => c.StartsWith("HASTE_READY"))) hasty.Add(id);
                     // 看本回合单次实际支付，法术后来被无效化也不撤销付款。
                     if (Text(e,"paymentWindow") == "PLAY_CARD" && Number(e,"totalManaCost") >= 4
-                        && cards.GetValueOrDefault(Text(e,"cardNo") ?? "")?.CardCategoryName == "法术")
+                        && cards.TryGetValue(Text(e,"cardNo") ?? "", out var spell) && IsSpell(spell))
                         paidFourForSpell.Add(p);
                     break;
                 case "ABILITY_ACTIVATED" when Text(e,"abilityId") is { } ability && before.CardObjects.TryGetValue(id,out var active):
@@ -188,7 +189,9 @@ internal sealed partial class RuleAudit
         foreach (var gear in board.Where(c => c.AttachedToObjectId == dead.ObjectId))
             if (Lower.Value.TryGetValue(gear.CardNo ?? "",out var box)) lines += Symbol(box.LowerText,"绝念");
         if (lines == 0 && !conditional) return;
-        var expected = lines * (1 + board.Count(c => c.ControllerId == dead.ControllerId && Printed(c).Contains("你的所有{{绝念}}效果")));
+        var expected = lines * (1 + board.Count(c => c.ControllerId == dead.ControllerId &&
+            (Printed(c).Contains("你的所有{{绝念}}效果") ||
+             Field(before,dead) is { } place && Field(before,c) == place && Printed(c).Contains("此处所有友方的{{绝念}}效果额外触发一次"))));
         if (conditional) Sample("conditionalLastBreath");
         if (expected > 1) Sample("multipleLastBreath");
         var actual = events.Count(t => t.Kind == "TRIGGER_QUEUED" && Text(t,"sourceObjectId") == dead.ObjectId
