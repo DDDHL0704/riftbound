@@ -56,10 +56,10 @@ internal sealed partial class PairedWalk
             var next = result.State;
             mirror.Clock = result.Snapshots[player].Clock;
             mirror.Bind(before, normal.State, next);
-            mirror.State = next;
             var expected = Outcome(normal, mirror);
             var actual = Outcome(result, null);
             Compare("outcome", mirror.Translate(expected), actual);
+            mirror.State = CompareDecks(before, normal, mirror, result);
 
             void Compare(string what, JsonElement x, JsonElement y)
             {
@@ -67,6 +67,78 @@ internal sealed partial class PairedWalk
                     Report(mirror.Kind + "." + what, Difference(x, y, true));
             }
         }
+    }
+
+    private MatchState CompareDecks(MatchState before, ResolutionResult normal, Mirror mirror, ResolutionResult result)
+    {
+        var next = result.State;
+        foreach (var (player, zones) in normal.State.PlayerZones)
+        {
+            var other = mirror.Name(player);
+            var actual = next.PlayerZones[other];
+            // CN 417.5.a: the owner orders recycled runes. Never undo that choice.
+            if (!zones.RuneDeck.Select(mirror.Rename).SequenceEqual(actual.RuneDeck))
+                Report(mirror.Kind + ".outcome", ".zones.runeDeck[]");
+
+            var expected = zones.MainDeck.Select(mirror.Rename).ToArray();
+            if (expected.SequenceEqual(actual.MainDeck)) continue;
+            var batches = RecycleBatches(before, normal, player).ToArray();
+            if (batches.Length == 0 || normal.State.RngCursor != next.RngCursor
+                || !batches.SequenceEqual(RecycleBatches(mirror.State, result, other))
+                || !SameOutsideShuffles(expected, actual.MainDeck, batches))
+            {
+                Report(mirror.Kind + ".outcome", ".zones.mainDeck[]");
+                continue;
+            }
+            // Feed the next command the same random outcome, after comparing the actual step.
+            next = next with { PlayerZones = new Dictionary<string, PlayerZones>(next.PlayerZones) {
+                [other] = actual with { MainDeck = expected } } };
+            Count("alignedRecycle");
+        }
+        return next;
+    }
+
+    // CN 117.3, 417.5: walk back from the bottom, keeping separate instructions separate.
+    private static IEnumerable<int> RecycleBatches(MatchState before, ResolutionResult result, string player)
+    {
+        if (result.State.RngCursor <= before.RngCursor) yield break;
+        var deck = result.State.PlayerZones[player].MainDeck;
+        var end = deck.Count;
+        foreach (var e in result.Events.Reverse())
+        {
+            var data = e.Payload;
+            if (!Equals(data.GetValueOrDefault("ownerPlayerId") ?? data.GetValueOrDefault("playerId"), player)) continue;
+            if (e.Kind == "BURNOUT_APPLIED")
+            {
+                // CN 432.2.b–d: the draw can already have consumed part of the shuffled graveyard.
+                if (end > 1 && deck.Take(end).All(before.PlayerZones[player].Graveyard.Contains)) yield return end;
+                yield break;
+            }
+            if (e.Kind is not ("CARDS_RECYCLED" or "MULLIGAN_COMPLETED")
+                || data.GetValueOrDefault("destinationZone") is not (null or "MAIN_DECK")) continue;
+            if (data.GetValueOrDefault(e.Kind == "MULLIGAN_COMPLETED" ? "returnedCount" : "count") is not int count
+                || count <= 0 || count > end) yield break;
+            end -= count;
+            // Private choices publish only the batch size. Check the receipt too when IDs are available.
+            if (data.GetValueOrDefault("cardIds") is IEnumerable<string> ids
+                && !SameCards(ids, deck.Skip(end).Take(count))) yield break;
+            yield return count;
+        }
+    }
+
+    private static bool SameCards(IEnumerable<string> left, IEnumerable<string> right)
+        => left.Order(StringComparer.Ordinal).SequenceEqual(right.Order(StringComparer.Ordinal));
+
+    private static bool SameOutsideShuffles(string[] expected, IReadOnlyList<string> actual, int[] batches)
+    {
+        var end = expected.Length;
+        if (end != actual.Count) return false;
+        foreach (var count in batches)
+        {
+            end -= count;
+            if (!SameCards(expected.Skip(end).Take(count), actual.Skip(end).Take(count))) return false;
+        }
+        return expected.Take(end).SequenceEqual(actual.Take(end));
     }
 
     // 467.2.c.1.a, 323.4. Cleanup may record a trigger between two simultaneous deaths.
