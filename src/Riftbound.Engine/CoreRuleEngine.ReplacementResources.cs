@@ -287,8 +287,11 @@ public sealed partial class CoreRuleEngine
     {
         var frame = RuleChoices.Value!;
         var completion = frame.CompletionTick;
+        var payingPlayAdditionalCost = frame.PayingPlayAdditionalCost;
         try
         {
+            // 资源技能支付自己的费用，不能记到外层打出的额外费用里。
+            frame.PayingPlayAdditionalCost = false;
             // A resource is committed on its own answer, even if the outer action later asks another question.
             frame.CompletionTick = frame.AnswerTick;
             context = context with { Tick = frame.StartTick, DeathLedger = frame.ResourceDeathLedger ?? context.DeathLedger };
@@ -324,7 +327,11 @@ public sealed partial class CoreRuleEngine
             CompleteRuleChoiceResourceStep(capture, result.State, result.Events);
             return result;
         }
-        finally { frame.CompletionTick = completion; }
+        finally
+        {
+            frame.CompletionTick = completion;
+            frame.PayingPlayAdditionalCost = payingPlayAdditionalCost;
+        }
 
         static void Replace<T>(Dictionary<string,T> target, IReadOnlyDictionary<string,T> source)
         {

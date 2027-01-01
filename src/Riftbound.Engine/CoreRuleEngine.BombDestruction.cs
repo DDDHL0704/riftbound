@@ -146,7 +146,7 @@ public sealed partial class CoreRuleEngine
                     .ToDictionary(p => p.Key, p => p.Value)
             });
             if (result.State.Status != MatchStatuses.InProgress
-                || ev.Payload.GetValueOrDefault(BombDestructionCaptureKey) is not CapturedBombDestructionObserver[] captures)
+                || ev.Payload.GetValueOrDefault(BombDestructionCaptureKey) is not IReadOnlyList<CapturedBombDestructionObserver> captures)
                 continue;
             foreach (var capture in captures)
             {
@@ -167,6 +167,7 @@ public sealed partial class CoreRuleEngine
                     SourceCardNo = capture.Context.CardNo,
                     FieldContext = context
                 };
+                RecordDestructionPhase(trigger, captures);
                 queue.Add(trigger);
                 events.Add(BuildTriggerQueuedEvent(trigger));
             }

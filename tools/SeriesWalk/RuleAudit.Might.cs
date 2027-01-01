@@ -119,7 +119,9 @@ internal sealed partial class RuleAudit
     // active text and each lower box. Never read Power or the resolved bonus tags.
     private int? PrintedMight(MatchState state, CardObjectState u, CardObjectState[] board)
     {
-        if (u.CardNo is not { } no || !cards.TryGetValue(no, out var face) || face.Power is not int ink
+        // Orianna sets the equipment's base might to its printed mana cost.
+        if (u.CardNo is not { } no || !cards.TryGetValue(no, out var face)
+            || (u.LegendEquipmentUnit is null ? face.Power : face.Energy) is not int ink
             || u.TokenFactoryCardNo != null || u.CopyFaceTransitions?.Count > 0 || u.AttachedRuleText != null
             || u.GrantedTags?.Any(t => t.StartsWith("强攻") || t.StartsWith("坚守")) == true) return null;
         var text = face.CardEffect;
@@ -187,7 +189,7 @@ internal sealed partial class RuleAudit
             if (face.CardName == "慎的弟子" && others.Length == 1) guard += 3;
             if (text.Contains("我所处的战场每有一名拥有增益")) bonus += friends.Count(c => Here(c) && c.BoonCount > 0);
             if (text.Contains("我所处的战场你每有一名拥有")) bonus += friends.Count(c => Here(c) && c.Tags.Contains("瞬息"));
-            if (face.CardName == "满载的旅人" && board.Any(c => Here(c) && Ally(c) && Printed(c).StartsWith("{{部署}}"))) bonus++;
+            if (face.CardName == "满载的旅人" && board.Any(c => Here(c) && Ally(c) && HasDeploy(c))) bonus++;
             if (face.CardName == "坚定游骑" && board.Count(c => c != u && Here(c) && Ally(c)
                 && (Unit(c) || c.Tags.Contains("CARD_TYPE:EQUIPMENT"))) >= 2) bonus += 2;
         }

@@ -35,6 +35,7 @@ internal sealed record CapturedDeathObserver(string ObjectId, string ControllerI
 internal sealed record CapturedUnitDeath(string Id, string ChoiceId, int Batch, int TurnNumber, DestroyedUnitFact Unit, IReadOnlyList<CapturedDeathObserver> Observers)
 {
     internal bool InCleanup { get; init; }
+    internal PermanentPlayPhase? PlayPhase { get; init; }
     internal string? InactiveBattlefieldDeathMarker { get; init; }
     public IReadOnlyList<LastBreathUnitCreationContext> UnitCreations { get; init; } = [];
     public IReadOnlyList<LastBreathRuneCallContext> RuneCalls { get; init; } = [];
@@ -235,7 +236,7 @@ public sealed partial class CoreRuleEngine
         }
         var (deathId, choiceId) = frame.NextDeath();
         return new(deathId, choiceId, frame.CurrentDestructionBatch ?? frame.DestructionBatchSequence++, state.TurnNumber, fact, observers) {
-            InCleanup = frame.InCleanup, InactiveBattlefieldDeathMarker = inactiveMarker,
+            InCleanup = frame.InCleanup, PlayPhase = frame.ObservationPhase, InactiveBattlefieldDeathMarker = inactiveMarker,
             StartPhaseUnitEvents = CaptureStartPhaseDeathUnitEvents(state, zones, cards, fact, deathId),
             StartPhaseTurnPlayerId = IsOwnBeginningPhase(state, controller)
                 ? state.TurnPlayerId : null,
@@ -249,9 +250,26 @@ public sealed partial class CoreRuleEngine
             LastBreathMights = CaptureLastBreathMight(state, zones, cards, unit), GraveyardPlays = CaptureGraveyardPlays(zones, cards, unit) };
     }
 
+    // 独立收集的绝念和装备技能沿用同一次摧毁的阶段。事件仍只序列化原来的技能列表。
+    private sealed class DestructionObservations<T>(T[] skills, PermanentPlayPhase phase)
+        : System.Collections.ObjectModel.ReadOnlyCollection<T>(skills)
+    {
+        public PermanentPlayPhase Phase { get; } = phase;
+    }
+
+    private static IReadOnlyList<T> ObserveDestruction<T>(T[] skills, PermanentPlayPhase? phase)
+        => skills.Length > 0 && phase is { } observed ? new DestructionObservations<T>(skills, observed) : skills;
+
+    private static void RecordDestructionPhase<T>(TriggerQueueItemState trigger, IReadOnlyList<T> skills)
+    {
+        if (skills is DestructionObservations<T> observed)
+            RuleChoices.Value!.RecordPlayPhase(trigger.TriggerId, observed.Phase);
+    }
+
     private static ResolutionResult RecordDeathObservers(MatchState before, ResolutionResult result)
     {
         if (!result.Accepted) return result;
+        var frame = RuleChoices.Value!;
         result = QueueBombDestructionObservers(result);
         result = QueueEquipmentDestructionObservers(result);
         result = QueueEquipmentLastBreathDraws(result);
@@ -390,8 +408,11 @@ public sealed partial class CoreRuleEngine
                 queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
             }
             // 绝念和旁观者都跟随这次死亡，不能拿旁观者自己的离场时刻代替。
-            if (death.InCleanup)
-                RuleChoices.Value!.CleanupTriggers.UnionWith(queue.Skip(firstTrigger).Select(t => t.TriggerId));
+            foreach (var trigger in queue.Skip(firstTrigger))
+            {
+                if (death.InCleanup) frame.CleanupTriggers.Add(trigger.TriggerId);
+                frame.RecordPlayPhase(trigger.TriggerId, death.PlayPhase);
+            }
         }
         QueueFirstStartPhaseDeathUnitEvents(before, state, ledger, deaths, queue, events);
         state=state with { DeathLedger=new(state.TurnNumber,counts) { PermanentControllers = permanentControllers,

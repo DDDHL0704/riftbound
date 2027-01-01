@@ -155,7 +155,12 @@ internal sealed partial class RuleAudit
             var part = Symbols("{{费用}}" + matches[0].Groups[1].Value.Replace("和",""),"费用")!;
             IReadOnlyList<string> targets = declaration switch {
                 ActivateAbilityCommand a when a.SourceObjectId == id => a.TargetObjectIds,
-                LegendActCommand a when a.SourceObjectId == id => a.TargetObjectIds, _ => []
+                LegendActCommand a when a.SourceObjectId == id => a.TargetObjectIds,
+                // Trigger targets were chosen before this payment command.
+                _ when !activation && before.PendingPayment is { } bill && bill.PaymentId == Text(e, "paymentId")
+                    => before.StackItems.FirstOrDefault(s => s.StackItemId == bill.ResolvingStackItemId
+                        && s.SourceObjectId == id)?.TargetObjectIds ?? [],
+                _ => []
             };
             if (Shield(Text(e,"playerId") ?? "",targets) is not int tax) return;
             part.Symbols.AddRange(Enumerable.Repeat("A", tax));

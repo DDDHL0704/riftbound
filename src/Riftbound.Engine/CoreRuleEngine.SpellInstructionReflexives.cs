@@ -107,8 +107,6 @@ public sealed partial class CoreRuleEngine
         var context = SpellInstructionContext(source, death.Id);
         var trigger = UnitEventTrigger(new(source.Source.ObjectId, source.Controller, context), state.Tick,
             frame.UnitEventOrdinal++, "UNIT_DESTROYED");
-        // Its source is the spell, not the unit that was cleaned up.
-        if (frame.CleanedUpObjects.Contains(death.Unit.ObjectId)) frame.CleanupTriggers.Add(trigger.TriggerId);
         queue.Add(trigger); events.Add(BuildTriggerQueuedEvent(trigger));
     }
 

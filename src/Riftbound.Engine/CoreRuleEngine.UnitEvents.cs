@@ -35,6 +35,7 @@ public sealed partial class CoreRuleEngine
         string InstructionEventKind = "UNIT_EXHAUSTED", string? PlayedCardPlayId = null)
     {
         public bool InCleanup { get; } = RuleChoices.Value?.InCleanup == true;
+        public PermanentPlayPhase? PlayPhase { get; } = RuleChoices.Value?.ObservationPhase;
     }
     internal static UnitEventAbilitySpec? UnitEventSpec(string? no)
         => no is null ? null
@@ -355,6 +356,7 @@ public sealed partial class CoreRuleEngine
             id = StackObjectRules.TriggerId("unit-event", tick, new {
                 play.PlayId, play.AbilityId, observation.Source, captured.SourceGeneration, captured.Origin });
         if (observation.InCleanup) RuleChoices.Value!.CleanupTriggers.Add(id);
+        RuleChoices.Value?.RecordPlayPhase(id, observation.PlayPhase);
         if (captured.Timing == EquipmentSkillCompletedTiming)
             captured = captured with { EquipmentSkillTriggerHash = MatchStateHasher.HashValue(id) };
         if (UnitEventSpecForContext(captured) is { Effect: "INSIGHT" } insight)

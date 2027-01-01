@@ -10,9 +10,9 @@ public sealed partial class CoreRuleEngine
     {
         if (!result.Accepted || result.State.DuelChainFocus is not null || before.StackItems.Count > 0
             || before.TimingState != TimingStates.SpellDuelOpen || before.FocusPlayerId is not { } focus
-            || !result.Events.Any(e => e.Kind == "STACK_ITEM_ADDED")) return result;
-        // A card or non-resource skill opens this chain: focus passes only after
-        // the complete chain, including earned triggers and choices, has finished.
+            || !result.Events.Any(e => e.Kind is "STACK_ITEM_ADDED" or "PERMANENT_CONFIRMED")) return result;
+        // Direct permanent plays replace STACK_ITEM_ADDED with PERMANENT_CONFIRMED.
+        // The play still passes focus after its whole chain, including choices (CN 340.2.a, 347.1.b).
         return result with { State = result.State with { DuelChainFocus = new(NextPlayerIdAfter(before, focus), []) } };
     }
 
@@ -150,7 +150,7 @@ public sealed partial class CoreRuleEngine
             .GroupBy(i => queue[i].EnqueuedAtTick))
         {
             var slot = slots.GetValueOrDefault(queue[batch.First()].TriggerId);
-            if (slot is null || batch.Any(i => queue[i].BeforeDeckSlotId is not null
+            if (slot is null || batch.Any(i => queue[i].PlayMoment is not null || queue[i].BeforeDeckSlotId is not null
                 || slots.GetValueOrDefault(queue[i].TriggerId) != slot)) continue;
             foreach (var i in batch) queue[i] = queue[i] with { BeforeDeckSlotId = slot };
         }
@@ -166,7 +166,7 @@ public sealed partial class CoreRuleEngine
         if (stack.Any(item => item.SourceConfirmed))
         {
             var history = state.CardPlays.Resolved;
-            foreach (var batch in triggers.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, Instruction: TriggerInstructionOrder(t))))
+            foreach (var batch in triggers.GroupBy(t => (t.EnqueuedAtTick, t.BeforeDeckSlotId, t.PlayMoment, Instruction: TriggerInstructionOrder(t))))
             {
                 if (batch.Key.EnqueuedAtTick is not { } tick || PermanentPlayPositions(state, batch.ToArray(), tick) is not { } positions)
                     continue;
@@ -183,6 +183,11 @@ public sealed partial class CoreRuleEngine
         for (var i = triggers.Count - 1; i >= 0; i--)
         {
             var slot = triggers[i].BeforeDeckSlotId ?? before.GetValueOrDefault(triggers[i].TriggerId);
+            // 本次打出没有技能留在链上时，仍须先于下一张牌的技能确认。
+            if (triggers[i].PlayMoment is { } moment)
+                slot = state.CardPlays.Resolved.SkipWhile(p => p.PlayId != moment.PlayId)
+                    .Skip(moment.Phase == PermanentPlayPhase.Cleanup ? 1 : 0)
+                    .FirstOrDefault(p => stack.Any(s => s.SourceConfirmed && s.StackItemId == p.PlayId))?.PlayId;
             if (slot is not null) position = Math.Min(position, stack.FindIndex(s => s.StackItemId == slot));
             stack.Insert(position, inConfirmationOrder[i]);
         }
