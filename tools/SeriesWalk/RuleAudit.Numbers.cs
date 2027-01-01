@@ -250,7 +250,9 @@ internal sealed partial class RuleAudit
         Check("lethalOrder", targets.Count(c => Given(c) > 0 && Given(c) < Need(c)) <= 1
             && (!targets.Any(c => Given(c) > Need(c)) || targets.All(c => Given(c) >= Need(c))));
         if (targets.Any(c => Given(c) > Need(c))) Sample("overflow");
-        bool Front(CardObjectState c) => HasRank(c,"壁垒");
+        var ignoreFront = Field(before, targets[0]) is { } field && Board(before).Any(c =>
+            c.ControllerId == actor && Field(before,c) == field && Printed(c).Contains("你在此处的战斗伤害分配无视{{壁垒}}"));
+        bool Front(CardObjectState c) => !ignoreFront && HasRank(c,"壁垒");
         bool Rear(CardObjectState c) => HasRank(c,"后排");
         foreach (var c in targets)
         {

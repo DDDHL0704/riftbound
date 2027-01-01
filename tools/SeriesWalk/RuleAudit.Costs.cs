@@ -220,7 +220,7 @@ internal sealed partial class RuleAudit
             targetDiscount += tier;
         }
         if (text.Contains("改为此牌的费用减少") && text.Contains("{{等级11>}}")) discount += xp >= 11 ? 4 : xp >= 6 ? 2 : 0;
-        if (text.Contains("你所控制单位中的最高战力值") || text.Contains("你每控制一名{{强力}}单位"))
+        if (text.Contains("你所控制单位中的最高战力值") || text.Contains("你每控制一名{{强力}}单位，我的费用便减少{{2}}"))
         {
             if (friends.Any(c => !calculated.ContainsKey(c.ObjectId))) return;
             var values = friends.Select(c => calculated[c.ObjectId]);

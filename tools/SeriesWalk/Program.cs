@@ -92,7 +92,7 @@ if (args.FirstOrDefault() == "rules")
             Interlocked.Increment(ref errors);
             var frame = error.StackTrace?.Split('\n').FirstOrDefault(line =>
                 line.Contains("SeriesWalk.") || line.Contains("RuleAudit."));
-            Console.WriteLine($"STOP {audit.Report(seed, limited ? walk.LimitedSummary() : null)} {error.GetType().Name} {frame?.Trim()}");
+            Console.WriteLine($"STOP {audit.Report(seed, limited || plan != null ? walk.LimitedSummary() : null)} {error.GetType().Name} {frame?.Trim()}");
         }
     });
     return errors == 0 ? 0 : 1;

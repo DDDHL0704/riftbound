@@ -8,6 +8,7 @@ internal sealed partial class RuleAudit
     private readonly List<(string Player,string Id)> confirmed = [];
     private readonly Dictionary<string,int> conquests = [];
     private readonly HashSet<string> playedHere = [], lostUnit = [];
+    private readonly HashSet<string> expensiveSpell = [];
     private readonly HashSet<(string Id,long Generation,string Ability)> used = [];
 
     private void ResetKeywords()
@@ -16,6 +17,7 @@ internal sealed partial class RuleAudit
         extraPerBoon.Clear();
         conquests.Clear();
         playedHere.Clear();
+        expensiveSpell.Clear();
         lostUnit.Clear();
         equipmentPlayed.Clear();
         usedSites.Clear();
@@ -54,6 +56,10 @@ internal sealed partial class RuleAudit
         {
             var id = Text(e,"sourceObjectId") ?? "";
             var p = Text(e,"playerId") ?? "";
+            // Use the actual price of a single spell, not the sum of the player's spending.
+            if (e.Kind == "COST_PAID" && Text(e,"paymentWindow") == "PLAY_CARD" && Number(e,"totalManaCost") >= 4
+                && cards.TryGetValue(Text(e,"cardNo") ?? "", out var spell) && IsSpell(spell))
+                expensiveSpell.Add(p);
             switch (e.Kind)
             {
                 case "TURN_START_BEGAN":
@@ -179,7 +185,9 @@ internal sealed partial class RuleAudit
         foreach (var gear in board.Where(c => c.AttachedToObjectId == dead.ObjectId))
             if (Lower.Value.TryGetValue(gear.CardNo ?? "",out var box)) lines += Symbol(box.LowerText,"绝念");
         if (lines == 0 && !conditional) return;
-        var expected = lines * (1 + board.Count(c => c.ControllerId == dead.ControllerId && Printed(c).Contains("你的所有{{绝念}}效果")));
+        var expected = lines * (1 + board.Count(c => c.ControllerId == dead.ControllerId &&
+            (Printed(c).Contains("你的所有{{绝念}}效果") ||
+             Field(before,dead) is { } place && Field(before,c) == place && Printed(c).Contains("此处所有友方的{{绝念}}效果额外触发一次"))));
         if (conditional) Sample("conditionalLastBreath");
         if (expected > 1) Sample("multipleLastBreath");
         var actual = events.Count(t => t.Kind == "TRIGGER_QUEUED" && Text(t,"sourceObjectId") == dead.ObjectId

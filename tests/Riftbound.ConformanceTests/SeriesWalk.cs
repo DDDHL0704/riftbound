@@ -536,7 +536,18 @@ public sealed partial class SeriesWalk(int seed)
                 }
             }
         }
-        var choice = TokenRecoveryWalkTests.Finish(state, prompt, moves, random);
+        var choice = TokenRecoveryWalkTests.TryFinish(state, prompt, moves, random);
+        // Keep the walk's choices unchanged when available. Forced effects may require
+        // a different declaration, such as splitting damage or refusing a play cost.
+        if (choice == null)
+        {
+            var engine = new CoreRuleEngine();
+            foreach (var option in PromptCommandAuditTests.Offered(state, prompt)
+                .Where(c => c is not SurrenderCommand))
+                if ((await engine.ResolveAsync(state, new("walk", prompt.PlayerId, option.CmdType), option, default)).Accepted)
+                    return option;
+            throw new InvalidOperationException("No legal continuation in the current prompt");
+        }
         // A list of eligible objects is not a legal combination. Try each prompt step in order.
         if (choice is ChooseCardsCommand or PayCostCommand)
         {
