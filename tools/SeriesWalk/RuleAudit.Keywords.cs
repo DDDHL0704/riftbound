@@ -160,7 +160,7 @@ internal sealed partial class RuleAudit
                     break;
                 case "UNIT_DESTROYED" when Text(e,"targetObjectId") is { } victim && before.CardObjects.TryGetValue(victim,out var dead):
                     if (dead.ControllerId != null) lostUnit.Add(dead.ControllerId);
-                    LastBreath(dead);
+                    LastBreath(dead, e);
                     break;
                 case "BATTLEFIELD_CONQUERED" or "BATTLEFIELD_HELD" when after.Status == MatchStatuses.InProgress:
                     if (e.Kind == "BATTLEFIELD_CONQUERED") conquests[p] = conquests.GetValueOrDefault(p) + 1;
@@ -189,8 +189,26 @@ internal sealed partial class RuleAudit
         }
     }
 
+    // CN 808.1.d: track signed changes up to death, before attached gear falls off.
+    private int? MightAtDeath(string id, GameEvent destruction)
+    {
+        if (!calculated.TryGetValue(id, out var might)) return null;
+        foreach (var e in events)
+        {
+            if (e == destruction) return might;
+            if (e.Kind is "PRIORITY_PASSED" or "STACK_ITEM_RESOLVED" or "DAMAGE_APPLIED"
+                or "COMBAT_DAMAGE_ASSIGNED" or "TRIGGER_QUEUED") continue;
+            if (e.Kind != "POWER_MODIFIED_UNTIL_END_OF_TURN") return null;
+            if (Text(e, "targetObjectId") != id) continue;
+            // A displayed zero may already represent negative Might.
+            if (calculated[id] == 0 || !e.Payload.ContainsKey("appliedPowerDelta")) return null;
+            might += Number(e, "appliedPowerDelta");
+        }
+        return null;
+    }
+
     // CN 808.1–2. Each independent line triggers, including attached lower text.
-    private void LastBreath(CardObjectState dead)
+    private void LastBreath(CardObjectState dead, GameEvent destruction)
     {
         if (dead.AttachedRuleText != null) return;
         int lines = Regex.Count(Printed(dead),@"(?m)^\s*\{\{绝念>?}}");
@@ -199,9 +217,9 @@ internal sealed partial class RuleAudit
         var conditional = false;
         if (lines > 0 && Printed(dead).Contains("如果我为{{强力}}单位"))
         {
-            if (!calculated.TryGetValue(dead.ObjectId,out var printed)) return;
+            if (MightAtDeath(dead.ObjectId, destruction) is not int might) return;
             conditional = true;
-            if (printed < 5) lines--;
+            if (might < 5) lines--;
         }
         if (lines > 0 && (Printed(dead).Contains("未处于落单状态") || Printed(dead).Contains("如果此处没有其他友方单位")))
         {
