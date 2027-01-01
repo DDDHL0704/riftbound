@@ -98,6 +98,8 @@ internal sealed partial class RuleAudit
                 continue;
             }
             calculated[id] = expected;
+            CountCard("might", unit.CardNo);
+            foreach (var gear in board.Where(c => c.AttachedToObjectId == id)) CountCard("attached", gear.CardNo);
             var present = visible.TryGetValue(id, out var shown);
             Check("displayMight", present && shown == expected, $"{unit.CardNo} {shown}/{expected}");
             if (unit.BoonCount > 0) Sample("boon");

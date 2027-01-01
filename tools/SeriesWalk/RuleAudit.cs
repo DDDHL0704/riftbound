@@ -6,7 +6,8 @@ using Riftbound.Engine;
 
 // Independent observer. Consume accepted states and events only, never legality,
 // scoring, trigger ordering, damage helpers or the walker's candidate selection.
-internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
+internal sealed partial class RuleAudit(OfficialCardCatalog catalog,
+    Dictionary<string, Dictionary<string, int>>? coverage = null)
 {
     private readonly Dictionary<string, OfficialCard> cards = catalog.Cards.ToDictionary(c => c.CardNo);
     private readonly Dictionary<string, int> counts = [], failures = [];
@@ -27,6 +28,17 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
     public string Report(int seed, object? limited) => JsonSerializer.Serialize(new { seed, steps, games, legends, colors,
         counts, failures, examples, limited, played, fields, seenCards, samples });
     public bool Passed => failures.Count == 0;
+
+    private void CountCard(string metric, string? no)
+    {
+        if (coverage == null || no == null || !cards.TryGetValue(no, out var card)
+            || OfficialRuleDomainBehaviorCatalog.IsTokenCard(card)) return;
+        lock (coverage)
+        {
+            if (!coverage.TryGetValue(metric, out var totals)) coverage[metric] = totals = [];
+            totals[no] = totals.GetValueOrDefault(no) + 1;
+        }
+    }
 
     // Enough to replay a failing prefix. Do not log hands, targets, orders or private IDs.
     private void Check(string rule, bool ok, string detail = "")
@@ -77,7 +89,10 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
             foreach (var (id, d) in after.PlayerDecklists)
             {
                 if (d.LegendCardNo.Length != 0) legends.Add(d.LegendCardNo);
+                foreach (var no in d.MainDeck.Concat(d.RuneDeck)) CountCard("deck", no);
+                CountCard("legend", d.LegendCardNo);
                 var z = after.PlayerZones[id];
+                foreach (var field in z.Battlefields) CountCard("field", after.CardObjects[field].CardNo);
                 var hero = d.ChampionCardNo.Length > 0;
                 var legend = d.LegendCardNo.Length > 0;
                 var limited = after.SessionOptions?.DeckFormat == OfficialDeckFormat.Sealed;
@@ -122,7 +137,14 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
             Check("deal", after.Status is not (MatchStatuses.InProgress or MatchStatuses.Finished));
             return;
         }
-        played.UnionWith(after.CardPlays.Finalized.Select(p => p.CardNo));
+        // CN 359: count each confirmed play once, including effect plays, never trials or repeated executions.
+        foreach (var play in after.CardPlays.Finalized.ExceptBy(before.CardPlays.Finalized.Select(p => p.PlayId), p => p.PlayId))
+        {
+            played.Add(play.CardNo);
+            CountCard("play", play.CardNo);
+        }
+        foreach (var e in events.Where(e => e.Kind is "ABILITY_ACTIVATED" or "LEGEND_ABILITY_ACTIVATED"))
+            CountCard("activate", Text(e, "cardNo") ?? before.CardObjects.GetValueOrDefault(Text(e, "sourceObjectId") ?? "")?.CardNo);
         if (before.OpeningRoleDrawPendingPlayerIds is { } pending && after.Status == MatchStatuses.InProgress)
             foreach (var id in pending.Where(id => after.OpeningRoleDrawPendingPlayerIds?.Contains(id) != true))
                 Check("bonusDraw", events.Any(e => e.Kind == "CARD_DRAWN" && Text(e, "playerId") == id && Number(e, "count") == 1));
