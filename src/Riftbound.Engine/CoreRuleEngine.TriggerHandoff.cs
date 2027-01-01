@@ -10,9 +10,9 @@ public sealed partial class CoreRuleEngine
     {
         if (!result.Accepted || result.State.DuelChainFocus is not null || before.StackItems.Count > 0
             || before.TimingState != TimingStates.SpellDuelOpen || before.FocusPlayerId is not { } focus
-            || !result.Events.Any(e => e.Kind == "STACK_ITEM_ADDED")) return result;
-        // A card or non-resource skill opens this chain: focus passes only after
-        // the complete chain, including earned triggers and choices, has finished.
+            || !result.Events.Any(e => e.Kind is "STACK_ITEM_ADDED" or "PERMANENT_CONFIRMED")) return result;
+        // Direct permanent plays replace STACK_ITEM_ADDED with PERMANENT_CONFIRMED.
+        // The play still passes focus after its whole chain, including choices (CN 340.2.a, 347.1.b).
         return result with { State = result.State with { DuelChainFocus = new(NextPlayerIdAfter(before, focus), []) } };
     }
 

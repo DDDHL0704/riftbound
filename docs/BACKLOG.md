@@ -1,6 +1,6 @@
 # 待办与状态
 
-**12-31 19:59 上线到 `4acbdafe8`。**
+**01-01 02:08 上线到 `e212652bf`。**
 
 这是项目唯一的状态文档。按优先级从上往下做：领任务时在条目后写上分支名，合入后勾掉；发现新问题直接追加。流程见 [AGENTS.md](../AGENTS.md)。
 
@@ -123,6 +123,9 @@
 - [x] 《反转时间线》让双方弃牌和抽牌，两次都从回合玩家开始（[#1743](https://github.com/DDDHL0704/riftbound/pull/1743)）。
 - [x] 用法术选中《幻梦之树》上的友军，付费时它被召回，仍算在原战场选中。首次选中照常抽牌（[#1738](https://github.com/DDDHL0704/riftbound/pull/1738)）。
 - [x] 移动途中为付款回收符文，下一次选择就不会再把它当成场上那一枚（[#1747](https://github.com/DDDHL0704/riftbound/pull/1747)）。
+- [x] 一次效果接连打出几张牌时，每张牌的打出技能和同时触发的技能放在一起排先后，不同牌的不会混在一起。宝石真知者给的预知也能和单位自己的打出技能一起排（[#1773](https://github.com/DDDHL0704/riftbound/pull/1773)、[#1780](https://github.com/DDDHL0704/riftbound/pull/1780)）。
+- [x] 较早触发的技能会先入链，排在后来打出的单位下面。双方都要排先后时，按触发的先后轮流问，自己连着的几组一次排完（[#1787](https://github.com/DDDHL0704/riftbound/pull/1787)）。
+- [x] 从待命打出的牌，技能要选战场时只能选它自己所在的那一处，《祸心陌客》也一样（[#1782](https://github.com/DDDHL0704/riftbound/pull/1782)）。
 
 ### 手牌和画面
 
@@ -130,6 +133,9 @@
 - [x] 私下看牌堆时，对手的等待提示不再透露有几张符合条件（[#1750](https://github.com/DDDHL0704/riftbound/pull/1750)）。
 - [x] 预知的来源回手后，技能照常结算，对手看不到回手牌的编号（[#1755](https://github.com/DDDHL0704/riftbound/pull/1755)）。
 - [x] 结算链和待排序的技能按各人此刻能看到的牌显示，来源藏起来后不再露出编号（[#1765](https://github.com/DDDHL0704/riftbound/pull/1765)）。
+- [x] 伤害记录、技能和当步的提示里，不再带出对手看不到的牌的编号（[#1770](https://github.com/DDDHL0704/riftbound/pull/1770)）。
+- [x] 翻开的符文和被反制的法术，双方都能看到牌面（[#1783](https://github.com/DDDHL0704/riftbound/pull/1783)）。
+- [x] 《峡谷先锋》绝念时，诊断数字按最后给出的选项统计（[#1788](https://github.com/DDDHL0704/riftbound/pull/1788)）。
 - [x] 战斗时能看到两边的单位相撞（[#1735](https://github.com/DDDHL0704/riftbound/pull/1735)）。
 - [x] 单位、装备、传奇和战场发动技能时，有各自的颜色和动作（[#1732](https://github.com/DDDHL0704/riftbound/pull/1732)）。
 
@@ -142,12 +148,14 @@
 - [x] 关房后会释放大厅里留下的对局和悔棋记录。已存进数据库的关房号也不再越攒越多（[#1745](https://github.com/DDDHL0704/riftbound/pull/1745)、[#1749](https://github.com/DDDHL0704/riftbound/pull/1749)）。
 - [x] 恢复时重新生成提示里用来显示的部分，减少每一步要存的内容（[#1726](https://github.com/DDDHL0704/riftbound/pull/1726)）。
 - [x] 记录了 12 月 31 日早上的上线版本，方便核对当时玩到的是哪一版（[#1751](https://github.com/DDDHL0704/riftbound/pull/1751)）。
-- [x] 整局验收增加构筑、现开和轮抽的逐步对照，查费用、战力、提示、隐藏信息和续开。补测了匹配、掉线、悔棋和观战。数据库恢复验收会跑完各组再汇总失败（[#1725](https://github.com/DDDHL0704/riftbound/pull/1725)、[#1727](https://github.com/DDDHL0704/riftbound/pull/1727)、[#1734](https://github.com/DDDHL0704/riftbound/pull/1734)、[#1739](https://github.com/DDDHL0704/riftbound/pull/1739)、[#1740](https://github.com/DDDHL0704/riftbound/pull/1740)、[#1741](https://github.com/DDDHL0704/riftbound/pull/1741)、[#1752](https://github.com/DDDHL0704/riftbound/pull/1752)、[#1754](https://github.com/DDDHL0704/riftbound/pull/1754)、[#1756](https://github.com/DDDHL0704/riftbound/pull/1756)、[#1757](https://github.com/DDDHL0704/riftbound/pull/1757)、[#1758](https://github.com/DDDHL0704/riftbound/pull/1758)、[#1760](https://github.com/DDDHL0704/riftbound/pull/1760)、[#1761](https://github.com/DDDHL0704/riftbound/pull/1761)、[#1762](https://github.com/DDDHL0704/riftbound/pull/1762)、[#1763](https://github.com/DDDHL0704/riftbound/pull/1763)、[#1764](https://github.com/DDDHL0704/riftbound/pull/1764)、[#1766](https://github.com/DDDHL0704/riftbound/pull/1766)、[#1768](https://github.com/DDDHL0704/riftbound/pull/1768)、[#1769](https://github.com/DDDHL0704/riftbound/pull/1769)、[#1772](https://github.com/DDDHL0704/riftbound/pull/1772)）。
+- [x] 整局验收增加构筑、现开和轮抽的逐步对照，查费用、战力、提示、隐藏信息和续开。补测了匹配、掉线、悔棋和观战。数据库恢复验收会跑完各组再汇总失败（[#1725](https://github.com/DDDHL0704/riftbound/pull/1725)、[#1727](https://github.com/DDDHL0704/riftbound/pull/1727)、[#1734](https://github.com/DDDHL0704/riftbound/pull/1734)、[#1739](https://github.com/DDDHL0704/riftbound/pull/1739)、[#1740](https://github.com/DDDHL0704/riftbound/pull/1740)、[#1741](https://github.com/DDDHL0704/riftbound/pull/1741)、[#1752](https://github.com/DDDHL0704/riftbound/pull/1752)、[#1754](https://github.com/DDDHL0704/riftbound/pull/1754)、[#1756](https://github.com/DDDHL0704/riftbound/pull/1756)、[#1757](https://github.com/DDDHL0704/riftbound/pull/1757)、[#1758](https://github.com/DDDHL0704/riftbound/pull/1758)、[#1760](https://github.com/DDDHL0704/riftbound/pull/1760)、[#1761](https://github.com/DDDHL0704/riftbound/pull/1761)、[#1762](https://github.com/DDDHL0704/riftbound/pull/1762)、[#1763](https://github.com/DDDHL0704/riftbound/pull/1763)、[#1764](https://github.com/DDDHL0704/riftbound/pull/1764)、[#1766](https://github.com/DDDHL0704/riftbound/pull/1766)、[#1768](https://github.com/DDDHL0704/riftbound/pull/1768)、[#1769](https://github.com/DDDHL0704/riftbound/pull/1769)、[#1772](https://github.com/DDDHL0704/riftbound/pull/1772)、[#1776](https://github.com/DDDHL0704/riftbound/pull/1776)、[#1777](https://github.com/DDDHL0704/riftbound/pull/1777)、[#1778](https://github.com/DDDHL0704/riftbound/pull/1778)、[#1779](https://github.com/DDDHL0704/riftbound/pull/1779)、[#1781](https://github.com/DDDHL0704/riftbound/pull/1781)、[#1786](https://github.com/DDDHL0704/riftbound/pull/1786)、[#1789](https://github.com/DDDHL0704/riftbound/pull/1789)）。
 
 ### 还没做的
 
-- [ ] 一次效果接连打出多张常驻牌时，还不能把每张牌的打出技能和同次触发的技能放在一起排。例如《劫》弃掉《嚼火者手雷》并改为打出手雷。[#1729](https://github.com/DDDHL0704/riftbound/pull/1729) 只处理单张。
-- [ ] 《峡谷先锋》绝念时，提示里的诊断数字漏算「拒付」和「继续结算」。例如手里有《先锋中士》和《栖息的冥龙》，能选 8 项，诊断只记 6 项。重启后也一样。
+- [ ] 法术对决里打出带自身技能的待命单位，链上最后要弃一张手牌时（例如《痛苦之拥》），对决会被当成已经结束。进攻单位已被移走时双方都没有可用操作，对局卡死。`SeriesWalk rules sealed 806039 1` 可复现。
+- [ ] 打牌时摧毁《废料堆》付费，它的抽牌会排到新单位的技能上面，先抽牌再结算单位技能，次序反了。
+- [ ] 战争女神在付费时回收符文触发的技能，和新单位的打出技能现在能混着排，应当分开。
+- [ ] 单位打到《偶像谷》、进场后的清理里又横置单位付费时，清理中触发的技能会被排到进场技能下面。
 - [ ] **待确认**：国服第六弹 LGC·135/239《弗雷尔卓德之旅》能从「收藏」里拿符合符文特性的强力单位。哪些印次能选、禁卡怎么算、对手能看到什么，还没有明确说法。多人赛「结阵」怎么算友军、哪些技能能付回响，也等国服说明。
 - [ ] 网页上，回响再打出时已经没牌可选，仍写着「选下一张要打出的牌」。
 - [ ] 网页上，选牌中途投降或对局结束，右栏标题还可能停在刚才选的牌上。
