@@ -5,11 +5,15 @@ using Riftbound.Engine;
 internal sealed partial class RuleAudit
 {
     private GameCommand declaration = null!;
+    private (string Id, IReadOnlyDictionary<string, object?> Cost)? quotedWindow;
 
     public void PaymentStep(int game, MatchState prior, string player, GameCommand command, ResolutionResult result)
     {
         declaration = command;
         Step(game, prior, player, command, result);
+        // CN 164.2: basic runes emit their own activation events, including when paid inline.
+        foreach (var e in result.Events.Where(e => e.Kind is "RUNE_TAPPED" or "RUNE_RECYCLED"))
+            CountCard(e.Kind == "RUNE_TAPPED" ? "runeTap" : "runeRecycle", Text(e, "cardNo"));
         if (prior.TurnNumber != after.TurnNumber) return;
         // 185.2.a, 350.2. A token can be the first permanent played
         // here even though no corresponding CARD_PLAYED event exists.
@@ -78,12 +82,24 @@ internal sealed partial class RuleAudit
                 Quote(state, prompt.PlayerId, play, quote, cost, result);
             if (result.Accepted && command is ActivateAbilityCommand or AssembleEquipmentCommand or LegendActCommand)
                 SkillQuote(command,prompt);
-            if (result.Accepted && command is PayCostCommand && state.PendingPayment is { } bill
-                && prompt.Candidates?.FirstOrDefault(c => c.Action == command.CmdType)?.Metadata?.GetValueOrDefault("cost")
-                    is IReadOnlyDictionary<string, object?> view)
+            if (result.Accepted && command is PayCostCommand && state.PendingPayment is { } bill)
             {
+                // A follow-up choice can publish the original payment. Its own prompt quotes only the choice.
+                if (state.PendingRuleChoice is null)
+                {
+                    var metadata = prompt.Candidates?.FirstOrDefault(c => c.Action == command.CmdType)?.Metadata;
+                    quotedWindow = metadata?.GetValueOrDefault("paymentId") is string id
+                        && metadata.GetValueOrDefault("cost") is IReadOnlyDictionary<string, object?> costView
+                        ? (id, costView) : null;
+                }
                 foreach (var e in events.Where(e => e.Kind == "COST_PAID" && Text(e,"paymentId") == bill.PaymentId))
                 {
+                    if (quotedWindow is not { } original || original.Id != bill.PaymentId)
+                    {
+                        Check("payWindowQuote", false, bill.PaymentWindow + " missing quote");
+                        continue;
+                    }
+                    var view = original.Cost;
                     var typed = view["powerByTrait"] as IReadOnlyDictionary<string,int> ?? NoColors;
                     // A trigger cost includes its colors. The ordinary payment
                     // and target-tax windows list them beside generic power.

@@ -145,14 +145,29 @@ internal sealed partial class RuleAudit
             if (!before.CardObjects.TryGetValue(id,out var source)) return;
             var text = Printed(source);
             var activation = window is "ACTIVATE_ABILITY" or "LEGEND_ACT";
-            if (activation && (source.AttachedRuleText != null || text.Contains("{{强化")
-                || text.Contains("{{装配") || text.Contains("费用减少"))) return;
-            // A unique, literal price on the cost side of the colon. Never
-            // count a later instruction to pay as an activation fee.
-            const string tokens = @"((?:和?\{\{(?:[0-9]+|A|[红蓝黄绿紫橙]色)}})+)";
-            var matches = Regex.Matches(text,"支付" + tokens + (activation ? @"(?=[^。；：\n]*：)" : ""));
-            if (matches.Count != 1) return;
-            var part = Symbols("{{费用}}" + matches[0].Groups[1].Value.Replace("和",""),"费用")!;
+            Part part;
+            // An ability granted to a legend has its own cost, independent of the legend's printed ability.
+            if (declaration is ActivateAbilityCommand use && use.SourceObjectId == id
+                && after.StackItems.LastOrDefault(i => i.SourceObjectId == id && i.TargetedPowerAbility?.AbilityId == use.AbilityId)
+                    ?.TargetedPowerAbility?.Grant is { } grant)
+            {
+                var provider = grant.Origin?.CardNo ?? before.CardObjects.GetValueOrDefault(grant.Source.ObjectId)?.CardNo;
+                var printed = cards.GetValueOrDefault(provider ?? "")?.CardEffect ?? "";
+                if (!printed.Contains("具有“{{T}}：") && !printed.Contains("具有“{{横置}}：")) return;
+                Sample("grantedTapPrice");
+                part = new(0, []);
+            }
+            else
+            {
+                if (activation && (source.AttachedRuleText != null || text.Contains("{{强化")
+                    || text.Contains("{{装配") || text.Contains("费用减少"))) return;
+                // A unique, literal price on the cost side of the colon. Never
+                // count a later instruction to pay as an activation fee.
+                const string tokens = @"((?:和?\{\{(?:[0-9]+|A|[红蓝黄绿紫橙]色)}})+)";
+                var matches = Regex.Matches(text,"支付" + tokens + (activation ? @"(?=[^。；：\n]*：)" : ""));
+                if (matches.Count != 1) return;
+                part = Symbols("{{费用}}" + matches[0].Groups[1].Value.Replace("和",""),"费用")!;
+            }
             IReadOnlyList<string> targets = declaration switch {
                 ActivateAbilityCommand a when a.SourceObjectId == id => a.TargetObjectIds,
                 LegendActCommand a when a.SourceObjectId == id => a.TargetObjectIds,

@@ -168,7 +168,9 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog,
                 && t.UnitEvent?.Timing is "FRIENDLY_UNIT_PLAYED" or "ANOTHER_UNIT_PLAYED"
                 && t.UnitEvent.Other?.Binding == entry.Source)) continue;
             Check("playOrder", after.TriggerQueue.Any(t => t.ControllerId == item.ControllerId
-                && t.PermanentPlayStackItemId == item.StackItemId && t.SourceObjectId == item.SourceObjectId), entry.CardNo);
+                && t.PermanentPlayStackItemId == item.StackItemId && t.SourceObjectId == item.SourceObjectId),
+                entry.CardNo + " " + string.Join(",", after.TriggerQueue.Select(t => t.MightySkill?.Unit == entry.Source
+                    ? "ENTRY_MIGHT" : t.UnitEvent?.Timing ?? t.TriggeredByEventKind)));
         }
         Inventory(command);
         Sequence();
