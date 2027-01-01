@@ -284,6 +284,8 @@ internal sealed partial class PairedWalk
             }
         }
 
+        private static string TokenNumber(string id) => Regex.Match(id, "-TOKEN-[0-9]+$", RegexOptions.CultureInvariant).Value;
+
         public void Bind(MatchState before, MatchState left, MatchState right)
         {
             handles.Clear();
@@ -294,6 +296,10 @@ internal sealed partial class PairedWalk
                 var matches = right.CardObjects.Where(e => !State.CardObjects.ContainsKey(e.Key)
                     && e.Value.TokenFactoryCardNo == card.TokenFactoryCardNo && e.Value.CardNo == card.CardNo
                     && e.Value.OwnerId == Name(card.OwnerId ?? "") && e.Value.ControllerId == Name(card.ControllerId ?? "")).ToArray();
+                // One effect can make several identical tokens under a hashed identity. Their number within
+                // that effect is the same on both sides. Two producers with equal numbers stay unbound.
+                if (matches.Length > 1)
+                    matches = matches.Where(e => TokenNumber(e.Key) is { Length: > 0 } n && n == TokenNumber(id)).ToArray();
                 if (matches.Length != 1) continue;
                 ids[id] = matches[0].Key;
                 keys = Names();
