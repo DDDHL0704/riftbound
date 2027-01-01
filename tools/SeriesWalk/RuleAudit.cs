@@ -145,7 +145,7 @@ internal sealed partial class RuleAudit(OfficialCardCatalog catalog)
         Sequence();
         Windows(command, result);
         Numbers();
-        Costs();
+        Costs(command);
         Keywords();
         Combat(command, result);
         BoardMight(result);
