@@ -53,6 +53,33 @@ public sealed class BattleRoleChoiceCoordinateTests
     }
 
     [Theory]
+    [InlineData("BURN")]
+    [InlineData("DECLINE")]
+    public async Task StandbySpellMovingADefenderKeepsItsRoleEventAcrossTheMovementChoice(string decision)
+    {
+        var state = LocalDestructionRecallTests.At(VenUnitEntryBasicTests.Position("VEN·034"), "ALLY", "P1", "BATTLEFIELD", "BF");
+        state = AttachedEquipmentControlTests.Legend(AddBase(state, "MOVER", "VEN·095"), "P1", "VEN·155");
+        var run = new Run(state);
+        await run.Act("P1", new HideCardCommand("UNIT", "VEN·034", "BATTLEFIELD:BF", ["STANDBY_A"]));
+        await run.Act("P1", new EndTurnCommand());
+        await run.Act("P2", new MoveUnitCommand("ENEMY", "BASE", "BATTLEFIELD:BF"));
+        await run.Act("P2", new PassFocusCommand());
+        await run.Act("P1", new PlayCardCommand("UNIT", "VEN·034", ["BF", "MOVER"]));
+        await run.Act(run.State.PriorityPlayerId!, new PassPriorityCommand());
+        await run.Act(run.State.PriorityPlayerId!, new PassPriorityCommand());
+
+        Assert.Equal("MOVEMENT_OPTIONAL_BURN", run.State.PendingRuleChoice!.Request.Kind);
+        await run.Decide(decision);
+        Assert.True(run.State.CardObjects["MOVER"].IsDefending);
+        Assert.Contains(run.State.StackItems, item => item.OutsideHandPlayObserver is not null);
+        var acquired = Assert.Single(run.Frame().Events, item => item.Event.Kind == "BATTLE_ROLE_ACQUIRED");
+        var role = Assert.Single(Markers(run.State).Where(text => text.StartsWith(RolePrefix))
+            .Select(text => JsonNode.Parse(text[RolePrefix.Length..])!), item => item["sourceObjectId"]!.GetValue<string>() == "MOVER");
+        Assert.Equal(acquired.Tick, role["acquiredAtTick"]!.GetValue<long>());
+        Assert.Equal(acquired.Order, role["roleEventOrder"]!.GetValue<int>());
+    }
+
+    [Theory]
     [InlineData("tick")]
     [InlineData("order")]
     public async Task CoherentlyForgedRoleCoordinatesCannotBorrowAnotherAcceptedEvent(string coordinate)

@@ -111,6 +111,9 @@ public sealed partial class CoreRuleEngine
         var finalized = (history.TurnNumber == before.TurnNumber ? history.Finalized : []).ToList();
         var resolved = (history.TurnNumber == before.TurnNumber ? history.Resolved : []).ToList();
         var events = new List<GameEvent>();
+        // 参战记录已经绑定了公开事件序号。补发打出触发通知时，不能挤动这些事件。
+        var deferred = result.Events.Any(e => e.Kind is "BATTLE_ROLES_ESTABLISHED" or "BATTLE_ROLE_ACQUIRED")
+            ? new List<GameEvent>() : null;
         var queue = result.State.TriggerQueue.ToList();
         var observers = new List<UnitEventObservation>();
         var cardPlayObservers = new List<UnitEventObservation>();
@@ -201,7 +204,7 @@ public sealed partial class CoreRuleEngine
                             { HighCostPlayObserver = context, SourceCardNo = context.CardNo };
                         queue.Add(trigger);
                         var queued = BuildTriggerQueuedEvent(trigger);
-                        events.Add(queued with { Payload = new Dictionary<string, object?>(queued.Payload) {
+                        (deferred ?? events).Add(queued with { Payload = new Dictionary<string, object?>(queued.Payload) {
                             ["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(result.State, context.Source.ObjectId, ProjectionViewers.Spectator) } });
                     }
                 }
@@ -234,12 +237,13 @@ public sealed partial class CoreRuleEngine
                             { OutsideHandPlayObserver = context, SourceCardNo = context.CardNo };
                         queue.Add(trigger);
                         var queued = BuildTriggerQueuedEvent(trigger);
-                        events.Add(queued with { Payload = new Dictionary<string, object?>(queued.Payload) {
+                        (deferred ?? events).Add(queued with { Payload = new Dictionary<string, object?>(queued.Payload) {
                             ["sourceObjectId"] = ResolutionResult.VisibleObjectIdForViewer(result.State, context.Source.ObjectId, ProjectionViewers.Spectator) } });
                     }
                 }
             }
         }
+        if (deferred is not null) events.AddRange(deferred);
         var nextHistory = result.State.TurnNumber == before.TurnNumber
             ? new TurnCardPlayHistory(before.TurnNumber, finalized, resolved)
             : new TurnCardPlayHistory(result.State.TurnNumber, [], []);
